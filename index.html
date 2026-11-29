@@ -9778,7 +9778,7 @@ const Config = {
             const hit = Math.atan2(c.y - C.y, c.x - C.x), D = Math.hypot(c.x - C.x, c.y - C.y);
             const zh = Math.max(1, Math.min(3, D / (R0 + BL * 0.6))); /* 圓心到胸口＝(R0＋劍長×0.6)×z */
             const ahit = unwrap(sky.th, hit, d), W = { t: 0, d, a0: sky.th, ahit, aend: unwrap(ahit, raiseAng(U.fin), d) + (Math.abs(unwrap(ahit, raiseAng(U.fin), d) - ahit) < 1.5 ? d * TAU : 0), front: hit + d * 0.35, zh };
-            sky.sw = W;
+            sky.sw = W; sky.hd = d; /* v0.8.301 記住揮劍方向：巨手依此翻面 */
           };
           U.sw = []; for (let i = 0; i < N; i++) U.sw.push({ i, st: "rise", x: Boss.x, y: Boss.y - 160, phi: Math.PI / 2, t: 0, a: 0, d: DES[i] });
           const fr = (k) => { Boss._ultFrame = k; };
@@ -9952,6 +9952,7 @@ const Config = {
                 }
                 if (!ghost && HD && sky.ha > 0) { /* 第一階段那隻半透明巨手（boss4intro 列 2，手腕在上、握處約在格內 (125,165)） */
                   const S = 380 * z / 256, col = Math.floor(now / 160) % 4; ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = sky.ha;
+                  if ((sky.hd || -1) > 0) ctx.scale(-1, 1); /* v0.8.301 主角在古靈右側時劍反向旋轉，手要沿劍軸翻面（使用者：握法是反的） */
                   ctx.drawImage(HD, col * 256, 512, 256, 256, -125 * S, -165 * S, 256 * S, 256 * S);
                 }
                 ctx.restore();
