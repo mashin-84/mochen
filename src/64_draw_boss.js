@@ -715,8 +715,11 @@
         { /* v0.8.143 生圖招架光圈（stage.cueArt）：和下面程式光圈同一個時間來源 nextImpactIn（命中前 0.35 秒由大縮到小，到 0 就是命中），所以時機與格擋判定一致；有生圖就不畫程式光圈 */
           const stQ = Stages[Boss.stageId], cueOn = !!(stQ && stQ.cueArt && fxReady("cue") && Config.parryCueLevel > 0);
           Boss._cueArtOn = cueOn;
-          if (cueOn && !Boss._ilDraw && Boss.state !== "idle" && Boss.nextImpactIn > 0 && Boss.nextImpactIn <= 0.35) {
-            const mq = stQ.moves && stQ.moves[Boss.moveType], pr = 1 - Boss.nextImpactIn / 0.35, dia = 240 - 180 * pr, row = Boss.isPerilous ? 1 : (mq && mq.armor ? 2 : 0);
+          const mq0 = stQ && stQ.moves && stQ.moves[Boss.moveType], cb = !!(mq0 && mq0.chargeBreak && !Boss.isPerilous); /* v0.8.302 可蓄力斬反制的霸體招：藍圈整段起手都在倒數（縮到底＝出手瞬間） */
+          if (!cb || Boss.state === "idle" || Boss.state === "recover") Boss._cbW = 0; else if (Boss.state === "windup" && Boss.nextImpactIn < 900) Boss._cbW = Math.max(Boss._cbW || 0, Boss.nextImpactIn);
+          const CW = cb && Boss._cbW > 0.35 ? Boss._cbW : 0.35;
+          if (cueOn && !Boss._ilDraw && Boss.state !== "idle" && Boss.nextImpactIn > 0 && Boss.nextImpactIn <= CW) {
+            const mq = mq0, pr = 1 - Boss.nextImpactIn / CW, dia = (cb ? 330 : 240) - (cb ? 270 : 180) * pr, row = Boss.isPerilous ? 1 : (mq && mq.armor ? 2 : 0);
             const col = Boss.nextImpactIn <= 0.05 ? 3 : (pr < 0.35 ? 0 : pr < 0.7 ? 1 : 2), fr = [0.9, 0.7, 0.35, 0.9][col], cs = col === 3 ? 260 : dia / fr; /* 各格環的大小不同，依實際環徑換算格子大小，環徑才會連續縮小 */
             ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.5 + 0.5 * pr;
             ctx.drawImage(fxSheet("cue").img, col * 256, row * 256, 256, 256, Boss.x - cs / 2, Boss.y - Boss.h * 0.5 - cs / 2, cs, cs); ctx.restore();

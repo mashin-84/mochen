@@ -653,6 +653,6 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
         const seen = new Set();
         Object.keys(Stages).forEach(n => { const M = Stages[n].moves || {}; Object.values(M).forEach(m => {
           if (seen.has(m) || !m.armor || m.ult || m.isCharge || m.isSwitch || m.isSplit || m.isTransform || m.isZone) return;
-          seen.add(m); m.windup = Math.max(m.windup || 0, 1.1); m.chargeBreak = true;
+          seen.add(m); m.windup = Math.max(m.windup || 0, 1.4); m.chargeBreak = true; /* v0.8.302 1.1→1.4、二階段不縮短（使用者：看到藍圈來不及蓄力或格擋） */
         }); });
       })();

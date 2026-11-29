@@ -3704,7 +3704,7 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
         const seen = new Set();
         Object.keys(Stages).forEach(n => { const M = Stages[n].moves || {}; Object.values(M).forEach(m => {
           if (seen.has(m) || !m.armor || m.ult || m.isCharge || m.isSwitch || m.isSplit || m.isTransform || m.isZone) return;
-          seen.add(m); m.windup = Math.max(m.windup || 0, 1.1); m.chargeBreak = true;
+          seen.add(m); m.windup = Math.max(m.windup || 0, 1.4); m.chargeBreak = true; /* v0.8.302 1.1→1.4、二階段不縮短（使用者：看到藍圈來不及蓄力或格擋） */
         }); });
       })();
 
@@ -5550,7 +5550,7 @@ const Config = {
         if (m.isSwitch && !m.isTransform) hintOnce("stance", "【換姿】莫寒川拔劍換姿時有破綻，趁機攻擊！");
         Boss.state = "windup";
         if (m.sfx && m.sfx.w) Sound.play(m.sfx.w, 0.85, m.sfx.p || 1); /* v0.8.34 招式前搖聲（低吼／嚎叫） */
-        const phaseMod = (Config.bossPhase === 2 ? 0.82 : 1.0) * Tune.v("bossWindMul"); /* v0.8.237 調參面板：起手時間倍率 */
+        const phaseMod = (Config.bossPhase === 2 && !m.chargeBreak ? 0.82 : 1.0) * Tune.v("bossWindMul"); /* v0.8.302 可蓄力斬反制的霸體招二階段不縮短起手 */ /* v0.8.237 調參面板：起手時間倍率 */
         Boss.stateTimer = m.windup * phaseMod;
         Boss.stateDur = m.windup * phaseMod;
         Boss._cueDone = false; Boss._orbDone = false; Boss._ringDone = false; Boss._beamOn = false;
@@ -11911,12 +11911,13 @@ const Config = {
         if (Boss.state !== "windup" || !m || m.isMobility || !(m.damage > 0 || m.isCombo || m.isZone)) return;
         let col = "#facc15", key = "tg_yellow", txt = "黃圈：可招架（在紅圈收縮到底時按招架）";
         if (Boss.isPerilous) { col = "#ef4444"; key = "tg_red"; txt = "紅圈【危】：突刺類可在完美窗口內招架看破；橫掃、橫穿、躍斬類不能擋，要跳、瞬步或側閃"; }
-        else if (m.armor) { col = "#60a5fa"; key = "tg_blue"; txt = m.chargeBreak ? "淡藍盾圈：霸體重招！看到就【按住攻擊】蓄滿，等他出手前放開＝蓄力斬打斷（也可招架）" : "藍圈：霸體，普攻打不斷；可招架或閃開"; }
+        else if (m.armor) { col = "#60a5fa"; key = "tg_blue"; txt = m.chargeBreak ? "藍圈：霸體重招！藍圈縮到底＝他出手的瞬間。先【按住攻擊】蓄滿，縮到底前放開＝蓄力斬打斷；或縮到底時招架" : "藍圈：霸體，普攻打不斷；可招架或閃開"; }
+        if (key === "tg_blue" && m.chargeBreak) key = "tg_blue2"; /* v0.8.302 新說明（藍圈倒數）重新提示一次 */
         if (m.hintText) { key = m.hintKey || key; txt = m.hintText; } /* 招式自訂提示（魔焰獸玉不能擋、要瞬步到狼身後） */
         hintOnce(key, txt);
         const p = 1 - Boss.stateTimer / (Boss.stateDur || 1);
         const cx = Boss.x, cy = Boss.y - Boss.h * 0.5;
-        { const stM = Stages[Boss.stageId]; if (stM && stM.cueArt && fxReady("cue") && !m.chargeBreak) return; } /* v0.8.212 可蓄力斬反制的霸體招：起手一開始就畫淡藍盾圈，給玩家時間蓄力 */ /* v0.8.143 有生圖光圈的關卡：光圈改在 drawBossEntity 的 C4 提示（以實際命中時間 nextImpactIn 驅動），這裡只留提示文字 */
+        { const stM = Stages[Boss.stageId]; if (stM && stM.cueArt && fxReady("cue")) return; } /* v0.8.302 霸體招改由生圖藍圈整段倒數，不再另畫盾圈 */ /* v0.8.212 可蓄力斬反制的霸體招：起手一開始就畫淡藍盾圈，給玩家時間蓄力 */ /* v0.8.143 有生圖光圈的關卡：光圈改在 drawBossEntity 的 C4 提示（以實際命中時間 nextImpactIn 驅動），這裡只留提示文字 */
         if (fxReady("mark")) {
           ctx.save();
           ctx.globalCompositeOperation = "lighter";
@@ -12694,8 +12695,11 @@ const Config = {
         { /* v0.8.143 生圖招架光圈（stage.cueArt）：和下面程式光圈同一個時間來源 nextImpactIn（命中前 0.35 秒由大縮到小，到 0 就是命中），所以時機與格擋判定一致；有生圖就不畫程式光圈 */
           const stQ = Stages[Boss.stageId], cueOn = !!(stQ && stQ.cueArt && fxReady("cue") && Config.parryCueLevel > 0);
           Boss._cueArtOn = cueOn;
-          if (cueOn && !Boss._ilDraw && Boss.state !== "idle" && Boss.nextImpactIn > 0 && Boss.nextImpactIn <= 0.35) {
-            const mq = stQ.moves && stQ.moves[Boss.moveType], pr = 1 - Boss.nextImpactIn / 0.35, dia = 240 - 180 * pr, row = Boss.isPerilous ? 1 : (mq && mq.armor ? 2 : 0);
+          const mq0 = stQ && stQ.moves && stQ.moves[Boss.moveType], cb = !!(mq0 && mq0.chargeBreak && !Boss.isPerilous); /* v0.8.302 可蓄力斬反制的霸體招：藍圈整段起手都在倒數（縮到底＝出手瞬間） */
+          if (!cb || Boss.state === "idle" || Boss.state === "recover") Boss._cbW = 0; else if (Boss.state === "windup" && Boss.nextImpactIn < 900) Boss._cbW = Math.max(Boss._cbW || 0, Boss.nextImpactIn);
+          const CW = cb && Boss._cbW > 0.35 ? Boss._cbW : 0.35;
+          if (cueOn && !Boss._ilDraw && Boss.state !== "idle" && Boss.nextImpactIn > 0 && Boss.nextImpactIn <= CW) {
+            const mq = mq0, pr = 1 - Boss.nextImpactIn / CW, dia = (cb ? 330 : 240) - (cb ? 270 : 180) * pr, row = Boss.isPerilous ? 1 : (mq && mq.armor ? 2 : 0);
             const col = Boss.nextImpactIn <= 0.05 ? 3 : (pr < 0.35 ? 0 : pr < 0.7 ? 1 : 2), fr = [0.9, 0.7, 0.35, 0.9][col], cs = col === 3 ? 260 : dia / fr; /* 各格環的大小不同，依實際環徑換算格子大小，環徑才會連續縮小 */
             ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.5 + 0.5 * pr;
             ctx.drawImage(fxSheet("cue").img, col * 256, row * 256, 256, 256, Boss.x - cs / 2, Boss.y - Boss.h * 0.5 - cs / 2, cs, cs); ctx.restore();
