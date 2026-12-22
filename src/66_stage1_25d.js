@@ -8,8 +8,8 @@
       const Stage1GL = (function () {
         const PPU = 100;
         const MID_W = 16.4, MID_H = MID_W * (515 / 1280), MID_X0 = -9.6, MID_Z = -3.6;
-        const LANT_LX = MID_X0 + MID_W * 0.539, LANT_LY = MID_H * 0.253;
-        const LANT_RX = MID_X0 + MID_W * 0.813, LANT_RY = MID_H * 0.250;
+        const LANT_LX = MID_X0 + MID_W * 0.539, LANT_LY = MID_H * 0.253 - 0.14;
+        const LANT_RX = MID_X0 + MID_W * 0.813, LANT_RY = MID_H * 0.250 - 0.14;
 
         let glCvs = null, gl = null, ready = false, initTried = false, isShown = false;
         let fbo = null, fboTex = null, fboW = 0, fboH = 0;
@@ -174,7 +174,7 @@
             float alpha = tex.a * uAlpha;
 
             if (uIsFloor > 1.5) {
-              float ao = smoothstep(-3.75, -2.55, vWorld.z);
+              float ao = smoothstep(-3.85, -2.60, vWorld.z);
               float frontFade = smoothstep(5.8, 3.8, vWorld.z);
               float stoneWet = 0.90 + 0.10 * sin(vWorld.x * 1.4) * cos(vWorld.z * 1.9);
               col = tex.rgb * uAmbient * stoneWet * (0.62 + 0.38 * ao);
@@ -1369,17 +1369,18 @@
             gl.uniform3f(uWorld.uAmbient, 0.88 * ambMul, 0.92 * ambMul, 1.0 * ambMul);
             gl.uniform1f(uWorld.uFogAmt, 0.08 * b25);
             const gz = lerp(-1.2, MID_Z, b25);
+            const midY0 = -0.18;
             const railV = 0.255, railH = MID_H * railV;
             const gateL = MID_X0 + MID_W * 0.21;
             const gateR = MID_X0 + MID_W * 0.99;
             const wingW = MID_W * 0.15;
             for (let wx = gateL + 0.04; wx > -34.0; wx -= wingW) {
-              drawQuad(wx - wingW, -0.04, gz, wx, -0.04, gz, wx - wingW, railH - 0.04, gz, wx, railH - 0.04, gz, 0.61, 0, 0.76, railV);
+              drawQuad(wx - wingW, midY0, gz, wx, midY0, gz, wx - wingW, railH + midY0, gz, wx, railH + midY0, gz, 0.61, 0, 0.76, railV);
             }
             for (let wx = gateR - 0.04; wx < 34.0; wx += wingW) {
-              drawQuad(wx, -0.04, gz, wx + wingW, -0.04, gz, wx, railH - 0.04, gz, wx + wingW, railH - 0.04, gz, 0.61, 0, 0.76, railV);
+              drawQuad(wx, midY0, gz, wx + wingW, midY0, gz, wx, railH + midY0, gz, wx + wingW, railH + midY0, gz, 0.61, 0, 0.76, railV);
             }
-            drawQuad(gateL, -0.04, gz, gateR, -0.04, gz, gateL, MID_H - 0.04, gz, gateR, MID_H - 0.04, gz, 0.21, 0, 0.99, 1);
+            drawQuad(gateL, midY0, gz, gateR, midY0, gz, gateL, MID_H + midY0, gz, gateR, MID_H + midY0, gz, 0.21, 0, 0.99, 1);
             gl.uniform1f(uWorld.uRimStr, 0.0);
             gl.uniform1f(uWorld.uFogAmt, 0.0);
           }
@@ -1394,8 +1395,8 @@
             gl.uniform1f(uWorld.uIsFloor, 2.0);
             gl.uniform1f(uWorld.uAlpha, 1.0);
             gl.uniform1f(uWorld.uUvScaleX, 68.0 / 4.2);
-            gl.uniform1f(uWorld.uUvScaleY, 9.35 / 4.2);
-            drawQuad(-34, 0, 5.6, 34, 0, 5.6, -34, 0, -3.75, 34, 0, -3.75, 0, 0, 1, 1);
+            gl.uniform1f(uWorld.uUvScaleY, 9.45 / 4.2);
+            drawQuad(-34, 0, 5.6, 34, 0, 5.6, -34, 0, -3.85, 34, 0, -3.85, 0, 0, 1, 1);
             gl.uniform1f(uWorld.uIsFloor, 0.0);
             gl.uniform1f(uWorld.uMirrorX, 0.0);
             gl.uniform1f(uWorld.uUvScaleX, 1.0);
