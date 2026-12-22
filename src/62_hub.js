@@ -48,7 +48,7 @@
       }
       function beginBattleIntro() {
         Game.mode = "battle";
-        if (typeof Stage1GL !== "undefined" && Boss.stageId === 1) Stage1GL.onEnterBattle(true);
+        if (typeof Stage1GL !== "undefined" && (Boss.stageId === 1 || Boss.stageId === 2)) Stage1GL.onEnterBattle(true);
         const stage0 = Stages[Boss.stageId];
         if (STAGE_BGM[Boss.stageId] && !(stage0.dirMode && stage0.dir && stage0.dir.intro)) Music.play(STAGE_BGM[Boss.stageId]); /* v0.8.14 修正：走進戰場才開始放配樂 */
         const stage = Stages[Boss.stageId];

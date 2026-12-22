@@ -98,7 +98,7 @@
         if (c.pillar && fxReady(c.pillar.sheet)) spawnFx(c.pillar.sheet, c.pillar.row, Boss.x, G, { anchor: "b", w: c.pillar.w, h: c.pillar.w * 1.6, dur: c.pillar.dur || 0.8, alpha: c.pillar.alpha == null ? 1 : c.pillar.alpha });
         screenFlash("rgba(255,255,255,0.8)", (D.kind === "phase" ? 0.5 : 0.35) * (c.flashK == null ? 1 : c.flashK), 0.5); /* flashK：該關閃白強度倍率（亮背景的關卡調低） */
         addTrauma(D.kind === "phase" ? 0.8 : 0.45); triggerHitstopMs(D.kind === "phase" ? 100 : 60);
-        if (typeof Stage1GL !== "undefined" && Boss.stageId === 1) Stage1GL.onBossImpact(Boss.x, Config.groundY - 40, D.kind === "phase");
+        if (typeof Stage1GL !== "undefined" && (Boss.stageId === 1 || Boss.stageId === 2)) Stage1GL.onBossImpact(Boss.x, Config.groundY - 40, D.kind === "phase");
         hapticBuzz(D.kind === "phase" ? [60, 40, 120] : [30, 20, 60]);
         if (c.title) showBanner(c.title[0], c.title[1], 1500, c.title[2]);
         if (c.name) bossNameCard(st);
@@ -422,6 +422,10 @@
         if (!D.burst && t >= c.burstAt) {
           D.burst = true; Boss._introHide = false; D.ghostT0 = t;
           if (fxReady("boss2intro")) { spawnFx("boss2intro", 2, cx, cy, { w: 560, dur: 0.6 }); spawnFx("boss2intro", 3, cx, G - 4, { anchor: "b", w: 820, h: 330, dur: 1.6 }); }
+          if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) {
+            Stage1GL.onBossImpact(Boss.x, Config.groundY - 120, false);
+            Stage1GL.onMirrorShatter(Boss.x, Config.groundY - 140, true);
+          }
           screenFlash("rgba(230,255,245,0.8)", 0.65, 0.4); addTrauma(0.7); triggerHitstopMs(100); hapticBuzz([50, 30, 90]);
         }
         if (!D.zoomed && t >= tPlate) {

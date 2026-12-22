@@ -81,7 +81,7 @@
         }
         silClear();
         clearDimLayerCache();
-        if (typeof Stage1GL !== "undefined" && stageId !== 1 && !keepHub) Stage1GL.releaseStageTextures();
+        if (typeof Stage1GL !== "undefined" && stageId !== 1 && stageId !== 2 && !keepHub) Stage1GL.releaseStageTextures();
         BOSS_XF.prev = BOSS_XF.img = null;
         SWORD_GHOSTS.length = 0;
       }
@@ -92,7 +92,7 @@
         const isHub = !!(opts && opts.hub);
         evictUnusedStageArt(stageId, isHub);
         Game._loadedStage = stageId;
-        if (typeof Stage1GL !== "undefined") Stage1GL.reset(stageId === 1 || isHub);
+        if (typeof Stage1GL !== "undefined") Stage1GL.reset(stageId === 1 || stageId === 2 || isHub);
         if (opts && opts.hub) { if (HUB_BGM) Music.play(HUB_BGM); else Music.fadeOut(); }
         else if (STAGE_BGM[stageId]) Music.play(STAGE_BGM[stageId]);
         else Music.fadeOut();

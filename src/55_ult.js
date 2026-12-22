@@ -259,6 +259,7 @@
           if (once("break")) { /* 角力結束：巨劍碎裂爆開，碎劍化成劍光倒飛回去 */
             ultClashUI(false); Game.ultLock = false; Player.state = "idle"; Player.stateTimer = 0; Player.invulnTimer = Math.max(Player.invulnTimer, 0.5);
             if (fxReady("boss2ult2")) { spawnFx("boss2ult2", 3, U.tgt.x - Math.cos(U.ang) * 260, U.tgt.y - Math.sin(U.ang) * 260, { w: 1400, h: 1400, dur: 0.6, rot: U.ang }); spawnFx("boss2ult2", 2, U.tgt.x, U.tgt.y, { w: 900, h: 900, dur: 0.5 }); }
+            if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) { Stage1GL.onBossImpact(U.tgt.x, U.tgt.y, true); Stage1GL.onMirrorShatter(U.tgt.x, U.tgt.y, true); }
             Sound.play("b2u_shatter", 1.0, 1.0); Sound.play("parry", 0.7, 0.7);
             triggerHitstopMs(130); Game.slowT = 0.35; Game.slowScale = 0.35; triggerShake(Boss.facing, 0.8, 40, 0.5); hapticBuzz([60, 20, 100]);
             Game.camera.zoom = Math.max(Game.camera.zoom, Game.camera.targetZoom + 0.12); Game.ultCam = 0; Game.ultFocus = 0.5;
@@ -270,6 +271,7 @@
           if (once("hitBoss")) {
             const p = ultPt(450, 300);
             if (fxReady("boss2ult2")) { spawnFx("boss2ult2", 3, p.x, p.y, { w: 820, h: 820, dur: 0.6, rot: U.ang + Math.PI }); spawnFx("boss2ult2", 2, p.x, p.y, { w: 560, h: 560, dur: 0.45 }); }
+            if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) { Stage1GL.onBossImpact(Boss.x, Boss.y - 120, false); Stage1GL.onMirrorShatter(Boss.x, Boss.y - 120, true); }
             Sound.play("b2_shatter", 1.0, 0.85); triggerShake(fc, 0.6, 34, 0.45); hapticBuzz([50, 30, 80]); triggerHitstopMs(90); Boss.flashFrames = 5;
             spawnFloatingText(Boss.x, Boss.y - 200, "【折射】巨劍反噬！", "#a7f3d0", 1.3);
           }
@@ -314,6 +316,7 @@
           if (!s.done && t >= s.tf) {
             s.done = true;
             if (fxReady("boss2ult")) spawnFx("boss2ult", 2, s.x, groundFxY("boss2ult", 2, 300), { anchor: "b", w: 300, h: 300, dur: 0.5 });
+            if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onMirrorShatter(s.x, Config.groundY - 30, false);
             if (t - (U._rainSnd || -9) > 0.2) { U._rainSnd = t; Sound.play("b2u_rain", 0.9, 0.95 + Math.random() * 0.1); } triggerShake(0, 0.15, 6, 0.1); /* v0.8.207 每批落劍播一次（同批同時落地）*/
             if (Math.abs(Player.x - s.x) < c.rain.r && Player.state !== "execution") {
               if (Player.invulnTimer > 0) perfectDodgeFx("【完美閃避】", 4); else if (!ultHardBlock(c.rain.dmg, Player.x >= s.x ? 1 : -1, "【硬接落劍】")) takeDamage(bossDmg(c.rain.dmg), Player.x >= s.x ? 1 : -1, "【萬劍落】");
@@ -337,6 +340,7 @@
         if (near && Player.state === "parry" && el <= g.win) { /* 完美招架＝折射 */
           U.res = "ref";
           if (fxReady("boss2ult2")) spawnFx("boss2ult2", 2, U.tgt.x, U.tgt.y, { w: 620, h: 620, dur: 0.5 });
+          if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onParry(U.tgt.x, U.tgt.y, Player.facing);
           Sound.play("parry", 1.0, 0.8); Sound.play("b2_shard_hit", 1.0, 0.7);
           triggerHitstopMs(120); triggerShake(-Player.facing, 0.4, 26, 0.3); hapticBuzz([40, 20, 70]);
           Game.camera.zoom = Math.max(Game.camera.zoom, Game.camera.targetZoom + 0.1);
@@ -346,6 +350,7 @@
         }
         U.res = "miss";
         if (fxReady("boss2ult")) spawnFx("boss2ult", 2, U.tgt.x, groundFxY("boss2ult", 2, 560), { anchor: "b", w: 560, h: 560, dur: 0.6 });
+        if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onBossImpact(U.tgt.x, Config.groundY - 40, false);
         Sound.play("b2_sword_rain", 1.0, 0.8); triggerShake(0, 0.6, 30, 0.4); hapticBuzz([40, 20, 60]);
         if (!near) return;
         const dir = Player.x >= U.tgt.x ? 1 : -1;

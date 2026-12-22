@@ -20,6 +20,7 @@
           else if (fxReady("spark")) spawnFx("spark", 2, x, Config.groundY - 80, { w: 300, dur: 0.45 });
           emitDust(x, Config.groundY, 1, 2, 0.9); emitDust(x, Config.groundY, -1, 2, 0.9);
         });
+        if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) slots.forEach(x => Stage1GL.onMirrorShatter(x, Config.groundY - 115, false));
         Game.flashWhiteOverlay = Math.max(Game.flashWhiteOverlay || 0, 0.35);
         if (!bsfx("split")) { Sound.play("mikiri", 0.8, 1.3); Sound.play("assist", 0.7, 0.8); }
         addTrauma(0.25);
@@ -31,6 +32,7 @@
         spawnSparks(il.x, Boss.y - 80, "parry", Player.x >= il.x ? -1 : 1);
         if (fxReady("boss2fx")) spawnFx("boss2fx", 3, il.x, Boss.y - 110, { w: 360, dur: 0.45 });
         else if (fxReady("spark")) spawnFx("spark", 0, il.x, Boss.y - 85, { w: 320, dur: 0.4 });
+        if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onMirrorShatter(il.x, Boss.y - 105, !!counter);
         if (!bsfx("ilBreak")) { Sound.play("parry", 0.7, 1.7); Sound.play("block", 0.5, 1.5); }
         if (counter) {
           Game.illuCounters.push({ x: il.x, t: ILLU.counterDelay });

@@ -34,6 +34,7 @@
         { img: "arena1_25d_fg", fg: true, par: 1.25, y: 100, h: 680, alpha: 0.92, dim: 0.15 }
       ];
       Stages[2].bg = "arena2"; Stages[2].bgDim = 0.25;
+      Stages[2].art25d = { sky: "arena2_25d_sky", mid: "arena2_25d_mid", floor: "arena2_25d_floor", fg: "arena2_fg" };
       Stages[2].sprite = "boss2";
       /* 招式可用 frames 指定各階段使用的姿勢（windup/active/recover → 動作表檔名） */
       ["exclusive_zone", "flyswords"].forEach(k => { const m = Stages[2].moves[k]; if (m) m.frames = { windup: "14_cast", active: "14_cast", recover: "14_cast" }; });
