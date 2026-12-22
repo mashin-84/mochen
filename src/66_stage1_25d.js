@@ -204,6 +204,19 @@
             uv = mirrorUv(uv);
 
             vec4 tex = texture2D(uTex, uv);
+            if (uAddFx > 1.5) {
+              float lum = max(max(tex.r, tex.g), tex.b) * tex.a;
+              float haloA = smoothstep(0.03, 0.26, lum);
+              float coreT = smoothstep(0.15, 0.58, lum);
+              vec3 coreCol = tex.rgb * uAmbient;
+              if (uTint.a > 0.001) coreCol = mix(coreCol, uTint.rgb * max(0.35, lum) * 1.25, uTint.a);
+              vec3 darkRim = uTint.a > 0.001 ? uTint.rgb * 0.24 : vec3(0.04, 0.14, 0.26);
+              vec3 outCol = mix(darkRim, coreCol, coreT);
+              float outA = clamp(haloA * uAlpha, 0.0, 1.0);
+              if (outA < 0.01) discard;
+              gl_FragColor = vec4(clamp(outCol, 0.0, 1.0), outA);
+              return;
+            }
             if (uAddFx > 0.5) {
               vec3 c = tex.rgb * tex.a * uAmbient;
               if (uHueShift > 0.5) {
@@ -254,11 +267,11 @@
               // 2) Vertical sky gradient + real-height ground contact AO (fades when jumping)
               float hGrad = clamp(vWorld.y / 2.6, 0.0, 1.0);
               float groundAO = mix(mix(0.74, 0.80, uTheme), 1.0, smoothstep(0.0, 0.50, vWorld.y));
-              float moonTop = mix(mix(0.92, 0.95, uTheme), mix(1.08, 1.06, uTheme), hGrad);
+              float moonTop = mix(mix(0.92, 0.90, uTheme), mix(1.08, 1.00, uTheme), hGrad);
               col *= groundAO * moonTop;
               // 2b) Subtle upward jade-cyan bounce from Stage 2 Bagua floor array
               float jadeBounce = uTheme * (1.0 - smoothstep(0.0, 0.85, vWorld.y)) * smoothstep(0.0, 0.12, vWorld.y);
-              col += vec3(0.18, 0.48, 0.44) * jadeBounce * 0.16;
+              col += vec3(0.18, 0.48, 0.44) * jadeBounce * 0.07;
               // 3) Directional silhouette masks in world space (+X right, -X left, +Y top)
               float aU = texture2D(uTex, clamp(uv + vec2(0.0, 0.015), 0.0, 1.0)).a;
               float aPosX = texture2D(uTex, clamp(uv + vec2(0.012 * fSign, 0.0), 0.0, 1.0)).a;
@@ -270,7 +283,7 @@
               // 4) Constant overhead rim light (silver-blue moonlight in S1, pale mist-white in S2)
               float moonRim = clamp(topRim * 0.95 + (leftRim + rightRim) * 0.22 * smoothstep(0.35, 1.6, vWorld.y), 0.0, 1.0);
               vec3 rimCol = mix(vec3(0.46, 0.66, 0.96), vec3(0.78, 0.86, 0.98), uTheme);
-              float rimK = mix(0.28 + 0.26 * hGrad, 0.22 + 0.20 * hGrad, uTheme);
+              float rimK = mix(0.28 + 0.26 * hGrad, 0.08 + 0.07 * hGrad, uTheme);
               col += rimCol * moonRim * rimK;
             }
 
@@ -305,7 +318,16 @@
                   glow += uLightCol[i].rgb * att * (0.36 + rimMask * uRimStr * 1.05);
                 }
               }
-              col += (uIsFloor > 0.5 ? glow * (0.45 + 0.55 * tex.rgb) : glow * (0.40 + 0.60 * tex.rgb));
+              if (uIsFloor > 0.5) {
+                col += glow * (0.45 + 0.55 * tex.rgb);
+              } else if (charOn > 0.5) {
+                vec3 cg = glow * mix(1.0, 0.36, uTheme);
+                cg = cg / (1.0 + cg * mix(0.25, 1.15, uTheme));
+                vec3 hiProt = mix(vec3(1.0), clamp(1.0 - col * 0.65, 0.22, 1.0), uTheme);
+                col += cg * (0.40 + 0.60 * tex.rgb) * hiProt;
+              } else {
+                col += glow * (0.40 + 0.60 * tex.rgb);
+              }
             }
 
             if (uIsReflect > 0.5 && uIsReflect < 1.5) {
@@ -484,6 +506,7 @@
           uniform float uFlashWhite;
           uniform float uRedPulse;
           uniform float uVignette;
+          uniform float uTheme;
 
           vec2 applyWave(vec2 uv, vec4 sh, inout float ringGlow) {
             if (sh.w <= 0.001) return uv;
@@ -558,6 +581,7 @@
 
             if (uEnableDof > 0.5) {
               float r1 = 3.2, r2 = 7.2;
+              float bt1 = mix(0.78, 0.90, uTheme), bt2 = mix(0.84, 0.94, uTheme);
               vec3 b0 = texture2D(uScene, clamp(uv + uTexel * vec2( r1,  0.0), 0.001, 0.999)).rgb;
               vec3 b1 = texture2D(uScene, clamp(uv + uTexel * vec2(-r1,  0.0), 0.001, 0.999)).rgb;
               vec3 b2 = texture2D(uScene, clamp(uv + uTexel * vec2( 0.0,  r1), 0.001, 0.999)).rgb;
@@ -566,9 +590,9 @@
               vec3 b5 = texture2D(uScene, clamp(uv + uTexel * vec2(-r2,  r2), 0.001, 0.999)).rgb;
               vec3 b6 = texture2D(uScene, clamp(uv + uTexel * vec2( r2, -r2), 0.001, 0.999)).rgb;
               vec3 b7 = texture2D(uScene, clamp(uv + uTexel * vec2(-r2, -r2), 0.001, 0.999)).rgb;
-              vec3 bloom = (max(b0 - 0.78, 0.0) + max(b1 - 0.78, 0.0) + max(b2 - 0.78, 0.0) + max(b3 - 0.78, 0.0)) * 0.16
-                         + (max(b4 - 0.84, 0.0) + max(b5 - 0.84, 0.0) + max(b6 - 0.84, 0.0) + max(b7 - 0.84, 0.0)) * 0.12;
-              col += bloom * 0.26;
+              vec3 bloom = (max(b0 - bt1, 0.0) + max(b1 - bt1, 0.0) + max(b2 - bt1, 0.0) + max(b3 - bt1, 0.0)) * 0.16
+                         + (max(b4 - bt2, 0.0) + max(b5 - bt2, 0.0) + max(b6 - bt2, 0.0) + max(b7 - bt2, 0.0)) * 0.12;
+              col += bloom * mix(0.26, 0.11, uTheme);
             }
 
             if (ringGlow > 0.001) col += vec3(0.88, 0.95, 1.0) * ringGlow * 0.34;
@@ -710,7 +734,7 @@
           uPart = getULocs(pPart, ["uVP"]);
           uPost = getULocs(pPost, [
             "uScene", "uTexel", "uAspect", "uFocusUV", "uEnableShock", "uEnableImpact", "uEnableDof", "uBlend25d",
-            "uShock0", "uShock1", "uChroma", "uZoomBlur", "uImpact", "uImpactInv", "uFlashWhite", "uRedPulse", "uVignette"
+            "uShock0", "uShock1", "uChroma", "uZoomBlur", "uImpact", "uImpactInv", "uFlashWhite", "uRedPulse", "uVignette", "uTheme"
           ]);
 
           aWorld = getALocs(pWorld, ["aPos", "aUv"]);
@@ -970,17 +994,17 @@
           const isS2 = Boss.stageId === 2;
           if (perilType === "thrust") {
             const col = isS2 ? [1.0, 0.28, 0.46, 0.96] : [1.0, 0.30, 0.22, 0.96];
-            const lc = isS2 ? [1.18, 0.32, 0.52] : [1.25, 0.28, 0.16];
+            const lc = isS2 ? [0.70, 0.20, 0.32] : [1.25, 0.28, 0.16];
             spawnLineRibbon(bx, by + 0.15, 0.22, bx + dir * 3.8, by + 0.1, 0.22, col, 0.46, 0.28);
             addLight(Boss.x + dir * 180, Boss.y - 140, 0.5, lc[0], lc[1], lc[2], 5.8, 0.26);
           } else if (perilType === "sweep") {
             const col = isS2 ? [1.0, 0.26, 0.48, 0.96] : [1.0, 0.24, 0.18, 0.96];
-            const lc = isS2 ? [1.15, 0.28, 0.54] : [1.20, 0.24, 0.14];
+            const lc = isS2 ? [0.68, 0.18, 0.34] : [1.20, 0.24, 0.14];
             spawnArcRibbon(bx + dir * 0.4, 0.55, 0.24, 3.0, 0.75, 1.2, -1.2, dir, col, 0.52, 0.34, 1.0);
             addLight(Boss.x + dir * 120, Config.groundY - 70, 0.5, lc[0], lc[1], lc[2], 6.2, 0.30);
           } else {
             const col = isS2 ? [0.36, 0.92, 0.86, 0.92] : [0.98, 0.36, 0.22, 0.92];
-            const lc = isS2 ? [0.36, 0.94, 0.84] : [1.05, 0.34, 0.18];
+            const lc = isS2 ? [0.22, 0.56, 0.50] : [1.05, 0.34, 0.18];
             spawnArcRibbon(bx + dir * 0.65, by + 0.1, 0.22, 2.45, 1.85, 1.35, -1.0, dir, col, 0.46, 0.28, 1.0);
             addLight(Boss.x + dir * 130, Boss.y - 140, 0.45, lc[0], lc[1], lc[2], 5.2, 0.22);
           }
@@ -1078,7 +1102,7 @@
           if (isS2) {
             spawnSparks3D(wx, wy, 0.15, isPhase ? 26 : 16, [0.42, 0.96, 0.82, 1.0], 4, 11, 0);
             spawnSparks3D(wx, wy, 0.18, isPhase ? 18 : 10, [0.80, 0.72, 1.0, 0.92], 3, 10, 3);
-            addLight(wx, wy, 0.65, 0.36, 1.08, 0.86, isPhase ? 9.5 : 7.2, isPhase ? 0.55 : 0.36);
+            addLight(wx, wy, 0.65, 0.22, 0.65, 0.52, isPhase ? 8.2 : 6.2, isPhase ? 0.55 : 0.36);
           } else {
             spawnSparks3D(wx, wy, 0.15, isPhase ? 30 : 18, [1.0, 0.45, 0.18, 1.0], 4, 12, 0);
             spawnSparks3D(wx, wy, 0.10, isPhase ? 12 : 8, [0.06, 0.05, 0.07, 0.88], 2, 8, 1);
@@ -1095,7 +1119,7 @@
           const cnt = heavy ? 20 : 11;
           spawnSparks3D(wx, wy, 0.18, Math.ceil(cnt * 0.55), [0.76, 0.96, 1.0, 0.94], heavy ? 4 : 2.5, heavy ? 11 : 7.5, 3);
           spawnSparks3D(wx, wy, 0.16, Math.floor(cnt * 0.45), [0.82, 0.72, 1.0, 0.92], heavy ? 3.5 : 2.2, heavy ? 9.5 : 6.8, 3);
-          addLight(wx, wy, 0.55, 0.58, 0.88, 1.15, heavy ? 6.8 : 4.8, heavy ? 0.36 : 0.22);
+          addLight(wx, wy, 0.55, 0.35, 0.52, 0.68, heavy ? 6.0 : 4.2, heavy ? 0.36 : 0.22);
           if (heavy) {
             spawnShock(wx, wy, 0.95, 0.58, 0.40);
             spawnStarburst(wx, wy, 0.22, 0.78, [0.82, 0.96, 1.0, 0.96], 0.24);
@@ -1314,10 +1338,17 @@
           const br = a2d.pt(m, lx0 + lw, ly0 + lh);
           const tl = a2d.pt(m, lx0, ly0);
           const tr = a2d.pt(m, lx0 + lw, ly0);
-          if (opts.add) gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_COLOR, gl.ZERO, gl.ONE);
-          else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          if (opts.contrastFx) {
+            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            gl.uniform1f(uWorld.uAddFx, 2.0);
+          } else if (opts.add) {
+            gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_COLOR, gl.ZERO, gl.ONE);
+            gl.uniform1f(uWorld.uAddFx, 1.0);
+          } else {
+            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            gl.uniform1f(uWorld.uAddFx, 0.0);
+          }
           gl.bindTexture(gl.TEXTURE_2D, rec.tex);
-          gl.uniform1f(uWorld.uAddFx, opts.add ? 1.0 : 0.0);
           gl.uniform1f(uWorld.uHueShift, opts.hueShift ? 1.0 : 0.0);
           gl.uniform1f(uWorld.uCharShade, opts.charShade || 0.0);
           gl.uniform1f(uWorld.uAlpha, opts.alpha == null ? 1.0 : opts.alpha);
@@ -1348,7 +1379,7 @@
               u0, vBot, u1, vTop
             );
           }
-          if (opts.add) gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          if (opts.add && !opts.contrastFx) gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
           gl.uniform1f(uWorld.uAddFx, 0.0);
           gl.uniform1f(uWorld.uHueShift, 0.0);
           gl.uniform1f(uWorld.uCharShade, 0.0);
@@ -1369,10 +1400,19 @@
           let m = a2d.trans(a2d.id(), f.x, f.y);
           if (f.rot) m = a2d.rot(m, f.rot);
           m = a2d.scale(m, f.facing || 1, 1);
-          drawSprite2DIn3D(sh.img, (col % 4) * 256, (f.row + Math.floor(col / 4)) * 256, 256, 256, m, dx, dy, w, h, z, {
-            add: f.add !== false,
-            alpha: a
-          });
+          let fxOpts;
+          if (lastTheme > 0.5 && f.add !== false) {
+            if (["boss2fx", "boss2sw", "boss2ult", "boss2ult2", "boss2bind", "b2cagegif", "cue"].includes(f.sheet)) {
+              fxOpts = { contrastFx: true, add: false, alpha: a };
+            } else if (f.sheet === "dir2") {
+              fxOpts = { add: true, alpha: a * 0.65 };
+            } else {
+              fxOpts = { add: true, alpha: a };
+            }
+          } else {
+            fxOpts = { add: f.add !== false, alpha: a };
+          }
+          drawSprite2DIn3D(sh.img, (col % 4) * 256, (f.row + Math.floor(col / 4)) * 256, 256, 256, m, dx, dy, w, h, z, fxOpts);
         }
 
         function fighterMatrix(d) {
@@ -1566,7 +1606,7 @@
           if (Game.flyingSwords && Game.flyingSwords.length && activeLights.length < 4) {
             const sw = Game.flyingSwords[0];
             if (Boss.stageId === 2) {
-              activeLights.push({ x: to3DX(sw.x), y: to3DY(sw.y), z: 0.45, r: sw.reflected ? 1.05 : 0.32, g: sw.reflected ? 0.86 : 0.84, b: sw.reflected ? 0.30 : 1.05, rad: 4.8 });
+              activeLights.push({ x: to3DX(sw.x), y: to3DY(sw.y), z: 0.45, r: sw.reflected ? 0.65 : 0.18, g: sw.reflected ? 0.52 : 0.46, b: sw.reflected ? 0.18 : 0.62, rad: 3.6 });
             } else {
               activeLights.push({ x: to3DX(sw.x), y: to3DY(sw.y), z: 0.45, r: 1.0, g: 0.45, b: 0.15, rad: 4.5 });
             }
@@ -1583,11 +1623,11 @@
             const bPulse = 0.88 + 0.12 * Math.sin(fx.time * 2.1);
             const flkL = 0.92 + 0.08 * Math.sin(fx.time * 6.8 + 0.3);
             const flkR = 0.92 + 0.08 * Math.sin(fx.time * 6.1 + 1.9);
-            if (activeLights.length < 4) activeLights.push({ x: S2_BAGUA_CX, y: 0.55, z: -0.20, r: (p2 ? 0.22 : 0.28) * bPulse, g: (p2 ? 0.95 : 0.88) * bPulse, b: (p2 ? 0.68 : 0.76) * bPulse, rad: 7.4 });
-            if (activeLights.length < 4) activeLights.push({ x: S2_LANT_LX, y: S2_LANT_LY, z: S2_MID_Z + 0.35, r: 1.05 * flkL, g: 0.44 * flkL, b: 0.22 * flkL, rad: 6.4 });
-            if (activeLights.length < 4) activeLights.push({ x: S2_LANT_RX, y: S2_LANT_RY, z: S2_MID_Z + 0.35, r: 1.02 * flkR, g: 0.42 * flkR, b: 0.20 * flkR, rad: 6.4 });
+            if (activeLights.length < 4) activeLights.push({ x: S2_BAGUA_CX, y: 0.55, z: -0.20, r: (p2 ? 0.14 : 0.16) * bPulse, g: (p2 ? 0.56 : 0.50) * bPulse, b: (p2 ? 0.42 : 0.46) * bPulse, rad: 6.2 });
+            if (activeLights.length < 4) activeLights.push({ x: S2_LANT_LX, y: S2_LANT_LY, z: S2_MID_Z + 0.35, r: 0.76 * flkL, g: 0.32 * flkL, b: 0.16 * flkL, rad: 5.4 });
+            if (activeLights.length < 4) activeLights.push({ x: S2_LANT_RX, y: S2_LANT_RY, z: S2_MID_Z + 0.35, r: 0.74 * flkR, g: 0.30 * flkR, b: 0.15 * flkR, rad: 5.4 });
             if (p2 && Boss.hp > 0 && !Boss._introHide && activeLights.length < 4) {
-              activeLights.push({ x: to3DX(Boss.x), y: to3DY(Boss.y - 120), z: 0.45, r: 0.24, g: 0.92, b: 0.62, rad: 5.6 });
+              activeLights.push({ x: to3DX(Boss.x), y: 0.25, z: 0.45, r: 0.12, g: 0.48, b: 0.32, rad: 4.0 });
             }
           } else if (useLights) {
             const flk1 = 0.90 + 0.10 * Math.sin(fx.time * 7.3 + 0.4) + 0.05 * Math.sin(fx.time * 13.7);
@@ -1615,9 +1655,9 @@
           ), 0, 0.85);
           const ambMul = 1.0 - darkAmt * 0.78;
           const mTint = clamp(Math.max(mirrorDim * 1.15, b2UltDim * 1.4), 0, 1);
-          const baseFogR = lerp(lerp(0.18, 0.76, s2Mix), 0.12, mTint);
-          const baseFogG = lerp(lerp(0.24, 0.81, s2Mix), 0.10, mTint);
-          const baseFogB = lerp(lerp(0.34, 0.89, s2Mix), 0.28, mTint);
+          const baseFogR = lerp(lerp(0.18, 0.50, s2Mix), 0.12, mTint);
+          const baseFogG = lerp(lerp(0.24, 0.55, s2Mix), 0.10, mTint);
+          const baseFogB = lerp(lerp(0.34, 0.66, s2Mix), 0.28, mTint);
           lastFogCol = [baseFogR * ambMul, baseFogG * ambMul, baseFogB * ambMul];
 
           const aSky = getBgArt("arena1_25d_sky");
@@ -1643,9 +1683,9 @@
           gl.disable(gl.DEPTH_TEST);
           gl.enable(gl.BLEND);
           gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-          const clrR = lerp(lerp(0.08, 0.64, s2Mix), 0.08, mTint);
-          const clrG = lerp(lerp(0.11, 0.70, s2Mix), 0.06, mTint);
-          const clrB = lerp(lerp(0.18, 0.80, s2Mix), 0.22, mTint);
+          const clrR = lerp(lerp(0.08, 0.42, s2Mix), 0.08, mTint);
+          const clrG = lerp(lerp(0.11, 0.47, s2Mix), 0.06, mTint);
+          const clrB = lerp(lerp(0.18, 0.58, s2Mix), 0.22, mTint);
           gl.clearColor(clrR * ambMul, clrG * ambMul, clrB * ambMul, 1.0);
           gl.clear(gl.COLOR_BUFFER_BIT);
 
@@ -1673,7 +1713,7 @@
             gl.uniform1f(uWorld.uMirrorX, 1.0);
             gl.uniform1f(uWorld.uUvScaleX, 2.6);
             gl.uniform1f(uWorld.uUvOffX, -0.8);
-            gl.uniform3f(uWorld.uAmbient, lerp(0.98, 0.72, mTint) * ambMul, lerp(0.99, 0.66, mTint) * ambMul, lerp(1.02, 1.08, mTint) * ambMul);
+            gl.uniform3f(uWorld.uAmbient, lerp(0.72, 0.54, mTint) * ambMul, lerp(0.75, 0.52, mTint) * ambMul, lerp(0.82, 0.84, mTint) * ambMul);
             gl.uniform1f(uWorld.uFogAmt, 0.04 * b25);
             const bw = 42, bz = -11.45;
             drawQuad(-bw, -4.2, bz, bw, -4.2, bz, -bw, 14.0, bz, bw, 14.0, bz, 0, 0, 1, 1);
@@ -1707,10 +1747,10 @@
           gl.uniformMatrix4fv(uMist.uVP, false, vp);
           gl.uniform1f(uMist.uTime, fx.time);
           gl.uniform1f(uMist.uSeed, 1.3);
-          gl.uniform1f(uMist.uAlpha, lerp(0.30 + 0.12 * b25, 0.34, s2Mix));
-          const mistR = lerp(0.34 * ambMul + 0.03, lerp(0.84, 0.28, mTint) * ambMul, s2Mix);
-          const mistG = lerp(0.44 * ambMul + 0.04, lerp(0.88, 0.24, mTint) * ambMul, s2Mix);
-          const mistB = lerp(0.58 * ambMul + 0.05, lerp(0.96, 0.50, mTint) * ambMul, s2Mix);
+          gl.uniform1f(uMist.uAlpha, lerp(0.30 + 0.12 * b25, 0.24, s2Mix));
+          const mistR = lerp(0.34 * ambMul + 0.03, lerp(0.62, 0.24, mTint) * ambMul, s2Mix);
+          const mistG = lerp(0.44 * ambMul + 0.04, lerp(0.66, 0.22, mTint) * ambMul, s2Mix);
+          const mistB = lerp(0.58 * ambMul + 0.05, lerp(0.76, 0.44, mTint) * ambMul, s2Mix);
           gl.uniform3f(uMist.uColor, mistR, mistG, mistB);
           setWorldLights(uMist, lastLightPos, lastLightCol);
           useAttribs([aMist.aPos, aMist.aUv]);
@@ -1749,7 +1789,7 @@
             gl.uniform1f(uWorld.uAlpha, s2Mix);
             gl.uniform1f(uWorld.uLightOn, useLights ? 1.0 : 0.0);
             gl.uniform1f(uWorld.uRimStr, 0.22);
-            gl.uniform3f(uWorld.uAmbient, lerp(0.95, 0.68, mTint) * ambMul, lerp(0.96, 0.66, mTint) * ambMul, lerp(1.0, 0.96, mTint) * ambMul);
+            gl.uniform3f(uWorld.uAmbient, lerp(0.74, 0.54, mTint) * ambMul, lerp(0.76, 0.54, mTint) * ambMul, lerp(0.82, 0.78, mTint) * ambMul);
             gl.uniform1f(uWorld.uFogAmt, 0.07 * b25);
             const gz = lerp(-1.2, S2_MID_Z, b25);
             const midY0 = -0.18;
@@ -1794,7 +1834,7 @@
             gl.bindTexture(gl.TEXTURE_2D, tFlr2.tex);
             gl.uniform1f(uWorld.uMirrorX, 2.0);
             gl.uniform1f(uWorld.uLightOn, useLights ? 1.0 : 0.0);
-            gl.uniform3f(uWorld.uAmbient, lerp(0.98, 0.72, mTint) * ambMul, lerp(1.0, 0.70, mTint) * ambMul, lerp(1.02, 0.94, mTint) * ambMul);
+            gl.uniform3f(uWorld.uAmbient, lerp(0.76, 0.56, mTint) * ambMul, lerp(0.78, 0.56, mTint) * ambMul, lerp(0.83, 0.76, mTint) * ambMul);
             gl.uniform1f(uWorld.uFogAmt, 0.0);
             gl.uniform1f(uWorld.uIsFloor, 2.0);
             gl.uniform1f(uWorld.uAlpha, s2Mix);
@@ -1882,8 +1922,8 @@
           // 6) 3D Ground Reflections (Wet-Stone in S1 / Mirror-Jade in S2)
           const fMul = 0.35 + 0.65 * ambMul;
           const fighterAmb = useLights
-            ? [lerp(0.76, 0.88, s2Mix) * fMul, lerp(0.82, 0.91, s2Mix) * fMul, lerp(0.94, 0.96, s2Mix) * fMul]
-            : [lerp(0.86, 0.94, s2Mix) * fMul, lerp(0.91, 0.96, s2Mix) * fMul, lerp(0.99, 1.00, s2Mix) * fMul];
+            ? [lerp(0.76, 0.76, s2Mix) * fMul, lerp(0.82, 0.79, s2Mix) * fMul, lerp(0.94, 0.85, s2Mix) * fMul]
+            : [lerp(0.86, 0.82, s2Mix) * fMul, lerp(0.91, 0.85, s2Mix) * fMul, lerp(0.99, 0.90, s2Mix) * fMul];
           const reflAmb = [fighterAmb[0] * lerp(0.72, 0.86, s2Mix), fighterAmb[1] * lerp(0.78, 0.94, s2Mix), fighterAmb[2] * lerp(0.88, 0.92, s2Mix)];
           if (useLights && b25 > 0.08) {
             if (inHub && aShimei && aShimei.ok) {
@@ -2050,9 +2090,11 @@
             const wb = typeof wobble === "function" ? wobble(sw._wb) : { x: 0, y: 0, r: 0 };
             let m = a2d.trans(a2d.id(), sw.x + wb.x, sw.y + wb.y);
             m = a2d.rot(m, Math.atan2(sw.vy, sw.vx) + (fsa.rot || 0) + wb.r);
-            drawSprite2DIn3D(sh.img, fIdx * 256, (fsa.row || 0) * 256, 256, 256, m, -(fsa.tipX != null ? fsa.tipX * k : fw * 0.95), -(fsa.tipY != null ? fsa.tipY * k : fw / 2), fw, fw, 0.02, {
-              add: true, alpha: 1.0, tint: sw.reflected ? [1.0, 0.85, 0.25, 0.75] : null
-            });
+            drawSprite2DIn3D(sh.img, fIdx * 256, (fsa.row || 0) * 256, 256, 256, m, -(fsa.tipX != null ? fsa.tipX * k : fw * 0.95), -(fsa.tipY != null ? fsa.tipY * k : fw / 2), fw, fw, 0.02,
+              s2Mix > 0.5
+                ? { contrastFx: true, alpha: 1.0, tint: sw.reflected ? [1.0, 0.80, 0.18, 0.72] : [0.16, 0.88, 0.94, 0.48] }
+                : { add: true, alpha: 1.0, tint: sw.reflected ? [1.0, 0.85, 0.25, 0.75] : null }
+            );
           }
 
           // Stage 1 Ult.waves (b1fire low & tall fire walls)
@@ -2099,7 +2141,7 @@
                 const p = 1 - (s.tf - U.t) / T.fall;
                 if (s.done || p < 0) continue;
                 const yTip = top + (G + 6 - top) * Math.min(1, p * p), col = Math.floor(nowMs / 70) % 4;
-                drawSprite2DIn3D(imgR, col * 256, 256, 256, 256, a2d.trans(a2d.id(), s.x, yTip), -Sf / 2, -Sf * 0.87, Sf, Sf, 0.03, { add: true, alpha: 1.0 });
+                drawSprite2DIn3D(imgR, col * 256, 256, 256, 256, a2d.trans(a2d.id(), s.x, yTip), -Sf / 2, -Sf * 0.87, Sf, Sf, 0.03, { contrastFx: true, alpha: 1.0, tint: [0.16, 0.86, 0.96, 0.45] });
               }
             }
             if (U.org && U.tgt && !U.gone && fxReady("boss2ult2")) {
@@ -2133,10 +2175,10 @@
               }
               if (tip && a > 0.01) {
                 const gm = a2d.rot(a2d.trans(a2d.id(), tip.x, tip.y), ang);
-                const swTint = U.res === "ref" ? [0.95, 0.90, 0.45, 0.28] : [0.30, 0.88, 1.0, 0.32];
-                drawSprite2DIn3D(imgG, col * 256, 256, 256, 256, gm, -S * 0.965, -S / 2, S, S, 0.035, { add: true, alpha: a, tint: swTint });
+                const swTint = U.res === "ref" ? [1.0, 0.86, 0.30, 0.42] : [0.30, 0.90, 1.0, 0.36];
+                drawSprite2DIn3D(imgG, col * 256, 256, 256, 256, gm, -S * 0.965, -S / 2, S, S, 0.035, { add: true, alpha: a * 0.92, tint: swTint });
                 if (white > 0.01) {
-                  drawSprite2DIn3D(imgG, col * 256, 256, 256, 256, gm, -S * 0.965, -S / 2, S, S, 0.036, { add: true, alpha: 0.8 * Math.min(1, white), tint: [0.95, 0.90, 0.45, 0.28] });
+                  drawSprite2DIn3D(imgG, col * 256, 256, 256, 256, gm, -S * 0.965, -S / 2, S, S, 0.036, { add: true, alpha: 0.72 * Math.min(1, white), tint: [1.0, 0.86, 0.30, 0.42] });
                 }
               }
             }
@@ -2313,7 +2355,7 @@
 
           if (Boss._cueDraw && fxReady("cue")) {
             const cd = Boss._cueDraw, sh = fxSheet("cue");
-            drawSprite2DIn3D(sh.img, cd.col * 256, cd.row * 256, 256, 256, a2d.trans(a2d.id(), cd.x, cd.y), -cd.cs / 2, -cd.cs / 2, cd.cs, cd.cs, 0.045, { add: true, alpha: cd.alpha });
+            drawSprite2DIn3D(sh.img, cd.col * 256, cd.row * 256, 256, 256, a2d.trans(a2d.id(), cd.x, cd.y), -cd.cs / 2, -cd.cs / 2, cd.cs, cd.cs, 0.045, s2Mix > 0.5 ? { contrastFx: true, alpha: cd.alpha } : { add: true, alpha: cd.alpha });
           }
           // b1fire wave & b2sword giant sword cue ring on Player
           if (typeof Ult !== "undefined" && Config.parryCueLevel > 0 && fxReady("cue")) {
@@ -2338,7 +2380,7 @@
               const pr = 1 - best.tl / 0.35, dia = 240 - 180 * pr;
               const col = best.tl <= 0.05 ? 3 : (pr < 0.35 ? 0 : pr < 0.7 ? 1 : 2);
               const fr = [0.9, 0.7, 0.35, 0.9][col], cs = col === 3 ? 260 : dia / fr;
-              drawSprite2DIn3D(fxSheet("cue").img, col * 256, (best.big ? 1 : 0) * 256, 256, 256, a2d.trans(a2d.id(), Player.x, Player.y - 105), -cs / 2, -cs / 2, cs, cs, 0.048, { add: true, alpha: 0.5 + 0.5 * pr });
+              drawSprite2DIn3D(fxSheet("cue").img, col * 256, (best.big ? 1 : 0) * 256, 256, 256, a2d.trans(a2d.id(), Player.x, Player.y - 105), -cs / 2, -cs / 2, cs, cs, 0.048, s2Mix > 0.5 ? { contrastFx: true, alpha: 0.5 + 0.5 * pr } : { add: true, alpha: 0.5 + 0.5 * pr });
             }
           }
 
@@ -2417,8 +2459,8 @@
             gl.uniformMatrix4fv(uMist.uVP, false, vp);
             gl.uniform1f(uMist.uTime, fx.time * 0.85);
             gl.uniform1f(uMist.uSeed, 7.1);
-            gl.uniform1f(uMist.uAlpha, 0.36 * s2Mix);
-            gl.uniform3f(uMist.uColor, lerp(0.88, 0.28, mTint) * ambMul, lerp(0.92, 0.26, mTint) * ambMul, lerp(0.98, 0.50, mTint) * ambMul);
+            gl.uniform1f(uMist.uAlpha, 0.22 * s2Mix);
+            gl.uniform3f(uMist.uColor, lerp(0.62, 0.24, mTint) * ambMul, lerp(0.66, 0.22, mTint) * ambMul, lerp(0.76, 0.44, mTint) * ambMul);
             setWorldLights(uMist, lastLightPos, lastLightCol);
             useAttribs([aMist.aPos, aMist.aUv]);
             gl.bindBuffer(gl.ARRAY_BUFFER, quadVbo);
@@ -2499,6 +2541,7 @@
           gl.uniform1f(uPost.uFlashWhite, Math.min(0.42, Math.max(fx.flashWhite, (Game.flashWhiteOverlay || 0) * 0.36)));
           gl.uniform1f(uPost.uRedPulse, redPulse);
           gl.uniform1f(uPost.uVignette, lerp(0.42, 0.22, s2Mix) + darkAmt * 0.56);
+          gl.uniform1f(uPost.uTheme, s2Mix);
 
           gl.bindBuffer(gl.ARRAY_BUFFER, postVbo);
           useAttribs([aPost.aPos]);
