@@ -13576,11 +13576,11 @@ const Config = {
             if (charOn > 0.5) {
               // 1) Theme-aware contrast & shadow tint (keeps ink lines crisp)
               vec3 gradeTarget = mix(col * col * 1.18 + vec3(0.02, 0.04, 0.09), col * col * 1.06 + vec3(0.06, 0.08, 0.13), uTheme);
-              col = mix(col, gradeTarget, mix(0.24, 0.15, uTheme));
+              col = mix(col, gradeTarget, mix(0.24, 0.04, uTheme));
               // 2) Vertical sky gradient + real-height ground contact AO (fades when jumping)
               float hGrad = clamp(vWorld.y / 2.6, 0.0, 1.0);
-              float groundAO = mix(mix(0.74, 0.80, uTheme), 1.0, smoothstep(0.0, 0.50, vWorld.y));
-              float moonTop = mix(mix(0.92, 0.89, uTheme), mix(1.08, 0.99, uTheme), hGrad);
+              float groundAO = mix(mix(0.74, 0.92, uTheme), 1.0, smoothstep(0.0, mix(0.50, 0.30, uTheme), vWorld.y));
+              float moonTop = mix(mix(0.92, 0.97, uTheme), mix(1.08, 1.04, uTheme), hGrad);
               col *= groundAO * moonTop;
               // 2b) Subtle upward jade-cyan bounce from Stage 2 Bagua floor array
               float jadeBounce = uTheme * (1.0 - smoothstep(0.0, 0.85, vWorld.y)) * smoothstep(0.0, 0.12, vWorld.y);
@@ -13593,11 +13593,11 @@ const Config = {
               topRim = clamp((1.0 - aU) * 1.45, 0.0, 1.0) * edgeGate;
               rightRim = clamp((1.0 - aPosX) * 1.45, 0.0, 1.0) * edgeGate;
               leftRim = clamp((1.0 - aNegX) * 1.45, 0.0, 1.0) * edgeGate;
-              // 4) Constant overhead rim light (silver-blue moonlight in S1, pale mist-white in S2)
+              // 4) Constant overhead rim light (silver-blue moonlight in S1, pale mist-white in S2 with highlight protection)
               float moonRim = clamp(topRim * 0.95 + (leftRim + rightRim) * 0.22 * smoothstep(0.35, 1.6, vWorld.y), 0.0, 1.0);
               vec3 rimCol = mix(vec3(0.46, 0.66, 0.96), vec3(0.78, 0.86, 0.98), uTheme);
-              float rimK = mix(0.28 + 0.26 * hGrad, 0.06 + 0.06 * hGrad, uTheme);
-              col += rimCol * moonRim * rimK;
+              float rimK = mix(0.28 + 0.26 * hGrad, 0.14 + 0.10 * hGrad, uTheme);
+              col += rimCol * moonRim * rimK * mix(vec3(1.0), clamp(1.0 - col * 0.55, 0.25, 1.0), uTheme);
             }
 
             if (uLightOn > 0.5) {
@@ -13634,13 +13634,17 @@ const Config = {
               if (uIsFloor > 0.5) {
                 col += glow * (0.45 + 0.55 * tex.rgb);
               } else if (charOn > 0.5) {
-                vec3 cg = glow * mix(1.0, 0.30, uTheme);
-                cg = cg / (1.0 + cg * mix(0.25, 1.30, uTheme));
-                vec3 hiProt = mix(vec3(1.0), clamp(1.0 - col * 0.72, 0.18, 1.0), uTheme);
+                vec3 cg = glow * mix(1.0, 0.42, uTheme);
+                cg = cg / (1.0 + cg * mix(0.25, 1.10, uTheme));
+                vec3 hiProt = mix(vec3(1.0), clamp(1.0 - col * 0.78, 0.12, 1.0), uTheme);
                 col += cg * (0.40 + 0.60 * tex.rgb) * hiProt;
               } else {
                 col += glow * (0.40 + 0.60 * tex.rgb);
               }
+            }
+            if (charOn > 0.5 && uTheme > 0.5) {
+              vec3 cHi = max(col - 0.88, 0.0);
+              col = min(col, 0.88) + cHi / (1.0 + cHi * 3.0);
             }
 
             if (uIsReflect > 0.5 && uIsReflect < 1.5) {
@@ -15235,8 +15239,8 @@ const Config = {
           // 6) 3D Ground Reflections (Wet-Stone in S1 / Mirror-Jade in S2)
           const fMul = 0.35 + 0.65 * ambMul;
           const fighterAmb = useLights
-            ? [lerp(0.76, 0.76, s2Mix) * fMul, lerp(0.82, 0.79, s2Mix) * fMul, lerp(0.94, 0.84, s2Mix) * fMul]
-            : [lerp(0.86, 0.82, s2Mix) * fMul, lerp(0.91, 0.85, s2Mix) * fMul, lerp(0.99, 0.89, s2Mix) * fMul];
+            ? [lerp(0.76, 0.96, s2Mix) * fMul, lerp(0.82, 0.97, s2Mix) * fMul, lerp(0.94, 0.99, s2Mix) * fMul]
+            : [lerp(0.86, 0.99, s2Mix) * fMul, lerp(0.91, 1.00, s2Mix) * fMul, lerp(0.99, 1.00, s2Mix) * fMul];
           const reflAmb = [fighterAmb[0] * lerp(0.72, 0.86, s2Mix), fighterAmb[1] * lerp(0.78, 0.94, s2Mix), fighterAmb[2] * lerp(0.88, 0.92, s2Mix)];
           if (useLights && b25 > 0.08) {
             if (inHub && aShimei && aShimei.ok) {
