@@ -28,6 +28,7 @@
 63_bg_draw.js
 64_draw_boss.js
 65_draw_player.js
+66_stage1_25d.js
 70_fx.js
 80_flow.js
 81_legacy_story.js

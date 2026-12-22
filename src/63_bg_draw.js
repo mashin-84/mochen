@@ -250,6 +250,7 @@
           PIPS.n = n; PIPS.gap = gap; PIPS.x0 = Boss.x - (n - 1) * gap / 2; PIPS.y = (Boss._headY != null ? Boss._headY : Boss.y - Math.max(Boss.h, 165)) - (A ? 46 : 60); if (typeof ultViewTop === "function") PIPS.y = Math.max(PIPS.y, ultViewTop() + 150); /* 不超出畫面上緣（第 4 關古靈很高） */ /* v0.8.284 改用圖上頭頂（原本用碰撞框高，大圖 Boss 會壓在胸口） */ PIPS.art = A; PIPS.armor = !!m.armor;
           for (let i = 0; i < n - left; i++) if (!PIPS.used[i]) PIPS.used[i] = now; /* 這一道剛打出：記下時間播碎裂 */
         } else if (!PIPS.used.some(t => t && now - t < 0.4)) return; /* 招式結束：等最後一道碎完 */
+        if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) return;
         const A = PIPS.art, n2 = PIPS.n, t = now;
         if (!A) { /* 沒有對應生圖：程式斜線（備案） */
           if (!busy || n < 2) return;

@@ -154,6 +154,7 @@
                   triggerHitstop(7);
                   triggerShake(Player.facing, -0.25, 26, 0.3);
                   spawnSparks((Player.x + Boss.x) * 0.5, Boss.y - 65, "parry", Player.facing);
+                  if (typeof Stage1GL !== "undefined") Stage1GL.onArmorBreak((Player.x + Boss.x) * 0.5, Boss.y - 80, Player.facing);
                   spawnFloatingText(Boss.x, Boss.y - 125, "【蓄力破霸體！】打斷霸體！(架勢+30%)", "#fde047", 1.35);
                   if (fxReady("spark")) spawnFx("spark", 2, Boss.x, Boss.y - 110, { w: 320, dur: 0.4 });
                   setTelemetry("✦ 蓄力重擊命中霸體前搖！強制打斷敵酋蓄力並施加 30% 架勢！");
@@ -415,6 +416,7 @@
                 triggerHitstopMs(70);
                 triggerShake(Player.facing, -0.2, 14, 0.2);
                 spawnSparks(sw.x, sw.y, "parry", Player.facing);
+                if (typeof Stage1GL !== "undefined") Stage1GL.onParry(sw.x, sw.y, Player.facing);
                 
                 if (sw.isAerialShot && Boss.state === "active") {
                   const stage = Stages[Boss.stageId];

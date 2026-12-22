@@ -4,6 +4,22 @@
       function render() {
         const w = canvas.width;
         const h = canvas.height;
+        const useS1GL = typeof Stage1GL !== "undefined" && Stage1GL.isActive();
+        if (typeof Stage1GL !== "undefined") Stage1GL.syncVisibility(useS1GL);
+        if (useS1GL) {
+          Boss._glDraw = null; Boss._cueDraw = null; Boss._auraDraw = null; Player._glDraw = null;
+          drawBossEntity();
+          drawPlayer();
+          drawBossAura();
+          drawComboPips();
+          Stage1GL.render();
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.clearRect(0, 0, w, h);
+          Stage1GL.draw2DOverlays(ctx, w, h);
+          ctx.restore();
+          return;
+        }
         ctx.save();
         ctx.clearRect(0, 0, w, h);
         { /* v0.8.85 先畫跟 #game-container 一樣的底色漸層，讓畫布不透明：黑底發光特效（lighter）在背景半透明處不再變成黑方塊 */
@@ -274,7 +290,7 @@
       BG_ART.camp.img.onload = () => { BG_ART.camp.ok = true; };
       BG_ART.s1.img.onload = () => { BG_ART.s1.ok = true; };
       BG_ART.camp.img.src = "assets/bg/camp.webp";
-      BG_ART.s1.img.src = "assets/bg/arena1.webp";
+      BG_ART.s1.img.src = "assets/bg/arena1_25d_sky.webp";
 
       /* 戰場背景資料化：Stages[n].bg = "arena2" → assets/bg/arena2.webp；Stages[n].bgDim 為暗化（預設 0.4） */
       /* v0.8.111 鏡頭往上看超出背景時（登場下落），用背景頂端的顏色往上延伸，不露黑底 */

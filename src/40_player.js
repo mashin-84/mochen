@@ -113,6 +113,7 @@
           art: fxReady("slash")
         });
         if (fxReady("slash")) spawnFx("slash", 3, Player.x + Player.facing * 90, Player.y - 105, { w: 470, dur: 0.32, facing: Player.facing });
+        if (typeof Stage1GL !== "undefined") Stage1GL.onPlayerSlash(4, false, true, false);
 
         spawnFloatingText(Player.x, Player.y - 120, "【青雲蓄力重斬】破勢貫注！", "#fde047", 1.3);
         setTelemetry("✦ 釋放【青雲蓄力重斬】！命中霸體前搖可強制破防中斷！");
@@ -182,6 +183,7 @@
           art: fxReady(isRiposte ? "air" : "slash")
         });
         playerSlashFx(isRiposte);
+        if (typeof Stage1GL !== "undefined") Stage1GL.onPlayerSlash(Player.comboStep, isRiposte, false, false);
       }
 
       /* v0.8.1 空中攻擊：凌空斬（空中一次）／下劈（下落中在 Boss 上方）。落地前不會被 atkCd 卡住 */
@@ -222,6 +224,7 @@
           if (fxReady("air")) spawnFx("air", isRiposte ? 3 : 0, Player.x + Player.facing * 60, Player.y - 100, { w: 340, dur: 0.24, facing: Player.facing });
           hintOnce("airslash", "空中按攻擊＝凌空斬（每次騰空限一次）");
         }
+        if (typeof Stage1GL !== "undefined") Stage1GL.onPlayerSlash(dive ? 2 : 1, isRiposte, false, dive);
       }
 
       function airAttackHit() {
@@ -512,6 +515,7 @@
         triggerHitstopMs(100);
         triggerShake(Boss.facing, 0.35, 24, 0.32);
         spawnSparks((Player.x + Boss.x) * 0.5, Config.groundY - 45, "mikiri", -Boss.facing);
+        if (typeof Stage1GL !== "undefined") Stage1GL.onMikiri((Player.x + Boss.x) * 0.5, Config.groundY - 45, -Boss.facing);
 
         damageBossPosture(34, "【踏劍看破】架勢 +34%");
         spawnFloatingText(Player.x, Player.y - 118, "【踏劍看破】踩刃截擊！", "#38bdf8", 1.3);
@@ -537,6 +541,7 @@
           triggerHitstopMs(90);
           triggerShake(0, 1, 22, 0.28);
           spawnSparks(Boss.x, Boss.y - Boss.h, "mikiri", 0);
+          if (typeof Stage1GL !== "undefined") Stage1GL.onMikiri(Boss.x, Boss.y - Boss.h, 0);
           damageBossPosture(34, "凌空踩頭破危！架勢 +34%");
           spawnFloatingText(Boss.x, Boss.y - Boss.h - 30, "【凌空踩頭】破除橫掃危！", "#34d399", 1.25);
           setTelemetry("✦ 凌空踩頭成功破解【橫掃・危】！Boss 架勢大損 +34%");
@@ -596,6 +601,7 @@
           }
           Player.x = targetX;
           Player.vx = 0;
+          if (typeof Stage1GL !== "undefined") Stage1GL.onExecution(startX, targetX, Player.facing, true);
 
           Boss.flashFrames = 6;
           Player.flashFrames = 4;
@@ -685,6 +691,7 @@
           }
           Player.x = targetX;
           Player.vx = 0;
+          if (typeof Stage1GL !== "undefined") Stage1GL.onExecution(startX, targetX, Player.facing, false);
 
           Boss.flashFrames = 5;
           Player.flashFrames = 3;
@@ -946,6 +953,7 @@
         Game.camera.zoom = Math.max(Game.camera.zoom, Game.camera.targetZoom + 0.10);
         spawnSparks(cx, cy, "parry", dir);
         spawnSparks(cx, cy, "mikiri", dir);
+        if (typeof Stage1GL !== "undefined") Stage1GL.onParry(cx, cy, dir);
         if (fxReady("air")) spawnFx("air", 2, cx, cy, { w: 320, dur: 0.42 });
 
         damageBossPosture(postureGain, `完美招架！架勢 +${postureGain}%`);
@@ -997,6 +1005,7 @@
         triggerShake(dir, 0.3, heavyHit ? 34 : 24, heavyHit ? 0.36 : 0.28);
         Game.camera.zoom = Math.max(Game.camera.zoom, Game.camera.targetZoom + (heavyHit ? 0.06 : 0.035));
         hurtFlash(heavyHit ? 0.8 : 0.5); inkBurst(Player.x, Player.y - 60, heavyHit ? 190 : 140, 0.32, heavyHit ? 1 : 0); if (heavyHit) heavyHitFx(Player.x, Player.y - 60, dir, 1.15);
+        if (typeof Stage1GL !== "undefined") Stage1GL.onPlayerHurt(heavyHit);
         Game.comboCount = 0;
         spawnSparks(Player.x, Player.y - 48, "hit", dir);
         spawnFloatingText(Player.x, Player.y - 100, `${tag} -${dmg}`, "#f87171", 1.1);

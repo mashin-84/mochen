@@ -98,6 +98,7 @@
         if (c.pillar && fxReady(c.pillar.sheet)) spawnFx(c.pillar.sheet, c.pillar.row, Boss.x, G, { anchor: "b", w: c.pillar.w, h: c.pillar.w * 1.6, dur: c.pillar.dur || 0.8, alpha: c.pillar.alpha == null ? 1 : c.pillar.alpha });
         screenFlash("rgba(255,255,255,0.8)", (D.kind === "phase" ? 0.5 : 0.35) * (c.flashK == null ? 1 : c.flashK), 0.5); /* flashK：該關閃白強度倍率（亮背景的關卡調低） */
         addTrauma(D.kind === "phase" ? 0.8 : 0.45); triggerHitstopMs(D.kind === "phase" ? 100 : 60);
+        if (typeof Stage1GL !== "undefined" && Boss.stageId === 1) Stage1GL.onBossImpact(Boss.x, Config.groundY - 40, D.kind === "phase");
         hapticBuzz(D.kind === "phase" ? [60, 40, 120] : [30, 20, 60]);
         if (c.title) showBanner(c.title[0], c.title[1], 1500, c.title[2]);
         if (c.name) bossNameCard(st);
@@ -117,6 +118,7 @@
           if (c.dust && fxReady(c.dust.sheet)) { spawnFx(c.dust.sheet, c.dust.row, Boss.x - 60, groundFxY(c.dust.sheet, c.dust.row, c.dust.w, G), { anchor: "b", w: c.dust.w, dur: c.dust.dur || 0.8, facing: -1 }); spawnFx(c.dust.sheet, c.dust.row, Boss.x + 60, groundFxY(c.dust.sheet, c.dust.row, c.dust.w, G), { anchor: "b", w: c.dust.w, dur: c.dust.dur || 0.8, facing: 1 }); }
           (c.sfx || []).forEach(sf => Sound.play(sf[0], sf[1], sf[2]));
           triggerHitstopMs(110); screenFlash("rgba(255,244,230,0.45)", 0.4, 0.3);
+          if (typeof Stage1GL !== "undefined" && Boss.stageId === 1) Stage1GL.onBossImpact(Boss.x, Config.groundY - 40, false);
           hapticBuzz([90, 40, 80, 40, 70, 40, 60, 40, 50, 40, 40]);
           D.camNow = { zoom: z0, y: 0, rate: 14 };
         }
@@ -400,7 +402,10 @@
         if (Boss.state !== "staggered") Boss._auraBroke = false;
         if (kind < 0) return;
         const A = fxSheet("peril_aura"), col = Math.floor(now * 9) % 4, p = Boss.stateDur ? 1 - Boss.stateTimer / Boss.stateDur : 1;
-        ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = Boss.state === "windup" ? 0.45 + 0.55 * Math.min(1, p * 1.6) : 1;
+        const auraA = Boss.state === "windup" ? 0.45 + 0.55 * Math.min(1, p * 1.6) : 1;
+        Boss._auraDraw = { row: kind, col, cx, cy, cell, alpha: auraA };
+        if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) return;
+        ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = auraA;
         ctx.drawImage(A.img, col * 256, kind * 256, 256, 256, cx - cell / 2, cy - cell / 2, cell, cell);
         ctx.restore();
       }

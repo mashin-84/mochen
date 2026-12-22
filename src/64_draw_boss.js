@@ -196,7 +196,7 @@
         }
         ctx.globalAlpha = globalA;
 
-        { const hs = hsShake("boss"); ctx.translate(hs.x, hs.y); } /* v0.8.237 頓幀微震 */
+        const hsB = hsShake("boss"); ctx.translate(hsB.x, hsB.y); /* v0.8.237 頓幀微震 */
         ctx.translate(Boss.x, Boss.y + crouchY);
         ctx.rotate(leanAngle);
         ctx.translate(-Boss.x, -(Boss.y + crouchY));
@@ -366,11 +366,12 @@
             imgKey = Boss.state === "windup" ? "07_windup" : Boss.state === "active" ? "09_slash" : Boss.state === "recover" ? "10_slash_rec" : "01_idle1";
             bossImg = SP.imgs[imgKey];
           }
+          const s1GL = typeof Stage1GL !== "undefined" && Stage1GL.isActive();
           {
             let sk = bossVis(stage).k;
             if (isWalkFrame && bossImg !== SP.imgs[imgKey]) sk *= getWalkNorm(SP);
             const cineK = (Game.dir && Game.dir.c.kind === "drop") ? Math.max(0, Math.min(1, (Boss.y + 200) / (Config.groundY + 200))) : 1;
-            if (Boss._ilDraw) { /* 幻影沒有影子 */ } else if (deathRot || !drawSpriteShadow(bossImg, Boss.x, 560, sk, Boss.facing, Config.groundY - Boss.y, cineK)) bossEllipse();
+            if (s1GL || Boss._ilDraw) { /* WebGL1 或幻影 */ } else if (deathRot || !drawSpriteShadow(bossImg, Boss.x, 560, sk, Boss.facing, Config.groundY - Boss.y, cineK)) bossEllipse();
           }
 
           if (!Boss._ilDraw) { /* v0.8.200 敵人刀光版：記錄換格 */
@@ -391,6 +392,33 @@
             if (!act) BOSS_XF.prev = null;
             BOSS_XF.img = act ? bossImg : null; BOSS_XF.st = Boss.state;
           }
+          const dfm = deathRot ? null : bossDeform(moveData);
+          let bossK = bossVis(stage).k;
+          if (isWalkFrame && bossImg !== SP.imgs[imgKey]) bossK *= getWalkNorm(SP); /* 影片抽幀的走路圖人比動作表小，依不透明高度校正 */
+          const hrA = hrP > 0 ? hrP * hrP : 0;
+          const hrLean = hrA > 0 ? -Boss.facing * (Boss.hitReactKind === "heavy" ? 0.07 : Boss.hitReactKind === "block" ? 0.025 : 0.045) * hrA : 0;
+          const XD = Boss._xfDur || 70;
+          const bPrev = (BOSS_XF.prev && !Boss._ilDraw && BOSS_XF.prev !== bossImg && performance.now() - BOSS_XF.t < XD) ? BOSS_XF.prev : null;
+          const bPrevA = bPrev ? (Boss._xfDur ? 1 : 0.55) * (1 - (performance.now() - BOSS_XF.t) / XD) : 0;
+          if (!Boss._ilDraw && !deathRot) { const hy = Boss.y + GROUND_SINK - (560 - opaqueTop(bossImg)) * bossK; Boss._headY = Boss._headY == null ? hy : Boss._headY + (hy - Boss._headY) * 0.25; } /* v0.8.84 頭頂高度（平滑，換格不跳） */
+          Boss._glDraw = {
+            img: bossImg,
+            prevImg: bPrev,
+            prevAlpha: bPrevA,
+            x: Boss.x + hsB.x,
+            y: Boss.y + GROUND_SINK - (Boss._walkBob || 0) + hsB.y,
+            facing: Boss.facing,
+            rot: deathRot ? -Boss.facing * deathRot : 0,
+            dfm,
+            hrLean,
+            sx: bossK * (1 + 0.04 * hrA),
+            sy: bossK * (1 - 0.04 * hrA),
+            alpha: deathAlpha * globalA,
+            flash: Boss.flashFrames > 0,
+            frozen: Boss.state === "frozen",
+            deathRot
+          };
+          if (!s1GL) {
           ctx.save();
           if (deathAlpha < 1) ctx.globalAlpha = deathAlpha;
           if (Boss.flashFrames > 0) ctx.filter = "brightness(2.5)";
@@ -399,16 +427,11 @@
 
           ctx.translate(Boss.x, Boss.y + GROUND_SINK - (Boss._walkBob || 0));
           if (deathRot) ctx.rotate(-Boss.facing * deathRot);
-          const dfm = deathRot ? null : bossDeform(moveData);
           if (dfm) { ctx.translate(Boss.facing * dfm.ox, dfm.oy); ctx.rotate(Boss.facing * dfm.rot); ctx.scale(dfm.sx, dfm.sy); }
           if (hrP > 0) {
-            const a = hrP * hrP;
-            const lean = Boss.hitReactKind === "heavy" ? 0.07 : Boss.hitReactKind === "block" ? 0.025 : 0.045;
-            ctx.rotate(-Boss.facing * lean * a);
-            ctx.scale(1 + 0.04 * a, 1 - 0.04 * a);
+            ctx.rotate(hrLean);
+            ctx.scale(1 + 0.04 * hrA, 1 - 0.04 * hrA);
           }
-          let bossK = bossVis(stage).k;
-          if (isWalkFrame && bossImg !== SP.imgs[imgKey]) bossK *= getWalkNorm(SP); /* 影片抽幀的走路圖人比動作表小，依不透明高度校正 */
           ctx.scale(Boss.facing > 0 ? bossK : -bossK, bossK);
           if (dfm && dfm.ghost > 0) { /* 殘影：沿身後依序淡出（不套用外光濾鏡，省效能） */
             const keepF = ctx.filter, keepA = ctx.globalAlpha; ctx.filter = "none";
@@ -419,14 +442,12 @@
             ctx.globalAlpha = keepA; ctx.filter = keepF;
           }
           ctx.drawImage(bossImg, -450, -560);
-          { const XD = Boss._xfDur || 70; /* v0.8.293 Boss._xfDur：大招指定較長的完整疊化（第 5 關集氣抬頭 260ms） */
-          if (BOSS_XF.prev && !Boss._ilDraw && BOSS_XF.prev !== bossImg && performance.now() - BOSS_XF.t < XD) {
-            const ga = ctx.globalAlpha; ctx.globalAlpha = ga * (Boss._xfDur ? 1 : 0.55) * (1 - (performance.now() - BOSS_XF.t) / XD); ctx.drawImage(BOSS_XF.prev, -450, -560); ctx.globalAlpha = ga; }
-          }
-          if (!Boss._ilDraw && !deathRot) { const hy = Boss.y + GROUND_SINK - (560 - opaqueTop(bossImg)) * bossK; Boss._headY = Boss._headY == null ? hy : Boss._headY + (hy - Boss._headY) * 0.25; } /* v0.8.84 頭頂高度（平滑，換格不跳） */
+          if (bPrev) {
+            const ga = ctx.globalAlpha; ctx.globalAlpha = ga * bPrevA; ctx.drawImage(bPrev, -450, -560); ctx.globalAlpha = ga; }
           
           ctx.filter = "none";
           ctx.restore();
+          }
         } else {
         ctx.fillStyle = bodyColor;
         ctx.strokeStyle = strokeColor;
@@ -724,6 +745,7 @@
             ctx.restore(); // 結束後傾變換
 
         { /* v0.8.143 生圖招架光圈（stage.cueArt）：和下面程式光圈同一個時間來源 nextImpactIn（命中前 0.35 秒由大縮到小，到 0 就是命中），所以時機與格擋判定一致；有生圖就不畫程式光圈 */
+          const s1GLCue = typeof Stage1GL !== "undefined" && Stage1GL.isActive();
           const stQ = Stages[Boss.stageId], cueOn = !!(stQ && stQ.cueArt && fxReady("cue") && Config.parryCueLevel > 0);
           Boss._cueArtOn = cueOn;
           const mq0 = stQ && stQ.moves && stQ.moves[Boss.moveType], cb = !!(mq0 && mq0.chargeBreak && !Boss.isPerilous); /* v0.8.302 可蓄力斬反制的霸體招：藍圈整段起手都在倒數（縮到底＝出手瞬間） */
@@ -732,9 +754,13 @@
           if (cueOn && !Boss._ilDraw && Boss.state !== "idle" && Boss.nextImpactIn > 0 && Boss.nextImpactIn <= CW) {
             const mq = mq0, pr = 1 - Boss.nextImpactIn / CW, dia = (cb ? 330 : 240) - (cb ? 270 : 180) * pr, row = Boss.isPerilous ? 1 : (mq && mq.armor ? 2 : 0);
             const col = Boss.nextImpactIn <= 0.05 ? 3 : (pr < 0.35 ? 0 : pr < 0.7 ? 1 : 2), fr = [0.9, 0.7, 0.35, 0.9][col], cs = col === 3 ? 260 : dia / fr; /* 各格環的大小不同，依實際環徑換算格子大小，環徑才會連續縮小 */
-            ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.5 + 0.5 * pr;
-            ctx.drawImage(fxSheet("cue").img, col * 256, row * 256, 256, 256, Boss.x - cs / 2, Boss.y - Boss.h * 0.5 - cs / 2, cs, cs); ctx.restore();
+            Boss._cueDraw = { row, col, x: Boss.x, y: Boss.y - Boss.h * 0.5, cs, alpha: 0.5 + 0.5 * pr };
+            if (!s1GLCue) {
+              ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.5 + 0.5 * pr;
+              ctx.drawImage(fxSheet("cue").img, col * 256, row * 256, 256, 256, Boss.x - cs / 2, Boss.y - Boss.h * 0.5 - cs / 2, cs, cs); ctx.restore();
+            }
           }
+          if (s1GLCue) { ctx.restore(); return; }
         }
         // C4: 提示畫面 (強/弱)
         if (!Boss._ilDraw && !Boss._cueArtOn && Boss.nextImpactIn > 0 && Boss.nextImpactIn <= 0.35 && Config.parryCueLevel > 0) {

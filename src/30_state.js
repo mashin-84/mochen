@@ -306,6 +306,7 @@ const Config = {
       }
 
       function emitDust(x, y, dir, n, power) {
+        if (typeof Stage1GL !== "undefined") Stage1GL.onDust(x, y, dir, n, power);
         if (fxReady("scene")) { /* v0.8.124 灰塵改用 scene 列 3 的煙團（4 種外形隨機，往上飄散淡出） */
           for (let i = 0; i < n; i++) spawnFx("scene", 3, x + (Math.random() - 0.5) * 14, y + 2, { anchor: "b", w: (38 + Math.random() * 30) * Math.max(0.7, power), col: Math.floor(Math.random() * 4), dur: 0.45 + Math.random() * 0.25, grow: 0.7, add: false, alpha: 0.7, back: true,
             vx: dir * (40 + Math.random() * 110) * power + (Math.random() - 0.5) * 50, vy: -(12 + Math.random() * 50) * power });
@@ -354,6 +355,7 @@ const Config = {
 
         const hx = Boss.x - dir * 22;
         const hy = Boss.y - (Stages[Boss.stageId].sprite ? 150 : 88);
+        if (typeof Stage1GL !== "undefined") Stage1GL.onBossHit(hx, hy, kind, dir);
         if (!guard) {
           Game.comboCount++;
           Game.comboTimer = 2.0;
@@ -391,6 +393,7 @@ const Config = {
 
       /* v0.8.124 命中火花／衝擊波圈／灰塵改用生圖（spark／air／scene）：有圖就只畫圖，不再畫程式的圓環與粒子；圖沒載到才退回程式畫 */
       function spawnSparks(x, y, type, dirX = 1) {
+        if (typeof Stage1GL !== "undefined") Stage1GL.onSparks(x, y, type, dirX);
         if (fxReady("spark") && fxReady("air")) {
           const f = dirX >= 0 ? 1 : -1;
           if (type === "parry") { spawnFx("spark", 1, x, y, { w: 360, dur: 0.38 }); spawnFx("air", 2, x, y, { w: 280, dur: 0.34 }); }

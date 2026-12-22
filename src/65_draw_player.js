@@ -181,24 +181,43 @@
             MC_XF.img = on ? playerImg : null;
           }
 
-          drawChargeBack();
-          if (!drawSpriteShadow(playerImg, Player.x, 529, MC_SCALE * (MC_FRAME_SCALE[frame] || 1), Player.facing, PG() - Player.y, 1, PG())) playerEllipse();
-          ctx.save();
-          if (Player.flashFrames > 0) ctx.filter = "brightness(2.5)";
-          { const hs = hsShake("player"); ctx.translate(Player.x + hs.x, Player.y + GROUND_SINK + hs.y); }
+          const s1GL = typeof Stage1GL !== "undefined" && Stage1GL.isActive();
+          const hsP = hsShake("player");
           const S = MC_SCALE * (MC_FRAME_SCALE[frame] || 1);
           let sqY = 1, sqX = 1;
           if (Game._squashT > 0 && !isAirborne) { /* 以腳底為軸：先壓扁、再緩回（0.15 秒） */
             const k = Game._squashT / 0.15, a = (Game._squashAmt || 0) * k * k;
             sqY = 1 - a; sqX = 1 + a * 0.6;
           }
+          const xfPrev = (MC_XF.prev && MC_XF.prev !== playerImg && performance.now() - MC_XF.t < 70) ? MC_XF.prev : null;
+          const xfA = xfPrev ? 0.55 * (1 - (performance.now() - MC_XF.t) / 70) : 0;
+          Player._glDraw = {
+            img: playerImg,
+            prevImg: xfPrev,
+            prevAlpha: xfA,
+            idleNext: (idleNext && idleMix > 0.02) ? idleNext : null,
+            idleMix,
+            x: Player.x + hsP.x,
+            y: Player.y + GROUND_SINK + hsP.y,
+            facing: Player.facing,
+            sx: S * sqX,
+            sy: S * sqY,
+            alpha: (Player.hurtInv > 0 && !Player.blast && Math.floor(performance.now() / 50) % 2 === 0) ? 0.4 : 1.0,
+            flash: Player.flashFrames > 0
+          };
+          Player._mcSpr = playerImg; Player._mcS = S; Player._mcFrame = frame; /* 殘影取樣（v0.8.96）；_mcFrame 供測試 */
+          if (s1GL) { ctx.restore(); return; }
+          drawChargeBack();
+          if (!drawSpriteShadow(playerImg, Player.x, 529, MC_SCALE * (MC_FRAME_SCALE[frame] || 1), Player.facing, PG() - Player.y, 1, PG())) playerEllipse();
+          ctx.save();
+          if (Player.flashFrames > 0) ctx.filter = "brightness(2.5)";
+          ctx.translate(Player.x + hsP.x, Player.y + GROUND_SINK + hsP.y);
           ctx.scale((Player.facing > 0 ? S : -S) * sqX, S * sqY);
           ctx.drawImage(playerImg, -playerImg.naturalWidth / 2, 31 - playerImg.naturalHeight); /* v0.8.198 影片格畫布較大（1300×800），以圖寬一半、腳底距下緣 31px 對齊 */
-          if (MC_XF.prev && MC_XF.prev !== playerImg && performance.now() - MC_XF.t < 70) { /* 交叉淡化：前一格疊在上面淡出 */
-            const ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.55 * (1 - (performance.now() - MC_XF.t) / 70); ctx.drawImage(MC_XF.prev, -MC_XF.prev.naturalWidth / 2, 31 - MC_XF.prev.naturalHeight); ctx.globalAlpha = ga;
+          if (xfPrev) { /* 交叉淡化：前一格疊在上面淡出 */
+            const ga = ctx.globalAlpha; ctx.globalAlpha = ga * xfA; ctx.drawImage(xfPrev, -xfPrev.naturalWidth / 2, 31 - xfPrev.naturalHeight); ctx.globalAlpha = ga;
           }
           if (idleNext && idleMix > 0.02) { const ga = ctx.globalAlpha; ctx.globalAlpha = ga * idleMix; ctx.drawImage(idleNext, -450, -529); ctx.globalAlpha = ga; }
-          Player._mcSpr = playerImg; Player._mcS = S; Player._mcFrame = frame; /* 殘影取樣（v0.8.96）；_mcFrame 供測試 */
           if (Player.flashFrames > 0) ctx.filter = "none";
           ctx.restore();
           drawChargeFront(); /* v0.8.214 蓄力特效（劍身光、聚光點、蓄滿星芒） */

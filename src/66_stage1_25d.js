@@ -1,0 +1,2100 @@
+      /* =========================================================================
+       * v0.8.304 第 1 關「子時月夜・青雲山門」2.5D 景深＋全 GPU 特效（WebGL1 + GLSL ES 1.00）
+       * - 僅在 Boss.stageId === 1 && Game.mode === "battle" 且 Tune.v("s1_25d") >= 0.5 時啟用
+       * - 五大獨立特效預設全開（衝擊波空間折射、水墨衝擊幀＋色差＋動態模糊、GPU 劍氣絲帶＋3D 物理火花、
+       *   動態點光源＋邊緣光＋青石濕面倒影、2.5D 景深模糊＋GPU 輝光），可於「天機閣 → 手感調參」即時開關
+       * - WebGL1 不可用或 context lost 時自動退回 2D 渲染（同樣套用子時月夜新圖層），絕不報錯
+       * ========================================================================= */
+      const Stage1GL = (function () {
+        const PPU = 100;
+        const MID_W = 16.4, MID_H = MID_W * (515 / 1280), MID_X0 = -9.6, MID_Z = -3.6;
+        const LANT_LX = MID_X0 + MID_W * 0.539, LANT_LY = MID_H * 0.253;
+        const LANT_RX = MID_X0 + MID_W * 0.813, LANT_RY = MID_H * 0.250;
+
+        let glCvs = null, gl = null, ready = false, initTried = false, isShown = false;
+        let fbo = null, fboTex = null, fboW = 0, fboH = 0;
+        let pWorld = null, pMist = null, pRibbon = null, pPart = null, pPost = null;
+        let uWorld = null, uMist = null, uRibbon = null, uPart = null, uPost = null;
+        let aWorld = null, aMist = null, aRibbon = null, aPart = null, aPost = null;
+        let quadVbo = null, ribbonVbo = null, partVbo = null, postVbo = null;
+        const quadVerts = new Float32Array(20);
+        const texCache = new Map();
+        const enabledLocs = new Set();
+
+        const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+        const lerp = (a, b, t) => a + (b - a) * t;
+        const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+        const isPOT = (n) => n > 0 && (n & (n - 1)) === 0;
+        const to3DX = (wx) => (wx - 1600) / PPU;
+        const to3DY = (wy) => (Config.groundY + GROUND_SINK - wy) / PPU;
+
+        const m4 = {
+          mul(a, b) {
+            const o = new Float32Array(16);
+            for (let c = 0; c < 4; c++) {
+              for (let r = 0; r < 4; r++) {
+                o[c * 4 + r] = a[0 * 4 + r] * b[c * 4 + 0] + a[1 * 4 + r] * b[c * 4 + 1] + a[2 * 4 + r] * b[c * 4 + 2] + a[3 * 4 + r] * b[c * 4 + 3];
+              }
+            }
+            return o;
+          },
+          persp(fov, aspect, near, far) {
+            const f = 1 / Math.tan(fov * 0.5), nf = 1 / (near - far);
+            return new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0]);
+          },
+          lookAt(eye, tgt, up) {
+            let zx = eye[0] - tgt[0], zy = eye[1] - tgt[1], zz = eye[2] - tgt[2];
+            let zl = Math.hypot(zx, zy, zz) || 1; zx /= zl; zy /= zl; zz /= zl;
+            let xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx;
+            let xl = Math.hypot(xx, xy, xz) || 1; xx /= xl; xy /= xl; xz /= xl;
+            const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+            return new Float32Array([
+              xx, yx, zx, 0,
+              xy, yy, zy, 0,
+              xz, yz, zz, 0,
+              -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+              -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+              -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
+              1
+            ]);
+          },
+          projPt(vp, x, y, z) {
+            const cx = vp[0] * x + vp[4] * y + vp[8] * z + vp[12];
+            const cy = vp[1] * x + vp[5] * y + vp[9] * z + vp[13];
+            const cw = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
+            if (Math.abs(cw) < 1e-5) return [0.5, 0.5, cw];
+            return [(cx / cw) * 0.5 + 0.5, (cy / cw) * 0.5 + 0.5, cw];
+          }
+        };
+
+        // 2D affine matrix helper mirroring Canvas2D translate/rotate/scale
+        const a2d = {
+          id: () => [1, 0, 0, 1, 0, 0],
+          trans: (m, x, y) => [m[0], m[1], m[2], m[3], m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]],
+          scale: (m, sx, sy) => [m[0] * sx, m[1] * sx, m[2] * sy, m[3] * sy, m[4], m[5]],
+          rot(m, r) {
+            const c = Math.cos(r), s = Math.sin(r);
+            return [m[0] * c + m[2] * s, m[1] * c + m[3] * s, -m[0] * s + m[2] * c, -m[1] * s + m[3] * c, m[4], m[5]];
+          },
+          pt: (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]
+        };
+
+        // ---- GLSL ES 1.00 Shaders ----
+        const VS_WORLD = `
+          attribute vec3 aPos;
+          attribute vec2 aUv;
+          uniform mat4 uVP;
+          varying vec2 vUv;
+          varying vec3 vWorld;
+          void main() {
+            vUv = aUv;
+            vWorld = aPos;
+            gl_Position = uVP * vec4(aPos, 1.0);
+          }
+        `;
+        const FS_WORLD = `
+          precision mediump float;
+          varying vec2 vUv;
+          varying vec3 vWorld;
+          uniform sampler2D uTex;
+          uniform float uAlpha;
+          uniform float uFlash;
+          uniform float uFlipX;
+          uniform float uMirrorX;
+          uniform float uUvScaleX;
+          uniform float uUvScaleY;
+          uniform float uUvOffX;
+          uniform vec4 uTint;
+          uniform vec3 uAmbient;
+          uniform float uFogAmt;
+          uniform vec3 uFogCol;
+          uniform float uIsFloor;
+          uniform float uIsReflect;
+          uniform float uIsShadow;
+          uniform float uLightOn;
+          uniform float uRimStr;
+          uniform float uAddFx;
+          uniform float uHueShift;
+          uniform vec3 uLightPos[4];
+          uniform vec4 uLightCol[4];
+
+          vec2 mirrorUv(vec2 uv) {
+            if (uMirrorX > 1.5) return vec2(fract(uv.x), fract(uv.y));
+            if (uMirrorX > 0.5) {
+              float mu = abs(fract(uv.x * 0.5) * 2.0 - 1.0);
+              return vec2(mu, clamp(uv.y, 0.0, 1.0));
+            }
+            return clamp(uv, 0.0, 1.0);
+          }
+
+          void main() {
+            if (uIsShadow > 2.5) {
+              float gx = smoothstep(0.0, 0.25, vUv.x) * smoothstep(1.0, 0.80, vUv.x);
+              float gy = smoothstep(0.0, 0.16, vUv.y) * smoothstep(1.0, 0.82, vUv.y);
+              gl_FragColor = vec4(uTint.rgb, gx * gy * uAlpha);
+              return;
+            }
+            if (uIsShadow > 1.5) {
+              vec2 p = vUv * 2.0 - 1.0;
+              float a = smoothstep(1.0, 0.0, length(p)) * uAlpha;
+              if (a < 0.004) discard;
+              gl_FragColor = vec4(uTint.rgb, a);
+              return;
+            }
+            if (uIsShadow > 0.5) {
+              vec2 p = vUv * 2.0 - 1.0;
+              float a = smoothstep(1.0, 0.12, dot(p, p)) * uAlpha;
+              if (a < 0.005) discard;
+              gl_FragColor = vec4(0.03, 0.02, 0.04, a);
+              return;
+            }
+
+            vec2 uv = vUv;
+            if (uFlipX < 0.0) uv.x = 1.0 - uv.x;
+            uv.x = uv.x * uUvScaleX + uUvOffX;
+            uv.y = uv.y * uUvScaleY;
+            uv = mirrorUv(uv);
+
+            vec4 tex = texture2D(uTex, uv);
+            if (uAddFx > 0.5) {
+              vec3 c = tex.rgb * tex.a * uAmbient;
+              if (uHueShift > 0.5) {
+                c = vec3(c.b * 1.15, c.g * 0.90 + c.r * 0.35, c.r * 1.35);
+              }
+              if (uTint.a > 0.001) c = mix(c, uTint.rgb * max(max(c.r, c.g), c.b) * 1.35, uTint.a);
+              c *= uAlpha;
+              if (c.r + c.g + c.b < 0.006) discard;
+              gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+              return;
+            }
+
+            if (uIsFloor < 0.5 && tex.a < 0.015) discard;
+
+            vec3 col = tex.rgb * uAmbient;
+            float alpha = tex.a * uAlpha;
+
+            if (uIsFloor > 1.5) {
+              float ao = smoothstep(-3.75, -2.55, vWorld.z);
+              float frontFade = smoothstep(5.8, 3.8, vWorld.z);
+              float stoneWet = 0.90 + 0.10 * sin(vWorld.x * 1.4) * cos(vWorld.z * 1.9);
+              col = tex.rgb * uAmbient * stoneWet * (0.62 + 0.38 * ao);
+              col *= (0.86 + 0.14 * frontFade);
+              alpha = uAlpha;
+            }
+
+            if (uLightOn > 0.5) {
+              vec3 glow = vec3(0.0);
+              float rimMask = 0.0;
+              if (uRimStr > 0.01) {
+                float aL = texture2D(uTex, clamp(uv + vec2(-0.014, 0.0), 0.0, 1.0)).a;
+                float aR = texture2D(uTex, clamp(uv + vec2( 0.014, 0.0), 0.0, 1.0)).a;
+                float aU = texture2D(uTex, clamp(uv + vec2( 0.0,  0.018), 0.0, 1.0)).a;
+                rimMask = clamp((1.0 - min(aL, min(aR, aU))) * 1.45, 0.0, 1.0);
+              }
+              for (int i = 0; i < 4; i++) {
+                float rad = uLightCol[i].a;
+                if (rad <= 0.01) continue;
+                float dist = length(uLightPos[i] - vWorld);
+                float att = clamp(1.0 - dist / rad, 0.0, 1.0);
+                att = att * att;
+                if (uIsFloor > 0.5) glow += uLightCol[i].rgb * att * 0.54;
+                else glow += uLightCol[i].rgb * att * (0.36 + rimMask * uRimStr * 1.05);
+              }
+              col += (uIsFloor > 0.5 ? glow * (0.45 + 0.55 * tex.rgb) : glow * (0.40 + 0.60 * tex.rgb));
+            }
+
+            if (uIsReflect > 0.5) {
+              float fade = smoothstep(0.88, 0.0, vUv.y);
+              alpha *= fade * 0.34;
+              col = mix(col, vec3(0.45, 0.58, 0.78), 0.22);
+            }
+
+            if (uTint.a > 0.001) col = mix(col, uTint.rgb, uTint.a);
+            if (uFlash > 0.001) col = mix(col, vec3(1.0, 0.99, 0.96), clamp(uFlash, 0.0, 1.0));
+            if (uFogAmt > 0.001) col = mix(col, uFogCol, clamp(uFogAmt, 0.0, 1.0));
+            gl_FragColor = vec4(col, alpha);
+          }
+        `;
+
+        const FS_MIST = `
+          precision mediump float;
+          varying vec2 vUv;
+          varying vec3 vWorld;
+          uniform float uTime;
+          uniform float uSeed;
+          uniform float uAlpha;
+          uniform vec3 uColor;
+          uniform vec3 uLightPos[4];
+          uniform vec4 uLightCol[4];
+
+          float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float noise(vec2 p) {
+            vec2 i = floor(p), f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+              mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+              f.y
+            );
+          }
+          float fbm(vec2 p) {
+            float v = 0.0, a = 0.5;
+            for (int i = 0; i < 4; i++) {
+              v += a * noise(p);
+              p *= 2.05;
+              a *= 0.5;
+            }
+            return v;
+          }
+          void main() {
+            vec2 p = vec2(vUv.x * 5.5 + uTime * 0.055 + uSeed, vUv.y * 2.4 - uSeed * 0.4);
+            float n = fbm(p);
+            float band = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.15, vUv.y);
+            float a = smoothstep(0.32, 0.85, n) * band * uAlpha;
+            if (a < 0.005) discard;
+            vec3 col = uColor;
+            for (int i = 0; i < 4; i++) {
+              float rad = uLightCol[i].a;
+              if (rad <= 0.01) continue;
+              float d = length(uLightPos[i] - vWorld);
+              float att = clamp(1.0 - d / (rad * 1.3), 0.0, 1.0);
+              col += uLightCol[i].rgb * att * att * 0.55;
+            }
+            gl_FragColor = vec4(col, a);
+          }
+        `;
+
+        const VS_RIBBON = `
+          attribute vec3 aPos;
+          attribute vec2 aUv;
+          attribute vec4 aCol;
+          uniform mat4 uVP;
+          varying vec2 vUv;
+          varying vec4 vCol;
+          void main() {
+            vUv = aUv;
+            vCol = aCol;
+            gl_Position = uVP * vec4(aPos, 1.0);
+          }
+        `;
+        const FS_RIBBON = `
+          precision mediump float;
+          varying vec2 vUv;
+          varying vec4 vCol;
+          uniform float uTime;
+          void main() {
+            float u = vUv.x;
+            float v = abs(vUv.y - 0.5) * 2.0;
+            float taper = pow(clamp(u, 0.0, 1.0), 0.45) * smoothstep(1.0, 0.82, u);
+            float streak = 0.72 + 0.28 * sin(u * 30.0 - uTime * 22.0 + v * 5.0);
+            float inkSplit = 0.8 + 0.2 * cos(v * 9.0 + u * 18.0);
+            float core = exp(-v * v * 9.5) * 1.45;
+            float aura = smoothstep(1.0, 0.0, v) * 0.9 * streak * inkSplit;
+            vec3 col = mix(vCol.rgb, vec3(1.0, 0.99, 0.95), clamp(core * 0.82, 0.0, 1.0));
+            float a = clamp((core + aura) * taper * vCol.a, 0.0, 1.0);
+            if (a < 0.008) discard;
+            gl_FragColor = vec4(clamp(col * a, 0.0, 1.0), 1.0);
+          }
+        `;
+
+        const VS_PART = `
+          attribute vec3 aPos;
+          attribute vec2 aUv;
+          attribute vec4 aCol;
+          attribute float aKind;
+          uniform mat4 uVP;
+          varying vec2 vUv;
+          varying vec4 vCol;
+          varying float vKind;
+          void main() {
+            vUv = aUv;
+            vCol = aCol;
+            vKind = aKind;
+            gl_Position = uVP * vec4(aPos, 1.0);
+          }
+        `;
+        const FS_PART = `
+          precision mediump float;
+          varying vec2 vUv;
+          varying vec4 vCol;
+          varying float vKind;
+          void main() {
+            vec2 p = vUv * 2.0 - 1.0;
+            float r = length(p);
+            float a = 0.0;
+            vec3 col = vCol.rgb;
+            if (vKind < 0.5) {
+              a = exp(-r * r * 5.5) * vCol.a;
+              col = mix(col, vec3(1.0, 0.98, 0.92), exp(-r * r * 14.0) * 0.75);
+            } else if (vKind < 1.5) {
+              a = smoothstep(1.0, 0.35, r) * vCol.a;
+            } else {
+              float ax = exp(-abs(p.y) * 14.0) * exp(-abs(p.x) * 2.1);
+              float ay = exp(-abs(p.x) * 14.0) * exp(-abs(p.y) * 2.1);
+              float ctr = exp(-r * r * 16.0);
+              float s = clamp(ax + ay + ctr, 0.0, 1.0);
+              a = s * vCol.a;
+              col = mix(col, vec3(1.0), clamp(ctr * 1.1, 0.0, 1.0));
+            }
+            if (a < 0.008) discard;
+            if (vKind < 0.5 || vKind > 1.5) gl_FragColor = vec4(clamp(col * a, 0.0, 1.0), 1.0);
+            else gl_FragColor = vec4(col, a);
+          }
+        `;
+
+        const VS_POST = `
+          attribute vec2 aPos;
+          varying vec2 vUv;
+          void main() {
+            vUv = aPos * 0.5 + 0.5;
+            gl_Position = vec4(aPos, 0.0, 1.0);
+          }
+        `;
+        const FS_POST = `
+          precision mediump float;
+          varying vec2 vUv;
+          uniform sampler2D uScene;
+          uniform vec2 uTexel;
+          uniform float uAspect;
+          uniform vec2 uFocusUV;
+          uniform float uEnableShock;
+          uniform float uEnableImpact;
+          uniform float uEnableDof;
+          uniform float uBlend25d;
+          uniform vec4 uShock0;
+          uniform vec4 uShock1;
+          uniform float uChroma;
+          uniform float uZoomBlur;
+          uniform float uImpact;
+          uniform float uImpactInv;
+          uniform float uFlashWhite;
+          uniform float uRedPulse;
+          uniform float uVignette;
+
+          vec2 applyWave(vec2 uv, vec4 sh, inout float ringGlow) {
+            if (sh.w <= 0.001) return uv;
+            vec2 dir = uv - sh.xy;
+            vec2 asp = vec2(dir.x * uAspect, dir.y);
+            float dist = length(asp);
+            float thickness = 0.055 + sh.z * 0.08;
+            float x = (dist - sh.z) / thickness;
+            if (abs(x) < 1.0) {
+              float fall = 1.0 - x * x;
+              float disp = sin(x * 3.14159) * fall * sh.w * 0.032;
+              vec2 n = dist > 0.0001 ? normalize(asp) : vec2(0.0);
+              uv -= vec2(n.x / uAspect, n.y) * disp;
+              ringGlow += fall * fall * sh.w * 0.65;
+            }
+            return uv;
+          }
+
+          vec3 sampleScene(vec2 uv, float blurAmt) {
+            vec2 cu = clamp(uv, 0.001, 0.999);
+            if (blurAmt < 0.002) return texture2D(uScene, cu).rgb;
+            vec2 o = uTexel * blurAmt;
+            vec3 s = texture2D(uScene, cu).rgb * 0.24;
+            s += texture2D(uScene, clamp(cu + vec2( o.x,  0.0), 0.001, 0.999)).rgb * 0.14;
+            s += texture2D(uScene, clamp(cu + vec2(-o.x,  0.0), 0.001, 0.999)).rgb * 0.14;
+            s += texture2D(uScene, clamp(cu + vec2( 0.0,  o.y), 0.001, 0.999)).rgb * 0.14;
+            s += texture2D(uScene, clamp(cu + vec2( 0.0, -o.y), 0.001, 0.999)).rgb * 0.14;
+            s += texture2D(uScene, clamp(cu + vec2( o.x*0.7,  o.y*0.7), 0.001, 0.999)).rgb * 0.05;
+            s += texture2D(uScene, clamp(cu + vec2(-o.x*0.7,  o.y*0.7), 0.001, 0.999)).rgb * 0.05;
+            s += texture2D(uScene, clamp(cu + vec2( o.x*0.7, -o.y*0.7), 0.001, 0.999)).rgb * 0.05;
+            s += texture2D(uScene, clamp(cu + vec2(-o.x*0.7, -o.y*0.7), 0.001, 0.999)).rgb * 0.05;
+            return s;
+          }
+
+          void main() {
+            vec2 uv = vUv;
+            float ringGlow = 0.0;
+            if (uEnableShock > 0.5) {
+              uv = applyWave(uv, uShock0, ringGlow);
+              uv = applyWave(uv, uShock1, ringGlow);
+            }
+
+            float dofBlur = 0.0;
+            if (uEnableDof > 0.5 && uBlend25d > 0.05) {
+              float topD = smoothstep(0.62, 0.98, vUv.y);
+              float botD = smoothstep(0.16, 0.00, vUv.y);
+              dofBlur = (topD * 3.2 + botD * 3.8) * uBlend25d;
+            }
+
+            vec3 col;
+            float ca = uEnableImpact > 0.5 ? uChroma * 0.011 : 0.0;
+            if (ca > 0.0005) {
+              vec2 dir = uv - uFocusUV;
+              float dLen = length(dir) + 0.08;
+              vec2 off = normalize(dir + vec2(0.0001)) * ca * dLen;
+              col.r = sampleScene(uv + off, dofBlur).r;
+              col.g = sampleScene(uv, dofBlur).g;
+              col.b = sampleScene(uv - off, dofBlur).b;
+            } else {
+              col = sampleScene(uv, dofBlur);
+            }
+
+            if (uEnableImpact > 0.5 && uZoomBlur > 0.01) {
+              vec2 dir = (uv - uFocusUV) * uZoomBlur * 0.022;
+              vec3 acc = col * 0.30;
+              acc += texture2D(uScene, clamp(uv - dir * 1.0, 0.001, 0.999)).rgb * 0.22;
+              acc += texture2D(uScene, clamp(uv - dir * 2.0, 0.001, 0.999)).rgb * 0.18;
+              acc += texture2D(uScene, clamp(uv - dir * 3.0, 0.001, 0.999)).rgb * 0.16;
+              acc += texture2D(uScene, clamp(uv - dir * 4.0, 0.001, 0.999)).rgb * 0.14;
+              col = acc;
+            }
+
+            if (uEnableDof > 0.5) {
+              float r1 = 3.2, r2 = 7.2;
+              vec3 b0 = texture2D(uScene, clamp(uv + uTexel * vec2( r1,  0.0), 0.001, 0.999)).rgb;
+              vec3 b1 = texture2D(uScene, clamp(uv + uTexel * vec2(-r1,  0.0), 0.001, 0.999)).rgb;
+              vec3 b2 = texture2D(uScene, clamp(uv + uTexel * vec2( 0.0,  r1), 0.001, 0.999)).rgb;
+              vec3 b3 = texture2D(uScene, clamp(uv + uTexel * vec2( 0.0, -r1), 0.001, 0.999)).rgb;
+              vec3 b4 = texture2D(uScene, clamp(uv + uTexel * vec2( r2,  r2), 0.001, 0.999)).rgb;
+              vec3 b5 = texture2D(uScene, clamp(uv + uTexel * vec2(-r2,  r2), 0.001, 0.999)).rgb;
+              vec3 b6 = texture2D(uScene, clamp(uv + uTexel * vec2( r2, -r2), 0.001, 0.999)).rgb;
+              vec3 b7 = texture2D(uScene, clamp(uv + uTexel * vec2(-r2, -r2), 0.001, 0.999)).rgb;
+              vec3 bloom = (max(b0 - 0.78, 0.0) + max(b1 - 0.78, 0.0) + max(b2 - 0.78, 0.0) + max(b3 - 0.78, 0.0)) * 0.16
+                         + (max(b4 - 0.84, 0.0) + max(b5 - 0.84, 0.0) + max(b6 - 0.84, 0.0) + max(b7 - 0.84, 0.0)) * 0.12;
+              col += bloom * 0.26;
+            }
+
+            if (ringGlow > 0.001) col += vec3(0.88, 0.95, 1.0) * ringGlow * 0.34;
+            col += vec3(1.0, 0.97, 0.92) * uFlashWhite * 0.22;
+            vec3 hi = max(col - 0.86, 0.0);
+            col = min(col, 0.86) + hi / (1.0 + hi * 1.5);
+
+            if (uRedPulse > 0.001) {
+              vec2 rp = vUv - 0.5;
+              float edge = smoothstep(0.18, 0.65, length(rp));
+              col = mix(col, vec3(0.75, 0.08, 0.14), clamp(edge * uRedPulse, 0.0, 0.55));
+            }
+
+            if (uEnableImpact > 0.5 && uImpact > 0.01) {
+              float lum = dot(col, vec3(0.299, 0.587, 0.114));
+              float ink = smoothstep(0.24, 0.38, lum);
+              if (uImpactInv > 0.5) ink = 1.0 - ink;
+              vec2 dc = uv - uFocusUV;
+              float ang = atan(dc.y, dc.x);
+              float ray = smoothstep(0.65, 1.0, abs(sin(ang * 19.0))) * smoothstep(0.14, 0.55, length(dc));
+              float bw = clamp(ink + (uImpactInv > 0.5 ? ray * 0.55 : -ray * 0.25), 0.0, 1.0);
+              col = mix(col, vec3(bw * 0.98, bw * 0.96, bw * 0.92), uImpact);
+            }
+
+            vec2 vp = vUv - 0.5;
+            float vig = 1.0 - dot(vp, vp) * uVignette;
+            col *= clamp(vig, 0.35, 1.0);
+            gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+          }
+        `;
+
+        // ---- Shader & Buffer Helpers ----
+        function compile(type, src) {
+          const s = gl.createShader(type);
+          gl.shaderSource(s, src);
+          gl.compileShader(s);
+          if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+            console.warn("Stage1GL shader compile error:", gl.getShaderInfoLog(s));
+            gl.deleteShader(s);
+            return null;
+          }
+          return s;
+        }
+        function makeProg(vsSrc, fsSrc) {
+          const vs = compile(gl.VERTEX_SHADER, vsSrc);
+          const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+          if (!vs || !fs) return null;
+          const p = gl.createProgram();
+          gl.attachShader(p, vs);
+          gl.attachShader(p, fs);
+          gl.linkProgram(p);
+          gl.deleteShader(vs);
+          gl.deleteShader(fs);
+          if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+            console.warn("Stage1GL link error:", gl.getProgramInfoLog(p));
+            gl.deleteProgram(p);
+            return null;
+          }
+          return p;
+        }
+        function getULocs(prog, names) {
+          const o = {};
+          for (const n of names) o[n] = gl.getUniformLocation(prog, n);
+          return o;
+        }
+        function getALocs(prog, names) {
+          const o = {};
+          for (const n of names) o[n] = gl.getAttribLocation(prog, n);
+          return o;
+        }
+        function useAttribs(locs) {
+          const want = new Set();
+          for (const l of locs) if (l >= 0) want.add(l);
+          enabledLocs.forEach((l) => {
+            if (!want.has(l)) { gl.disableVertexAttribArray(l); enabledLocs.delete(l); }
+          });
+          want.forEach((l) => {
+            if (!enabledLocs.has(l)) { gl.enableVertexAttribArray(l); enabledLocs.add(l); }
+          });
+        }
+
+        function ensureFBO(w, h) {
+          if (!gl || (fbo && fboW === w && fboH === h)) return;
+          fboW = w; fboH = h;
+          if (fboTex) gl.deleteTexture(fboTex);
+          if (fbo) gl.deleteFramebuffer(fbo);
+          fboTex = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, fboTex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          fbo = gl.createFramebuffer();
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fboTex, 0);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        }
+
+        function initGL() {
+          if (ready) return true;
+          glCvs = glCvs || document.getElementById("stage1-gl-canvas");
+          if (!glCvs) return false;
+          if (!initTried) {
+            initTried = true;
+            glCvs.addEventListener("webglcontextlost", (e) => {
+              e.preventDefault();
+              ready = false;
+              texCache.clear();
+              enabledLocs.clear();
+              fbo = null; fboTex = null; fboW = 0; fboH = 0;
+              syncVisibility(false);
+            });
+            glCvs.addEventListener("webglcontextrestored", () => {
+              ready = false;
+              initGL();
+            });
+          }
+          try {
+            gl = glCvs.getContext("webgl", { alpha: false, antialias: true, premultipliedAlpha: false })
+              || glCvs.getContext("experimental-webgl", { alpha: false, antialias: true, premultipliedAlpha: false });
+          } catch (e) { gl = null; }
+          if (!gl) return false;
+
+          pWorld = makeProg(VS_WORLD, FS_WORLD);
+          pMist = makeProg(VS_WORLD, FS_MIST);
+          pRibbon = makeProg(VS_RIBBON, FS_RIBBON);
+          pPart = makeProg(VS_PART, FS_PART);
+          pPost = makeProg(VS_POST, FS_POST);
+          if (!pWorld || !pMist || !pRibbon || !pPart || !pPost) return false;
+
+          uWorld = getULocs(pWorld, [
+            "uVP", "uTex", "uAlpha", "uFlash", "uFlipX", "uMirrorX", "uUvScaleX", "uUvScaleY", "uUvOffX",
+            "uTint", "uAmbient", "uFogAmt", "uFogCol", "uIsFloor", "uIsReflect", "uIsShadow", "uLightOn", "uRimStr",
+            "uAddFx", "uHueShift", "uLightPos[0]", "uLightCol[0]"
+          ]);
+          uMist = getULocs(pMist, ["uVP", "uTime", "uSeed", "uAlpha", "uColor", "uLightPos[0]", "uLightCol[0]"]);
+          uRibbon = getULocs(pRibbon, ["uVP", "uTime"]);
+          uPart = getULocs(pPart, ["uVP"]);
+          uPost = getULocs(pPost, [
+            "uScene", "uTexel", "uAspect", "uFocusUV", "uEnableShock", "uEnableImpact", "uEnableDof", "uBlend25d",
+            "uShock0", "uShock1", "uChroma", "uZoomBlur", "uImpact", "uImpactInv", "uFlashWhite", "uRedPulse", "uVignette"
+          ]);
+
+          aWorld = getALocs(pWorld, ["aPos", "aUv"]);
+          aMist = getALocs(pMist, ["aPos", "aUv"]);
+          aRibbon = getALocs(pRibbon, ["aPos", "aUv", "aCol"]);
+          aPart = getALocs(pPart, ["aPos", "aUv", "aCol", "aKind"]);
+          aPost = getALocs(pPost, ["aPos"]);
+
+          quadVbo = gl.createBuffer();
+          ribbonVbo = gl.createBuffer();
+          partVbo = gl.createBuffer();
+          postVbo = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, postVbo);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+          ready = true;
+          resize();
+          return true;
+        }
+
+        function getTex(img, wantRepeat) {
+          if (!ready || !img || !img.complete || !img.naturalWidth) return null;
+          let rec = texCache.get(img);
+          if (rec && rec.src === img.src && rec.w === img.naturalWidth && rec.h === img.naturalHeight) return rec;
+          if (rec) { try { gl.deleteTexture(rec.tex); } catch (e) { } }
+          const t = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, t);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+          try {
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+          } catch (e) {
+            gl.deleteTexture(t);
+            return null;
+          }
+          const w = img.naturalWidth, h = img.naturalHeight;
+          const wrap = (wantRepeat && isPOT(w) && isPOT(h)) ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+          rec = { tex: t, w, h, src: img.src, repeat: wrap === gl.REPEAT };
+          texCache.set(img, rec);
+          return rec;
+        }
+
+        function releaseStageTextures() {
+          if (!ready) { texCache.clear(); return; }
+          const mcImgs = new Set();
+          if (typeof MC_IMGS !== "undefined") Object.values(MC_IMGS).forEach(im => { if (im) mcImgs.add(im); });
+          if (typeof MCR_IMGS !== "undefined") MCR_IMGS.forEach(im => { if (im) mcImgs.add(im); });
+          if (typeof MCI_IMGS !== "undefined") MCI_IMGS.forEach(im => { if (im) mcImgs.add(im); });
+          for (const [im, rec] of texCache.entries()) {
+            if (mcImgs.has(im)) continue;
+            try { gl.deleteTexture(rec.tex); } catch (e) { }
+            texCache.delete(im);
+          }
+        }
+
+        function resize() {
+          if (!glCvs) glCvs = document.getElementById("stage1-gl-canvas");
+          if (!glCvs) return;
+          const w = Math.max(320, canvas.width || 1280);
+          const h = Math.max(180, canvas.height || 720);
+          if (glCvs.width !== w || glCvs.height !== h) {
+            glCvs.width = w;
+            glCvs.height = h;
+          }
+          if (ready) ensureFBO(w, h);
+        }
+
+        function syncVisibility(on) {
+          if (!glCvs) glCvs = document.getElementById("stage1-gl-canvas");
+          if (!glCvs) return;
+          const want = !!on;
+          if (want === isShown) return;
+          isShown = want;
+          glCvs.style.display = want ? "block" : "none";
+        }
+
+        // ---- VFX State ----
+        const fx = {
+          time: 0,
+          blend25d: 1.0,
+          yawKick: 0,
+          pitchKick: 0,
+          zoomBoost: 0,
+          chroma: 0,
+          zoomBlur: 0,
+          impactT: 0,
+          impactMax: 0.07,
+          impactInv: 0,
+          flashWhite: 0,
+          focusW: [0, 1.5, 0],
+          shocks: [],
+          ribbons: [],
+          particles: [],
+          lights: [],
+          leaves: []
+        };
+        let lastVP = null, lastCanvasW = 1280, lastCanvasH = 720, lastHalfVisH = 3.65;
+        let lastLightPos = new Float32Array(12), lastLightCol = new Float32Array(16), lastFogCol = [0.18, 0.24, 0.34];
+
+        function initLeaves(cx3) {
+          fx.leaves.length = 0;
+          for (let i = 0; i < 36; i++) {
+            fx.leaves.push({
+              x: cx3 + (Math.random() - 0.5) * 24,
+              y: 0.4 + Math.random() * 6.5,
+              z: -4.2 + Math.random() * 5.8,
+              vx: -0.35 - Math.random() * 0.65,
+              vy: -0.20 - Math.random() * 0.34,
+              size: 0.055 + Math.random() * 0.085,
+              phase: Math.random() * Math.PI * 2,
+              ember: i % 5 === 0
+            });
+          }
+        }
+        initLeaves(-3.8);
+
+        function reset(preload) {
+          fx.shocks.length = 0;
+          fx.ribbons.length = 0;
+          fx.particles.length = 0;
+          fx.lights.length = 0;
+          fx.blend25d = 1.0;
+          fx.chroma = 0; fx.zoomBlur = 0; fx.impactT = 0; fx.flashWhite = 0;
+          fx.zoomBoost = 0; fx.yawKick = 0; fx.pitchKick = 0;
+          initLeaves(to3DX((Game.camera && Game.camera.x != null ? Game.camera.x : 580) + Config.baseWidth * 0.5));
+          if (preload && typeof getBgArt === "function") {
+            ["arena1_25d_sky", "arena1_25d_mid", "arena1_25d_floor", "arena1_25d_fg"].forEach(getBgArt);
+          }
+        }
+
+        function onEnterBattle(isS1) {
+          if (!isS1) return;
+          initGL();
+          resize();
+          reset(true);
+          fx.blend25d = 0.0;
+        }
+
+        function isActive() {
+          if (typeof Boss === "undefined" || typeof Game === "undefined" || typeof Tune === "undefined") return false;
+          if (Boss.stageId !== 1 || Game.mode !== "battle") return false;
+          if (Tune.v("s1_25d") < 0.5) return false;
+          return initGL();
+        }
+
+        // ---- VFX Spawners ----
+        function spawnShock(wx, wy, strength, maxR, dur) {
+          const x = to3DX(wx), y = to3DY(wy);
+          fx.focusW[0] = x; fx.focusW[1] = y; fx.focusW[2] = 0;
+          fx.shocks.unshift({ wx: x, wy: y, wz: 0, r: 0.015, maxR: maxR || 0.65, life: dur || 0.44, maxLife: dur || 0.44, strength: strength || 1.0 });
+          if (fx.shocks.length > 2) fx.shocks.pop();
+        }
+        function addLight(wx, wy, wz, r, g, b, rad, life) {
+          fx.lights.unshift({ x: to3DX(wx), y: to3DY(wy), z: wz || 0.4, r, g, b, rad, life, maxLife: life });
+          if (fx.lights.length > 4) fx.lights.pop();
+        }
+        function addImpact(dur, inv) {
+          fx.impactT = Math.max(fx.impactT, dur || 0.065);
+          fx.impactMax = Math.max(0.03, dur || 0.065);
+          fx.impactInv = inv ? 1 : 0;
+        }
+        function spawnArcRibbon(cx, cy, cz, rx, ry, a0, a1, facing, color, width, dur, tiltZ) {
+          const segs = 22, pts = [];
+          for (let i = 0; i <= segs; i++) {
+            const u = i / segs, ang = lerp(a0, a1, u);
+            pts.push([cx + Math.cos(ang) * rx * facing, cy + Math.sin(ang) * ry, cz + Math.sin(u * Math.PI) * 0.22 * (tiltZ || 0)]);
+          }
+          fx.ribbons.push({ pts, color, life: dur || 0.28, maxLife: dur || 0.28, width: width || 0.44 });
+          if (fx.ribbons.length > 14) fx.ribbons.shift();
+        }
+        function spawnLineRibbon(x0, y0, z0, x1, y1, z1, color, width, dur) {
+          const segs = 10, pts = [];
+          for (let i = 0; i <= segs; i++) {
+            const u = i / segs;
+            pts.push([lerp(x0, x1, u), lerp(y0, y1, u), lerp(z0, z1, u)]);
+          }
+          fx.ribbons.push({ pts, color, life: dur || 0.38, maxLife: dur || 0.38, width: width || 0.38 });
+          if (fx.ribbons.length > 14) fx.ribbons.shift();
+        }
+        function spawnSparks3D(wx, wy, wz, count, col, spdMin, spdMax, kind) {
+          const x = to3DX(wx), y = to3DY(wy);
+          for (let i = 0; i < count; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const elev = (Math.random() - 0.35) * 1.4;
+            const spd = lerp(spdMin || 3, spdMax || 9, Math.random());
+            fx.particles.push({
+              x, y, z: wz + (Math.random() - 0.5) * 0.45,
+              vx: Math.cos(ang) * spd,
+              vy: Math.abs(Math.sin(ang)) * spd * 0.8 + elev * 2.5,
+              vz: (Math.random() - 0.5) * spd * 0.55,
+              size: 0.06 + Math.random() * 0.11,
+              stretch: (kind || 0) === 0 ? 0.055 : 0,
+              life: 0.24 + Math.random() * 0.36,
+              maxLife: 0.6,
+              col, kind: kind || 0, grav: kind === 1 ? 14 : 11, bounce: true
+            });
+          }
+          if (fx.particles.length > 260) fx.particles.splice(0, fx.particles.length - 260);
+        }
+        function spawnStarburst(wx, wy, wz, size, col, dur) {
+          fx.particles.push({
+            x: to3DX(wx), y: to3DY(wy), z: wz || 0.15, vx: 0, vy: 0, vz: 0,
+            size, stretch: 0, life: dur || 0.24, maxLife: dur || 0.24,
+            col, kind: 2, grav: 0, bounce: false
+          });
+        }
+
+        // ---- Combat Event Hooks ----
+        function onPlayerSlash(step, isRiposte, isCharged, isDive) {
+          if (!isActive() || Tune.v("s1_ribbon") < 0.5) return;
+          const dir = Player.facing;
+          const mx = to3DX(Player.x), my = to3DY(Player.y - 105);
+          if (isCharged) {
+            spawnArcRibbon(mx + dir * 0.9, my + 0.12, 0.24, 2.55, 1.95, 1.4, -1.2, dir, [1.0, 0.82, 0.30, 1.0], 0.58, 0.36, 1.1);
+            spawnArcRibbon(mx + dir * 0.7, my + 0.12, 0.18, 2.15, 1.65, 1.2, -1.0, dir, [0.42, 0.90, 1.0, 0.95], 0.34, 0.32, -0.8);
+            addLight(Player.x + dir * 120, Player.y - 120, 0.55, 1.15, 0.85, 0.32, 6.2, 0.35);
+            fx.zoomBoost = Math.max(fx.zoomBoost, 0.08);
+          } else if (isDive) {
+            spawnLineRibbon(mx, my + 0.8, 0.20, mx + dir * 0.35, 0.1, 0.20, [1.0, 0.88, 0.36, 0.98], 0.44, 0.30);
+            addLight(Player.x, Player.y - 80, 0.5, 1.0, 0.82, 0.32, 5.0, 0.26);
+          } else if (isRiposte || step === 3) {
+            spawnArcRibbon(mx + dir * 0.9, my + 0.05, 0.25, 2.35, 1.75, 1.35, -1.05, dir, [1.0, 0.88, 0.38, 1.0], 0.48, 0.30, 1.0);
+            addLight(Player.x + dir * 110, Player.y - 110, 0.5, 1.05, 0.82, 0.35, 5.2, 0.24);
+          } else if (step === 2) {
+            spawnArcRibbon(mx + dir * 0.8, my + 0.02, 0.22, 2.05, 1.45, -1.05, 1.20, dir, [0.40, 0.88, 1.0, 0.95], 0.42, 0.26, -1.0);
+            addLight(Player.x + dir * 90, Player.y - 110, 0.45, 0.38, 0.82, 1.10, 4.6, 0.20);
+          } else {
+            spawnArcRibbon(mx + dir * 0.8, my + 0.05, 0.22, 2.00, 1.50, 1.25, -0.95, dir, [0.35, 0.84, 1.0, 0.95], 0.40, 0.26, 1.0);
+            addLight(Player.x + dir * 90, Player.y - 110, 0.45, 0.35, 0.78, 1.05, 4.4, 0.18);
+          }
+        }
+        function onBossSlash(moveType, perilType) {
+          if (!isActive() || Tune.v("s1_ribbon") < 0.5) return;
+          const dir = Boss.facing;
+          const bx = to3DX(Boss.x), by = to3DY(Boss.y - 145);
+          if (perilType === "thrust") {
+            spawnLineRibbon(bx, by + 0.15, 0.22, bx + dir * 3.8, by + 0.1, 0.22, [1.0, 0.30, 0.22, 0.96], 0.46, 0.28);
+            addLight(Boss.x + dir * 180, Boss.y - 140, 0.5, 1.25, 0.28, 0.16, 5.8, 0.26);
+          } else if (perilType === "sweep") {
+            spawnArcRibbon(bx + dir * 0.4, 0.55, 0.24, 3.0, 0.75, 1.2, -1.2, dir, [1.0, 0.24, 0.18, 0.96], 0.52, 0.34, 1.0);
+            addLight(Boss.x + dir * 120, Config.groundY - 70, 0.5, 1.20, 0.24, 0.14, 6.2, 0.30);
+          } else {
+            spawnArcRibbon(bx + dir * 0.65, by + 0.1, 0.22, 2.45, 1.85, 1.35, -1.0, dir, [0.98, 0.36, 0.22, 0.92], 0.46, 0.28, 1.0);
+            addLight(Boss.x + dir * 130, Boss.y - 140, 0.45, 1.05, 0.34, 0.18, 5.2, 0.22);
+          }
+        }
+        function onBossHit(wx, wy, kind, dir) {
+          if (!isActive()) return;
+          const heavy = kind === "heavy", guard = kind === "block";
+          if (heavy) {
+            spawnShock(wx, wy, 0.95, 0.55, 0.38);
+            spawnSparks3D(wx, wy, 0.15, 22, [1.0, 0.85, 0.40, 1.0], 4, 11, 0);
+            spawnSparks3D(wx, wy, 0.12, 8, [0.06, 0.06, 0.08, 0.90], 2, 7, 1);
+            spawnStarburst(wx, wy, 0.22, 0.62, [1.0, 0.92, 0.58, 1.0], 0.20);
+            addLight(wx, wy, 0.55, 0.92, 0.68, 0.30, 5.2, 0.28);
+            fx.chroma = Math.max(fx.chroma, 0.65);
+            fx.zoomBlur = Math.max(fx.zoomBlur, 0.38);
+            fx.flashWhite = Math.max(fx.flashWhite, 0.16);
+            fx.zoomBoost = Math.max(fx.zoomBoost, 0.06);
+          } else if (!guard) {
+            spawnSparks3D(wx, wy, 0.15, 11, [0.55, 0.90, 1.0, 1.0], 3, 8, 0);
+            addLight(wx, wy, 0.5, 0.36, 0.68, 0.95, 4.2, 0.18);
+            fx.chroma = Math.max(fx.chroma, 0.24);
+          }
+        }
+        function onParry(wx, wy, dir) {
+          if (!isActive()) return;
+          spawnShock(wx, wy, 1.15, 0.66, 0.46);
+          spawnSparks3D(wx, wy, 0.18, 28, [1.0, 0.86, 0.34, 1.0], 5, 13, 0);
+          spawnSparks3D(wx, wy, 0.12, 8, [0.05, 0.05, 0.08, 0.90], 2.5, 7, 1);
+          spawnStarburst(wx, wy, 0.24, 0.85, [1.0, 0.92, 0.52, 1.0], 0.24);
+          addLight(wx, wy, 0.65, 0.95, 0.70, 0.28, 6.2, 0.34);
+          addImpact(0.060, 0);
+          fx.chroma = Math.max(fx.chroma, 0.85);
+          fx.zoomBlur = Math.max(fx.zoomBlur, 0.48);
+          fx.flashWhite = Math.max(fx.flashWhite, 0.22);
+          fx.zoomBoost = Math.max(fx.zoomBoost, 0.10);
+          fx.yawKick = (dir >= 0 ? -1 : 1) * 0.055;
+        }
+        function onMikiri(wx, wy, dir) {
+          if (!isActive()) return;
+          spawnShock(wx, wy, 1.05, 0.60, 0.42);
+          spawnSparks3D(wx, wy, 0.18, 22, [0.35, 0.90, 1.0, 1.0], 4, 11, 0);
+          spawnStarburst(wx, wy, 0.24, 0.82, [0.55, 0.95, 1.0, 1.0], 0.22);
+          addLight(wx, wy, 0.60, 0.30, 0.72, 1.0, 6.0, 0.30);
+          addImpact(0.055, 0);
+          fx.chroma = Math.max(fx.chroma, 0.75);
+          fx.zoomBlur = Math.max(fx.zoomBlur, 0.45);
+          fx.zoomBoost = Math.max(fx.zoomBoost, 0.08);
+        }
+        function onArmorBreak(wx, wy, dir) {
+          if (!isActive()) return;
+          spawnShock(wx, wy, 1.22, 0.70, 0.48);
+          spawnSparks3D(wx, wy, 0.18, 28, [1.0, 0.84, 0.32, 1.0], 5, 12, 0);
+          spawnStarburst(wx, wy, 0.25, 0.95, [1.0, 0.92, 0.56, 1.0], 0.26);
+          addLight(wx, wy, 0.65, 0.98, 0.72, 0.28, 6.8, 0.38);
+          addImpact(0.070, 1);
+          fx.chroma = Math.max(fx.chroma, 0.90);
+          fx.zoomBlur = Math.max(fx.zoomBlur, 0.56);
+          fx.flashWhite = Math.max(fx.flashWhite, 0.28);
+          fx.zoomBoost = Math.max(fx.zoomBoost, 0.11);
+        }
+        function onExecution(startWX, targetWX, facing, isJi) {
+          if (!isActive()) return;
+          const x0 = to3DX(startWX), x1 = to3DX(targetWX);
+          const bx = to3DX(Boss.x), by = to3DY(Boss.y - 125);
+          spawnShock(Boss.x, Boss.y - 125, 1.25, 0.82, 0.58);
+          spawnLineRibbon(x0 - facing * 1.4, by + 0.65, 0.26, x1 + facing * 1.8, by - 0.55, 0.26, [0.38, 0.88, 1.0, 0.95], 0.40, 0.48);
+          spawnLineRibbon(x0 - facing * 1.2, by - 0.45, 0.26, x1 + facing * 1.8, by + 0.75, 0.26, [1.0, 0.86, 0.32, 0.92], 0.38, 0.48);
+          if (isJi) {
+            spawnLineRibbon(bx - facing * 3.8, by + 0.05, 0.30, bx + facing * 3.8, by + 0.05, 0.30, [1.0, 0.96, 0.88, 0.95], 0.44, 0.52);
+          }
+          spawnSparks3D(Boss.x, Boss.y - 125, 0.22, 34, [1.0, 0.88, 0.42, 1.0], 5, 14, 0);
+          spawnSparks3D(Boss.x, Boss.y - 110, 0.18, 14, [0.04, 0.04, 0.06, 0.92], 3, 9, 1);
+          spawnStarburst(Boss.x, Boss.y - 125, 0.30, 1.05, [0.82, 0.95, 1.0, 0.95], 0.32);
+          addLight(Boss.x, Boss.y - 120, 0.75, 0.88, 0.72, 0.40, 7.0, 0.46);
+          addImpact(0.075, 1);
+          fx.chroma = 0.92;
+          fx.zoomBlur = 0.65;
+          fx.flashWhite = 0.32;
+          fx.zoomBoost = 0.14;
+          fx.yawKick = facing * 0.08;
+        }
+        function onPlayerHurt(heavy) {
+          if (!isActive()) return;
+          spawnShock(Player.x, Player.y - 95, heavy ? 1.1 : 0.65, heavy ? 0.62 : 0.42, heavy ? 0.42 : 0.30);
+          spawnSparks3D(Player.x, Player.y - 95, 0.18, heavy ? 22 : 12, [1.0, 0.32, 0.24, 1.0], 3, 9, 0);
+          addLight(Player.x, Player.y - 95, 0.55, 1.25, 0.26, 0.18, 5.8, 0.28);
+          fx.chroma = Math.max(fx.chroma, heavy ? 0.92 : 0.52);
+          fx.zoomBlur = Math.max(fx.zoomBlur, heavy ? 0.50 : 0.24);
+          if (heavy) addImpact(0.06, 0);
+        }
+        function onBossImpact(wx, wy, isPhase) {
+          if (!isActive()) return;
+          spawnShock(wx, wy, isPhase ? 1.32 : 1.05, isPhase ? 0.85 : 0.64, isPhase ? 0.56 : 0.44);
+          spawnSparks3D(wx, wy, 0.15, isPhase ? 30 : 18, [1.0, 0.45, 0.18, 1.0], 4, 12, 0);
+          spawnSparks3D(wx, wy, 0.10, isPhase ? 12 : 8, [0.06, 0.05, 0.07, 0.88], 2, 8, 1);
+          addLight(wx, wy, 0.65, 1.35, 0.42, 0.16, isPhase ? 9.5 : 7.2, isPhase ? 0.55 : 0.36);
+          if (isPhase) addImpact(0.075, 1);
+          fx.chroma = Math.max(fx.chroma, isPhase ? 0.95 : 0.55);
+          fx.zoomBlur = Math.max(fx.zoomBlur, isPhase ? 0.65 : 0.35);
+          fx.flashWhite = Math.max(fx.flashWhite, isPhase ? 0.52 : 0.24);
+          fx.pitchKick = isPhase ? -0.05 : -0.03;
+        }
+        function onSparks(wx, wy, type, dirX) {
+          if (!isActive() || Tune.v("s1_ribbon") < 0.5) return;
+          const col = type === "parry" ? [1.0, 0.88, 0.36, 1.0]
+            : type === "mikiri" ? [0.34, 0.90, 1.0, 1.0]
+            : type === "execution" ? [1.0, 0.94, 0.56, 1.0]
+            : type === "block" ? [1.0, 0.72, 0.42, 1.0]
+            : [1.0, 0.54, 0.32, 1.0];
+          const n = type === "execution" ? 18 : (type === "parry" || type === "mikiri") ? 12 : 7;
+          spawnSparks3D(wx, wy, 0.12, n, col, 3, 9, 0);
+        }
+        function onDust(wx, wy, dir, n, power) {
+          if (!isActive() || Tune.v("s1_ribbon") < 0.5) return;
+          const x = to3DX(wx), y = to3DY(wy) + 0.08;
+          const cnt = Math.min(6, Math.max(1, n || 2));
+          for (let i = 0; i < cnt; i++) {
+            fx.particles.push({
+              x: x + (Math.random() - 0.5) * 0.35,
+              y: y + Math.random() * 0.12,
+              z: (Math.random() - 0.5) * 0.35,
+              vx: (dir || 1) * (0.9 + Math.random() * 2.4) * (power || 1),
+              vy: 0.45 + Math.random() * 1.4,
+              vz: (Math.random() - 0.5) * 1.0,
+              size: 0.14 + Math.random() * 0.22 * Math.min(1.4, power || 1),
+              stretch: 0,
+              life: 0.32 + Math.random() * 0.26,
+              maxLife: 0.58,
+              col: [0.62, 0.68, 0.78, 0.36],
+              kind: 1, grav: -0.5, bounce: false
+            });
+          }
+          if (fx.particles.length > 260) fx.particles.splice(0, fx.particles.length - 260);
+        }
+
+        // ---- Tick ----
+        function tick(dt, simDt) {
+          if (!ready || Boss.stageId !== 1 || Game.mode !== "battle") return;
+          fx.time += dt;
+          const targetB = Tune.v("s1_25d") >= 0.5 ? 1.0 : 0.0;
+          fx.blend25d += (targetB - fx.blend25d) * Math.min(1, dt * 8);
+          fx.zoomBoost *= Math.pow(0.015, dt);
+          fx.yawKick *= Math.pow(0.03, dt);
+          fx.pitchKick *= Math.pow(0.03, dt);
+          fx.chroma = Math.max(0, fx.chroma - dt * 3.8);
+          fx.zoomBlur = Math.max(0, fx.zoomBlur - dt * 3.4);
+          fx.impactT = Math.max(0, fx.impactT - dt);
+          fx.flashWhite = Math.max(0, fx.flashWhite - dt * 4.5);
+
+          for (let i = fx.shocks.length - 1; i >= 0; i--) {
+            const s = fx.shocks[i];
+            s.life -= dt;
+            s.r = s.maxR * easeOut(clamp(1 - s.life / s.maxLife, 0, 1));
+            if (s.life <= 0) fx.shocks.splice(i, 1);
+          }
+          for (let i = fx.ribbons.length - 1; i >= 0; i--) {
+            fx.ribbons[i].life -= dt;
+            if (fx.ribbons[i].life <= 0) fx.ribbons.splice(i, 1);
+          }
+          for (let i = fx.lights.length - 1; i >= 0; i--) {
+            fx.lights[i].life -= dt;
+            if (fx.lights[i].life <= 0) fx.lights.splice(i, 1);
+          }
+          const pdtBase = (Game.hitstopT > 0) ? dt * 0.15 : (simDt || dt);
+          for (let i = fx.particles.length - 1; i >= 0; i--) {
+            const p = fx.particles[i];
+            const pdt = p.kind === 2 ? dt : pdtBase;
+            p.x += p.vx * pdt;
+            p.y += p.vy * pdt;
+            p.z += p.vz * pdt;
+            p.vy -= p.grav * pdt;
+            if (p.bounce && p.y < 0.03) {
+              p.y = 0.03;
+              p.vy *= -0.45;
+              p.vx *= 0.72;
+              p.vz *= 0.72;
+            }
+            p.life -= dt;
+            if (p.life <= 0) fx.particles.splice(i, 1);
+          }
+
+          const cx3 = to3DX((Game.camera.x || 0) + Config.baseWidth * 0.5);
+          for (const l of fx.leaves) {
+            l.x += (l.vx + Math.sin(fx.time * 1.1 + l.phase) * 0.25) * dt;
+            l.y += l.vy * dt;
+            if (l.y < 0.05 || l.x < cx3 - 13) {
+              l.x = cx3 + 8 + Math.random() * 8;
+              l.y = 4.2 + Math.random() * 3.2;
+              l.z = -4.2 + Math.random() * 5.8;
+            } else if (l.x > cx3 + 15) {
+              l.x = cx3 - 10 + Math.random() * 6;
+            }
+          }
+        }
+
+        // ---- Draw Primitives ----
+        function setWorldLights(u, lp, lc) {
+          gl.uniform3fv(u["uLightPos[0]"], lp);
+          gl.uniform4fv(u["uLightCol[0]"], lc);
+        }
+        function bindWorldBase(vp) {
+          gl.useProgram(pWorld);
+          gl.uniformMatrix4fv(uWorld.uVP, false, vp);
+          gl.uniform1i(uWorld.uTex, 0);
+          setWorldLights(uWorld, lastLightPos, lastLightCol);
+          gl.uniform3fv(uWorld.uFogCol, lastFogCol);
+          gl.uniform1f(uWorld.uMirrorX, 0.0);
+          gl.uniform1f(uWorld.uUvScaleX, 1.0);
+          gl.uniform1f(uWorld.uUvScaleY, 1.0);
+          gl.uniform1f(uWorld.uUvOffX, 0.0);
+          gl.uniform1f(uWorld.uFlipX, 1.0);
+          gl.uniform1f(uWorld.uFlash, 0.0);
+          gl.uniform4f(uWorld.uTint, 0, 0, 0, 0);
+          gl.uniform1f(uWorld.uIsShadow, 0.0);
+          gl.uniform1f(uWorld.uIsReflect, 0.0);
+          gl.uniform1f(uWorld.uIsFloor, 0.0);
+          gl.uniform1f(uWorld.uRimStr, 0.0);
+          gl.uniform1f(uWorld.uAddFx, 0.0);
+          gl.uniform1f(uWorld.uHueShift, 0.0);
+          gl.uniform1f(uWorld.uFogAmt, 0.0);
+          gl.uniform1f(uWorld.uLightOn, 0.0);
+          gl.uniform3f(uWorld.uAmbient, 1, 1, 1);
+          gl.uniform1f(uWorld.uAlpha, 1.0);
+          useAttribs([aWorld.aPos, aWorld.aUv]);
+          gl.bindBuffer(gl.ARRAY_BUFFER, quadVbo);
+          gl.vertexAttribPointer(aWorld.aPos, 3, gl.FLOAT, false, 20, 0);
+          gl.vertexAttribPointer(aWorld.aUv, 2, gl.FLOAT, false, 20, 12);
+        }
+        function drawQuad(x0, y0, z0, x1, y1, z1, x2, y2, z2, x3, y3, z3, u0, v0, u1, v1) {
+          quadVerts[0] = x0; quadVerts[1] = y0; quadVerts[2] = z0; quadVerts[3] = u0; quadVerts[4] = v0;
+          quadVerts[5] = x1; quadVerts[6] = y1; quadVerts[7] = z1; quadVerts[8] = u1; quadVerts[9] = v0;
+          quadVerts[10] = x2; quadVerts[11] = y2; quadVerts[12] = z2; quadVerts[13] = u0; quadVerts[14] = v1;
+          quadVerts[15] = x3; quadVerts[16] = y3; quadVerts[17] = z3; quadVerts[18] = u1; quadVerts[19] = v1;
+          gl.bufferData(gl.ARRAY_BUFFER, quadVerts, gl.DYNAMIC_DRAW);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
+
+        function drawSprite2DIn3D(img, sx, sy, sw, sh, m, lx0, ly0, lw, lh, z, opts) {
+          const rec = getTex(img, false);
+          if (!rec) return;
+          opts = opts || {};
+          const u0 = sx / rec.w, u1 = (sx + sw) / rec.w;
+          const vTop = 1.0 - sy / rec.h, vBot = 1.0 - (sy + sh) / rec.h;
+          const bl = a2d.pt(m, lx0, ly0 + lh);
+          const br = a2d.pt(m, lx0 + lw, ly0 + lh);
+          const tl = a2d.pt(m, lx0, ly0);
+          const tr = a2d.pt(m, lx0 + lw, ly0);
+          if (opts.add) gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_COLOR, gl.ZERO, gl.ONE);
+          else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          gl.bindTexture(gl.TEXTURE_2D, rec.tex);
+          gl.uniform1f(uWorld.uAddFx, opts.add ? 1.0 : 0.0);
+          gl.uniform1f(uWorld.uHueShift, opts.hueShift ? 1.0 : 0.0);
+          gl.uniform1f(uWorld.uAlpha, opts.alpha == null ? 1.0 : opts.alpha);
+          gl.uniform1f(uWorld.uFlash, opts.flash || 0.0);
+          gl.uniform1f(uWorld.uIsReflect, opts.reflect ? 1.0 : 0.0);
+          gl.uniform1f(uWorld.uLightOn, opts.lightOn ? 1.0 : 0.0);
+          gl.uniform1f(uWorld.uRimStr, opts.rimStr || 0.0);
+          if (opts.ambient) gl.uniform3f(uWorld.uAmbient, opts.ambient[0], opts.ambient[1], opts.ambient[2]);
+          else gl.uniform3f(uWorld.uAmbient, 1, 1, 1);
+          if (opts.tint) gl.uniform4f(uWorld.uTint, opts.tint[0], opts.tint[1], opts.tint[2], opts.tint[3]);
+          else gl.uniform4f(uWorld.uTint, 0, 0, 0, 0);
+          const rf = opts.reflectY;
+          const py = (p) => rf != null ? to3DY(2 * rf - p[1]) : to3DY(p[1]);
+          drawQuad(
+            to3DX(bl[0]), py(bl), z,
+            to3DX(br[0]), py(br), z,
+            to3DX(tl[0]), py(tl), z,
+            to3DX(tr[0]), py(tr), z,
+            u0, vBot, u1, vTop
+          );
+          if (opts.add) gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          gl.uniform1f(uWorld.uAddFx, 0.0);
+          gl.uniform1f(uWorld.uHueShift, 0.0);
+          gl.uniform1f(uWorld.uIsReflect, 0.0);
+        }
+
+        function drawSheetFxItem(f, z) {
+          const sh = fxSheet(f.sheet);
+          if (!sh || !sh.ok || !sh.img.naturalWidth) return;
+          const t = clamp(f.age / Math.max(0.01, f.dur), 0, 1);
+          const col = f.col >= 0 ? f.col : f.c0 + (f.loop ? Math.floor(f.age * f.fps) % f.nf : Math.min(f.nf - 1, Math.floor(t * f.nf)));
+          const a = clamp(f.alpha * (t > 0.78 ? (1 - t) / 0.22 : 1), 0, 1);
+          if (a < 0.01) return;
+          const k = 1 + (f.grow || 0) * t, w = f.w * k, h = f.h * k;
+          let dx = -w / 2, dy = -h / 2;
+          if (f.anchor === "l") dx = 0;
+          if (f.anchor === "b") dy = -h;
+          let m = a2d.trans(a2d.id(), f.x, f.y);
+          if (f.rot) m = a2d.rot(m, f.rot);
+          m = a2d.scale(m, f.facing || 1, 1);
+          drawSprite2DIn3D(sh.img, (col % 4) * 256, (f.row + Math.floor(col / 4)) * 256, 256, 256, m, dx, dy, w, h, z, {
+            add: f.add !== false,
+            alpha: a
+          });
+        }
+
+        function fighterMatrix(d) {
+          let m = a2d.trans(a2d.id(), d.x, d.y);
+          if (d.rot) m = a2d.rot(m, d.rot);
+          if (d.dfm) {
+            m = a2d.trans(m, d.facing * d.dfm.ox, d.dfm.oy);
+            m = a2d.rot(m, d.facing * d.dfm.rot);
+            m = a2d.scale(m, d.dfm.sx, d.dfm.sy);
+          }
+          if (d.hrLean) m = a2d.rot(m, d.hrLean);
+          const sx = (d.facing > 0 ? d.sx : -d.sx);
+          m = a2d.scale(m, sx, d.sy);
+          return m;
+        }
+
+        function drawParticleBatch(vp, tris, additive) {
+          if (!tris.length) return;
+          gl.useProgram(pPart);
+          gl.uniformMatrix4fv(uPart.uVP, false, vp);
+          if (additive) gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_COLOR, gl.ZERO, gl.ONE);
+          else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          gl.bindBuffer(gl.ARRAY_BUFFER, partVbo);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(tris), gl.DYNAMIC_DRAW);
+          useAttribs([aPart.aPos, aPart.aUv, aPart.aCol, aPart.aKind]);
+          gl.vertexAttribPointer(aPart.aPos, 3, gl.FLOAT, false, 40, 0);
+          gl.vertexAttribPointer(aPart.aUv, 2, gl.FLOAT, false, 40, 12);
+          gl.vertexAttribPointer(aPart.aCol, 4, gl.FLOAT, false, 40, 20);
+          gl.vertexAttribPointer(aPart.aKind, 1, gl.FLOAT, false, 40, 36);
+          gl.drawArrays(gl.TRIANGLES, 0, tris.length / 10);
+          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        }
+        function pushQuadTris(arr, x, y, z, rx, ry, ux, uy, r, g, b, a, kind) {
+          const p0x = x - rx - ux, p0y = y - ry - uy;
+          const p1x = x + rx - ux, p1y = y + ry - uy;
+          const p2x = x - rx + ux, p2y = y - ry + uy;
+          const p3x = x + rx + ux, p3y = y + ry + uy;
+          arr.push(
+            p0x, p0y, z, 0, 0, r, g, b, a, kind,
+            p1x, p1y, z, 1, 0, r, g, b, a, kind,
+            p2x, p2y, z, 0, 1, r, g, b, a, kind,
+            p2x, p2y, z, 0, 1, r, g, b, a, kind,
+            p1x, p1y, z, 1, 0, r, g, b, a, kind,
+            p3x, p3y, z, 1, 1, r, g, b, a, kind
+          );
+        }
+        function drawAmbientLeaves(vp, zMin, zMax) {
+          const darkArr = [], glowArr = [];
+          for (const l of fx.leaves) {
+            if (l.z < zMin || l.z >= zMax) continue;
+            const s = l.size;
+            if (l.ember) pushQuadTris(glowArr, l.x, l.y, l.z, s, 0, 0, s, 1.0, 0.56, 0.22, 0.72, 0);
+            else pushQuadTris(darkArr, l.x, l.y, l.z, s * 1.4, s * 0.4, -s * 0.3, s * 0.5, 0.14, 0.18, 0.24, 0.55, 1);
+          }
+          drawParticleBatch(vp, darkArr, false);
+          drawParticleBatch(vp, glowArr, true);
+        }
+        function drawDynamicParticles(vp) {
+          const darkArr = [], glowArr = [];
+          const allowAll = Tune.v("s1_ribbon") >= 0.5;
+          let idx = 0;
+          for (const p of fx.particles) {
+            idx++;
+            if (!allowAll && (idx % 4 !== 0) && p.kind !== 2) continue;
+            const k = clamp(p.life / p.maxLife, 0, 1);
+            const s = p.size * (p.kind === 2 ? (1.6 - 0.8 * k) : (0.4 + 0.6 * k));
+            let rx = s, ry = 0, ux = 0, uy = s;
+            if (p.stretch > 0 && (Math.abs(p.vx) + Math.abs(p.vy)) > 0.2) {
+              const sp = Math.hypot(p.vx, p.vy) || 1;
+              const dx = p.vx / sp, dy = p.vy / sp;
+              const len = s + sp * p.stretch;
+              rx = dx * len; ry = dy * len;
+              ux = -dy * s * 0.65; uy = dx * s * 0.65;
+            }
+            pushQuadTris(p.kind === 1 ? darkArr : glowArr, p.x, p.y, p.z, rx, ry, ux, uy, p.col[0], p.col[1], p.col[2], p.col[3] * k, p.kind);
+          }
+          drawParticleBatch(vp, darkArr, false);
+          drawParticleBatch(vp, glowArr, true);
+        }
+
+        // ---- Main WebGL1 Render ----
+        function render() {
+          if (!ready) return;
+          resize();
+          const w = glCvs.width, h = glCvs.height;
+          lastCanvasW = w; lastCanvasH = h;
+          const aspect = w / h;
+          const isPortrait = h > w;
+
+          const useShock = Tune.v("s1_shock") >= 0.5;
+          const useImpact = Tune.v("s1_impact") >= 0.5;
+          const useRibbon = Tune.v("s1_ribbon") >= 0.5;
+          const useLights = Tune.v("s1_lights") >= 0.5;
+          const useDof = Tune.v("s1_dof") >= 0.5;
+          const b25 = fx.blend25d;
+
+          // Camera tracking Game.camera smoothly with 2.5D parallax yaw/pitch
+          const cam = Game.camera;
+          let shX = 0, shY = 0, shRoll = 0;
+          if (cam.trauma > 0) {
+            const sh = cam.trauma * cam.trauma * Config.shakeMultiplier;
+            const tt = cam.shakeClock * 28 * (cam.shakeRate || 1);
+            const tr = cam.trauma, wX = clamp((tr - 0.3) / 0.2, 0, 1), wR = clamp((tr - 0.6) / 0.2, 0, 1);
+            shX = 0.60 * sh * noise1(tt + 11.3) * wX;
+            shY = 0.60 * sh * noise1(tt + 47.7);
+            shRoll = 0.035 * sh * noise1(tt + 91.1) * wR;
+          }
+          const camCenterWX = cam.x + Config.baseWidth * 0.5;
+          const tgtX = to3DX(camCenterWX) - shX;
+          const tgtY = lerp(2.15, 1.62, b25) - (cam.y || 0) / PPU - shY;
+          const baseHalfH = isPortrait ? Math.max(3.65, 4.8 / aspect) : 3.65;
+          const halfVisH = baseHalfH / Math.max(0.45, cam.zoom || 1) / (1 + fx.zoomBoost);
+          lastHalfVisH = halfVisH;
+
+          const fovDeg = lerp(5.0, 34.0, b25);
+          const fovRad = fovDeg * Math.PI / 180;
+          const dist = halfVisH / Math.tan(fovRad * 0.5);
+
+          const yawRaw = 0.075 + clamp((Player.x - Boss.x) * 0.00014, -0.10, 0.10) + Math.sin(fx.time * 0.42) * 0.030 + fx.yawKick;
+          const yaw = yawRaw * Tune.v("s1_yaw") * b25;
+          const pitch = (0.172 + fx.pitchKick) * b25 * clamp(1 + (cam.y || 0) / 600, 0.15, 1.0);
+
+          const tgt = [tgtX, tgtY, 0];
+          const eye = [
+            tgt[0] + Math.sin(yaw) * Math.cos(pitch) * dist,
+            tgt[1] + Math.sin(pitch) * dist,
+            tgt[2] + Math.cos(yaw) * Math.cos(pitch) * dist
+          ];
+          const vp = m4.mul(
+            m4.persp(fovRad, aspect, Math.max(0.5, dist - 24), dist + 55),
+            m4.lookAt(eye, tgt, [Math.sin(shRoll), Math.cos(shRoll), 0])
+          );
+          lastVP = vp;
+
+          // Build 4 dynamic point lights: combat bursts > fire walls/halberd > lanterns > Mo Chen aura
+          const activeLights = [];
+          for (const l of fx.lights) {
+            const k = clamp(l.life / l.maxLife, 0, 1);
+            activeLights.push({ x: l.x, y: l.y, z: l.z, r: l.r * k, g: l.g * k, b: l.b * k, rad: l.rad });
+          }
+          if (typeof Ult !== "undefined" && Ult.waves && Ult.waves.length) {
+            const sorted = Ult.waves.slice().sort((a, b) => Math.abs(a.x - Player.x) - Math.abs(b.x - Player.x));
+            for (let i = 0; i < Math.min(2, sorted.length) && activeLights.length < 4; i++) {
+              const wv = sorted[i];
+              activeLights.push({ x: to3DX(wv.x), y: wv.big ? 2.2 : 0.9, z: 0.45, r: 1.25, g: 0.36, b: 0.12, rad: wv.big ? 8.2 : 6.4 });
+            }
+          }
+          if (Game.flyingSwords && Game.flyingSwords.length && activeLights.length < 4) {
+            const sw = Game.flyingSwords[0];
+            activeLights.push({ x: to3DX(sw.x), y: to3DY(sw.y), z: 0.45, r: 1.0, g: 0.45, b: 0.15, rad: 4.5 });
+          }
+          if (useLights) {
+            const flk1 = 0.90 + 0.10 * Math.sin(fx.time * 7.3 + 0.4) + 0.05 * Math.sin(fx.time * 13.7);
+            const flk2 = 0.90 + 0.10 * Math.sin(fx.time * 6.5 + 2.1) + 0.05 * Math.sin(fx.time * 15.1);
+            if (activeLights.length < 4) activeLights.push({ x: LANT_LX, y: LANT_LY, z: MID_Z + 0.35, r: 0.92 * flk1, g: 0.58 * flk1, b: 0.20 * flk1, rad: 6.4 });
+            if (activeLights.length < 4) activeLights.push({ x: LANT_RX, y: LANT_RY, z: MID_Z + 0.35, r: 0.88 * flk2, g: 0.54 * flk2, b: 0.18 * flk2, rad: 6.2 });
+            if (activeLights.length < 4) activeLights.push({ x: to3DX(Player.x), y: to3DY(Player.y - 120), z: 0.85, r: 0.18, g: 0.48, b: 0.78, rad: 4.2 });
+          }
+          lastLightPos.fill(0); lastLightCol.fill(0);
+          for (let i = 0; i < Math.min(4, activeLights.length); i++) {
+            const l = activeLights[i];
+            lastLightPos[i * 3] = l.x; lastLightPos[i * 3 + 1] = l.y; lastLightPos[i * 3 + 2] = l.z;
+            lastLightCol[i * 4] = l.r; lastLightCol[i * 4 + 1] = l.g; lastLightCol[i * 4 + 2] = l.b; lastLightCol[i * 4 + 3] = l.rad;
+          }
+
+          const darkAmt = clamp(Math.max(
+            (Game.ultDim || 0) * 0.78,
+            (Game.darkVignetteAlpha || 0) * 0.82,
+            (Boss._ucd || 0) * 0.75,
+            (Game.dir && Game.dir.kind === "assist" ? (Game.dir.dark || 0) * 0.78 : 0)
+          ), 0, 0.85);
+          const ambMul = 1.0 - darkAmt * 0.78;
+          lastFogCol = [0.18 * ambMul, 0.24 * ambMul, 0.34 * ambMul];
+
+          const aSky = getBgArt("arena1_25d_sky");
+          const aMid = getBgArt("arena1_25d_mid");
+          const aFlr = getBgArt("arena1_25d_floor");
+          const aFg = getBgArt("arena1_25d_fg");
+          const tSky = aSky.ok ? getTex(aSky.img, false) : null;
+          const tMid = aMid.ok ? getTex(aMid.img, false) : null;
+          const tFlr = aFlr.ok ? getTex(aFlr.img, true) : null;
+          const tFg = aFg.ok ? getTex(aFg.img, false) : null;
+
+          // ---- Pass 1: Render 2.5D scene into FBO ----
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+          gl.viewport(0, 0, w, h);
+          gl.disable(gl.DEPTH_TEST);
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          gl.clearColor(0.08 * ambMul, 0.11 * ambMul, 0.18 * ambMul, 1.0);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+
+          bindWorldBase(vp);
+
+          // 1) Sky + top-row extension for drop intro upward look
+          if (tSky) {
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, tSky.tex);
+            gl.uniform1f(uWorld.uAlpha, 1.0);
+            gl.uniform1f(uWorld.uMirrorX, 1.0);
+            gl.uniform1f(uWorld.uUvScaleX, 2.6);
+            gl.uniform1f(uWorld.uUvOffX, -0.8);
+            gl.uniform3f(uWorld.uAmbient, 0.94 * ambMul, 0.96 * ambMul, 1.02 * ambMul);
+            gl.uniform1f(uWorld.uFogAmt, 0.06 * b25);
+            const bw = 42, bz = -11.5;
+            drawQuad(-bw, -4.2, bz, bw, -4.2, bz, -bw, 14.0, bz, bw, 14.0, bz, 0, 0, 1, 1);
+            gl.uniform1f(uWorld.uUvOffX, 0.0);
+            drawQuad(-bw, 13.95, bz, bw, 13.95, bz, -bw, 28.0, bz, bw, 28.0, bz, 0, 0.97, 1, 0.995);
+          }
+
+          // 2) Drifting procedural ink mist (behind paifang gate)
+          gl.useProgram(pMist);
+          gl.uniformMatrix4fv(uMist.uVP, false, vp);
+          gl.uniform1f(uMist.uTime, fx.time);
+          gl.uniform1f(uMist.uSeed, 1.3);
+          gl.uniform1f(uMist.uAlpha, 0.30 + 0.12 * b25);
+          gl.uniform3f(uMist.uColor, 0.34 * ambMul + 0.03, 0.44 * ambMul + 0.04, 0.58 * ambMul + 0.05);
+          setWorldLights(uMist, lastLightPos, lastLightCol);
+          useAttribs([aMist.aPos, aMist.aUv]);
+          gl.bindBuffer(gl.ARRAY_BUFFER, quadVbo);
+          gl.vertexAttribPointer(aMist.aPos, 3, gl.FLOAT, false, 20, 0);
+          gl.vertexAttribPointer(aMist.aUv, 2, gl.FLOAT, false, 20, 12);
+          drawQuad(-38, 0.0, -5.6, 38, 0.0, -5.6, -38, 6.2, -5.6, 38, 6.2, -5.6, 0, 0, 1, 1);
+
+          // 3) Midground Paifang Gate & Seamless Railing Wings
+          bindWorldBase(vp);
+          if (tMid) {
+            gl.bindTexture(gl.TEXTURE_2D, tMid.tex);
+            gl.uniform1f(uWorld.uLightOn, useLights ? 1.0 : 0.0);
+            gl.uniform1f(uWorld.uRimStr, 0.35);
+            gl.uniform3f(uWorld.uAmbient, 0.88 * ambMul, 0.92 * ambMul, 1.0 * ambMul);
+            gl.uniform1f(uWorld.uFogAmt, 0.08 * b25);
+            const gz = lerp(-1.2, MID_Z, b25);
+            const railV = 0.255, railH = MID_H * railV;
+            const gateL = MID_X0 + MID_W * 0.21;
+            const gateR = MID_X0 + MID_W * 0.99;
+            const wingW = MID_W * 0.15;
+            for (let wx = gateL + 0.04; wx > -34.0; wx -= wingW) {
+              drawQuad(wx - wingW, -0.04, gz, wx, -0.04, gz, wx - wingW, railH - 0.04, gz, wx, railH - 0.04, gz, 0.61, 0, 0.76, railV);
+            }
+            for (let wx = gateR - 0.04; wx < 34.0; wx += wingW) {
+              drawQuad(wx, -0.04, gz, wx + wingW, -0.04, gz, wx, railH - 0.04, gz, wx + wingW, railH - 0.04, gz, 0.61, 0, 0.76, railV);
+            }
+            drawQuad(gateL, -0.04, gz, gateR, -0.04, gz, gateL, MID_H - 0.04, gz, gateR, MID_H - 0.04, gz, 0.21, 0, 0.99, 1);
+            gl.uniform1f(uWorld.uRimStr, 0.0);
+            gl.uniform1f(uWorld.uFogAmt, 0.0);
+          }
+
+          // 4) Bluestone Courtyard Floor
+          if (tFlr) {
+            gl.bindTexture(gl.TEXTURE_2D, tFlr.tex);
+            gl.uniform1f(uWorld.uMirrorX, 2.0);
+            gl.uniform1f(uWorld.uLightOn, useLights ? 1.0 : 0.0);
+            gl.uniform3f(uWorld.uAmbient, 0.90 * ambMul, 0.94 * ambMul, 1.02 * ambMul);
+            gl.uniform1f(uWorld.uFogAmt, 0.0);
+            gl.uniform1f(uWorld.uIsFloor, 2.0);
+            gl.uniform1f(uWorld.uAlpha, 1.0);
+            gl.uniform1f(uWorld.uUvScaleX, 68.0 / 4.2);
+            gl.uniform1f(uWorld.uUvScaleY, 9.35 / 4.2);
+            drawQuad(-34, 0, 5.6, 34, 0, 5.6, -34, 0, -3.75, 34, 0, -3.75, 0, 0, 1, 1);
+            gl.uniform1f(uWorld.uIsFloor, 0.0);
+            gl.uniform1f(uWorld.uMirrorX, 0.0);
+            gl.uniform1f(uWorld.uUvScaleX, 1.0);
+            gl.uniform1f(uWorld.uUvScaleY, 1.0);
+          }
+
+          // 5) 3D Contact Shadows
+          const bd = Boss._glDraw, pd = Player._glDraw;
+          const drawShadow = (wx, lift, rx, rz, aBase) => {
+            const k = clamp(1 - Math.max(0, lift) / 420, 0.15, 1);
+            const sx = to3DX(wx), rr = rx * clamp(1 - Math.max(0, lift) / 900, 0.5, 1);
+            gl.uniform1f(uWorld.uIsShadow, 1.0);
+            gl.uniform1f(uWorld.uAlpha, aBase * k);
+            drawQuad(sx - rr, 0.01, rz, sx + rr, 0.01, rz, sx - rr, 0.01, -rz, sx + rr, 0.01, -rz, 0, 0, 1, 1);
+            gl.uniform1f(uWorld.uIsShadow, 0.0);
+          };
+          if (bd && !Boss._introHide && !Boss._ilDraw) drawShadow(Boss.x, Config.groundY - Boss.y, 1.48, 0.92, 0.68);
+          if (pd) drawShadow(Player.x, PG() - Player.y, 0.94, 0.68, 0.62);
+
+          // 6) 3D Wet-Stone Reflections
+          const fighterAmb = [0.86 * (0.35 + 0.65 * ambMul), 0.91 * (0.35 + 0.65 * ambMul), 0.99 * (0.35 + 0.65 * ambMul)];
+          const reflAmb = [fighterAmb[0] * 0.72, fighterAmb[1] * 0.78, fighterAmb[2] * 0.88];
+          if (useLights && b25 > 0.08) {
+            if (bd && bd.img && !Boss._introHide && !bd.deathRot && (Config.groundY - Boss.y) < 220) {
+              const hf = clamp(1 - Math.max(0, Config.groundY - Boss.y) / 220, 0, 1);
+              drawSprite2DIn3D(bd.img, 0, 0, bd.img.naturalWidth, bd.img.naturalHeight, fighterMatrix(bd), -450, -560, bd.img.naturalWidth, bd.img.naturalHeight, -0.02, {
+                reflect: true, reflectY: Config.groundY + GROUND_SINK, alpha: b25 * 0.90 * bd.alpha * hf, ambient: reflAmb, lightOn: false
+              });
+            }
+            if (pd && pd.img && (PG() - Player.y) < 220) {
+              const hf = clamp(1 - Math.max(0, PG() - Player.y) / 220, 0, 1);
+              drawSprite2DIn3D(pd.img, 0, 0, pd.img.naturalWidth, pd.img.naturalHeight, fighterMatrix(pd), -pd.img.naturalWidth / 2, 31 - pd.img.naturalHeight, pd.img.naturalWidth, pd.img.naturalHeight, -0.02, {
+                reflect: true, reflectY: PG() + GROUND_SINK, alpha: b25 * 0.90 * pd.alpha * hf, ambient: reflAmb, lightOn: false
+              });
+            }
+          }
+
+          // 7) Far Ambient Leaves & Warm Embers
+          drawAmbientLeaves(vp, -5.0, -0.15);
+
+          // 8) Back fxList (restore pWorld first!)
+          bindWorldBase(vp);
+          for (const f of Game.fxList) {
+            if (f.back) drawSheetFxItem(f, -0.05);
+          }
+
+          // 9) Fighter Afterimages
+          for (const ai of Game.afterimages) {
+            if (!ai.spr || !ai.spr.naturalWidth) continue;
+            const colHex = ai.color || "#7dd3fc";
+            const r = parseInt(colHex.slice(1, 3), 16) / 255 || 0.45;
+            const g = parseInt(colHex.slice(3, 5), 16) / 255 || 0.85;
+            const b = parseInt(colHex.slice(5, 7), 16) / 255 || 1.0;
+            let m = a2d.trans(a2d.id(), ai.x, ai.y + GROUND_SINK);
+            m = a2d.scale(m, ai.f > 0 ? ai.s : -ai.s, ai.s);
+            const iw = ai.spr.naturalWidth, ih = ai.spr.naturalHeight;
+            drawSprite2DIn3D(ai.spr, 0, 0, iw, ih, m, -iw / 2, (ai.by || 31) - ih, iw, ih, -0.04, {
+              alpha: clamp(ai.alpha * 0.82, 0, 1),
+              tint: [r, g, b, 0.90],
+              ambient: [1, 1, 1],
+              lightOn: false
+            });
+          }
+
+          // 10) Back Combat Auras, Ult Art, Flying Swords, Fire Walls
+          if (Boss._auraDraw && fxReady("peril_aura")) {
+            const ad = Boss._auraDraw, sh = fxSheet("peril_aura");
+            const m = a2d.trans(a2d.id(), ad.cx, ad.cy);
+            drawSprite2DIn3D(sh.img, ad.col * 256, ad.row * 256, 256, 256, m, -ad.cell / 2, -ad.cell / 2, ad.cell, ad.cell, -0.03, { add: true, alpha: ad.alpha });
+          }
+          const chg = typeof chargeInfo === "function" ? chargeInfo() : null;
+          if (chg && chg.ready && fxReady("mc_charge")) {
+            const sh = fxSheet("mc_charge"), col = Math.floor(performance.now() / 110) % 4;
+            const m = a2d.trans(a2d.id(), Player.x, Player.y + GROUND_SINK - 125);
+            drawSprite2DIn3D(sh.img, col * 256, 3 * 256, 256, 256, m, -165, -165, 330, 330, -0.03, { add: true, alpha: 0.90 });
+          }
+          if (Player.tishenActive && !(Game.dir && Game.dir.kind === "assist") && fxReady("xtz_shield")) {
+            const SH = fxSheet("xtz_shield"), nowS = performance.now() / 1000, inv = Player.invulnTimer > 0.05;
+            const age = (performance.now() - (Player._shieldT0 || 0)) / 1000, sz = 310;
+            const row = age < 0.5 ? 2 : (inv ? 1 : 0);
+            const col = age < 0.5 ? Math.min(3, Math.floor(age / 0.125)) : Math.floor(nowS * 8) % 4;
+            const m = a2d.trans(a2d.id(), Player.x, Player.y - 125);
+            drawSprite2DIn3D(SH.img, col * 256, row * 256, 256, 256, m, -sz / 2, -sz / 2, sz, sz, -0.03, { add: true, alpha: inv ? 1.0 : 0.85 });
+          }
+          const orb = typeof orbCurrent === "function" ? orbCurrent() : null;
+          if (orb && orb.z < 0) drawXtzOrb3D(orb, -0.03);
+
+          // Stage 1 grab_peril ground array (ult.webp)
+          const st1 = Stages[1], mv1 = st1 && st1.moves && st1.moves[Boss.moveType];
+          if (mv1 && mv1.ultimate && (Boss.state === "windup" || Boss.state === "active") && fxReady("ult")) {
+            const sh = fxSheet("ult"), r = mv1.range * 0.75, W = r * 2.7, gx = Boss.grabZoneX, gy = Config.groundY;
+            const nowS = performance.now() / 1000, windup = Boss.state === "windup";
+            const p = windup ? 1 - Boss.stateTimer / (Boss.stateDur || 1) : 1;
+            const f0 = windup ? Math.min(3, Math.floor(p * 4)) : Math.floor(nowS * 8) % 4;
+            const m0 = a2d.trans(a2d.id(), gx, gy);
+            drawSprite2DIn3D(sh.img, f0 * 256, windup ? 0 : 256, 256, 256, m0, -W / 2, -W / 2, W, W, -0.03, { add: true, alpha: 0.95 });
+            if (!windup || p > 0.45) {
+              drawSprite2DIn3D(sh.img, (Math.floor(nowS * 9) % 4) * 256, 512, 256, 256, m0, -W / 2, -W * 0.78, W, W, -0.03, { add: true, alpha: windup ? Math.min(1, (p - 0.45) * 2.2) : 1 });
+            }
+            if (!windup) {
+              const q = 1 - Boss.stateTimer / (Boss.stateDur || 1), S2 = W * 1.15;
+              drawSprite2DIn3D(sh.img, Math.min(3, Math.floor(q * 4)) * 256, 768, 256, 256, m0, -S2 / 2, -S2 + 6, S2, S2, -0.03, { add: true, alpha: 1.0 });
+            }
+          }
+
+          // Flying halberd (boss1fx2)
+          for (const sw of Game.flyingSwords) {
+            const fsa = st1 && (sw.kind ? (st1.bulletArts && st1.bulletArts[sw.kind]) : st1.flySwordArt);
+            if (!fsa || !fxReady(fsa.sheet)) continue;
+            const sh = fxSheet(fsa.sheet), fr = fsa.frames || [0, 1, 2, 3];
+            const fIdx = fr[Math.floor(performance.now() / 1000 * (fsa.fps || 12)) % fr.length];
+            const fw = fsa.w || 290, k = fw / 256;
+            if (sw._wb == null) sw._wb = Math.floor(Math.random() * 6);
+            const wb = typeof wobble === "function" ? wobble(sw._wb) : { x: 0, y: 0, r: 0 };
+            let m = a2d.trans(a2d.id(), sw.x + wb.x, sw.y + wb.y);
+            m = a2d.rot(m, Math.atan2(sw.vy, sw.vx) + (fsa.rot || 0) + wb.r);
+            drawSprite2DIn3D(sh.img, fIdx * 256, (fsa.row || 0) * 256, 256, 256, m, -(fsa.tipX != null ? fsa.tipX * k : fw * 0.95), -(fsa.tipY != null ? fsa.tipY * k : fw / 2), fw, fw, 0.02, {
+              add: true, alpha: 1.0, tint: sw.reflected ? [1.0, 0.85, 0.25, 0.75] : null
+            });
+          }
+
+          // Stage 1 Ult.waves (b1fire low & tall fire walls)
+          if (typeof Ult !== "undefined" && Ult.waves && Ult.waves.length && fxReady("boss1ult")) {
+            const c = ULT_CFG.b1fire, G = Config.groundY, nowMs = performance.now();
+            const imgBase = fxSheet("boss1ult").img;
+            for (const wv of Ult.waves) {
+              if (wv.cut) continue;
+              const cfg = wv.big ? c.big : c.low, row = wv.big ? 3 : 2, S = cfg.draw;
+              const Hb = wv.big ? (G + GROUND_SINK) - ultViewTop() + 260 : S;
+              const gs = wv.big ? "b1tallgif" : "b1lowgif";
+              const useGif = Tune.v("gifFx") && fxReady(gs);
+              const Wg = wv.big ? 1000 : (useGif ? S * 1.4 : S);
+              const Hg = wv.big ? Hb : (useGif ? Wg * 236 / 602 : S);
+              const fy = groundFxY(useGif ? gs : "boss1ult", useGif ? 0 : row, Hg);
+              if (wv.big) {
+                const x0w = to3DX(wv.x - wv.dir * Wg * 0.95), x1w = to3DX(wv.x + wv.dir * 25);
+                const xL = Math.min(x0w, x1w), xR = Math.max(x0w, x1w);
+                const yB = to3DY(fy), yT = to3DY(fy - Hg * 0.85);
+                gl.uniform1f(uWorld.uIsShadow, 3.0);
+                gl.uniform4f(uWorld.uTint, 0.52, 0.04, 0.10, 1.0);
+                gl.uniform1f(uWorld.uAlpha, 0.72);
+                drawQuad(xL, yB, -0.025, xR, yB, -0.025, xL, yT, -0.025, xR, yT, -0.025, wv.dir > 0 ? 0 : 1, 0, wv.dir > 0 ? 1 : 0, 1);
+                gl.uniform1f(uWorld.uIsShadow, 0.0);
+              }
+              let m = a2d.trans(a2d.id(), wv.x, fy);
+              m = a2d.scale(m, wv.dir, 1);
+              if (useGif) {
+                const fi = Math.floor(nowMs / 75 + (wv.dir > 0 ? 0 : 8)) % 16;
+                drawSprite2DIn3D(fxSheet(gs).img, (fi % 4) * 256, Math.floor(fi / 4) * 256, 256, 256, m, -Wg * 0.985, -Hg, Wg, Hg, 0.025, { add: true, alpha: 0.95 });
+              } else {
+                const col = Math.floor(nowMs / 70 + (wv.dir > 0 ? 0 : 2)) % 4;
+                drawSprite2DIn3D(imgBase, col * 256, row * 256, 256, 256, m, -Wg * 0.92, -Hg, Wg, Hg, 0.025, { add: true, alpha: wv.big ? 1.0 : 0.95 });
+              }
+            }
+          }
+
+          // 11) Upright Fighters (Boss behind, Mo Chen in front)
+          if (bd && bd.img && !Boss._introHide) {
+            const bm = fighterMatrix(bd);
+            drawSprite2DIn3D(bd.img, 0, 0, bd.img.naturalWidth, bd.img.naturalHeight, bm, -450, -560, bd.img.naturalWidth, bd.img.naturalHeight, -0.01, {
+              alpha: bd.alpha,
+              flash: bd.flash ? 0.45 : 0,
+              tint: bd.frozen ? [0.35, 0.65, 1.0, 0.45] : null,
+              ambient: fighterAmb,
+              lightOn: useLights,
+              rimStr: 1.0
+            });
+            if (bd.prevImg && bd.prevAlpha > 0.01) {
+              drawSprite2DIn3D(bd.prevImg, 0, 0, bd.prevImg.naturalWidth, bd.prevImg.naturalHeight, bm, -450, -560, bd.prevImg.naturalWidth, bd.prevImg.naturalHeight, -0.008, {
+                alpha: bd.alpha * bd.prevAlpha, ambient: fighterAmb, lightOn: useLights, rimStr: 0.5
+              });
+            }
+          }
+          if (pd && pd.img) {
+            const pm = fighterMatrix(pd);
+            const iw = pd.img.naturalWidth, ih = pd.img.naturalHeight;
+            drawSprite2DIn3D(pd.img, 0, 0, iw, ih, pm, -iw / 2, 31 - ih, iw, ih, 0.01, {
+              alpha: pd.alpha,
+              flash: pd.flash ? 0.45 : 0,
+              ambient: fighterAmb,
+              lightOn: useLights,
+              rimStr: 1.0
+            });
+            if (pd.prevImg && pd.prevAlpha > 0.01) {
+              drawSprite2DIn3D(pd.prevImg, 0, 0, pd.prevImg.naturalWidth, pd.prevImg.naturalHeight, pm, -pd.prevImg.naturalWidth / 2, 31 - pd.prevImg.naturalHeight, pd.prevImg.naturalWidth, pd.prevImg.naturalHeight, 0.012, {
+                alpha: pd.alpha * pd.prevAlpha, ambient: fighterAmb, lightOn: useLights, rimStr: 0.4
+              });
+            }
+            if (pd.idleNext && pd.idleMix > 0.02) {
+              drawSprite2DIn3D(pd.idleNext, 0, 0, pd.idleNext.naturalWidth, pd.idleNext.naturalHeight, pm, -450, -529, pd.idleNext.naturalWidth, pd.idleNext.naturalHeight, 0.011, {
+                alpha: pd.alpha * pd.idleMix, ambient: fighterAmb, lightOn: useLights, rimStr: 0.4
+              });
+            }
+          }
+
+          // 12) Front Combat FX, Charge Glow, XTZ Orb, Cue Rings, Pips
+          if (chg && chg.blade && fxReady("mc_charge")) {
+            const sh = fxSheet("mc_charge"), ang = Math.atan2(chg.ty - chg.hy, chg.tx - chg.hx);
+            const L = Math.hypot(chg.tx - chg.hx, chg.ty - chg.hy), W = L / 0.82;
+            const bm = a2d.rot(a2d.trans(a2d.id(), chg.bx, chg.by), ang);
+            if (!chg.ready) {
+              const cc = Math.min(3, Math.floor(chg.cp * 4));
+              drawSprite2DIn3D(sh.img, cc * 256, 0, 256, 256, bm, -W * 0.85, -W * 0.85, W * 1.7, W * 1.7, 0.04, { add: true, alpha: 0.8 + 0.2 * chg.cp });
+            }
+            drawSprite2DIn3D(sh.img, (Math.floor(performance.now() / 90) % 4) * 256, 256, 256, 256, bm, -W / 2, -W / 2, W, W, 0.04, { add: true, alpha: chg.ready ? 1.0 : 0.35 + 0.65 * chg.cp });
+            if (chg.ready) {
+              const z = 90 + 25 * Math.sin(performance.now() / 80);
+              drawSprite2DIn3D(sh.img, 0, 512, 256, 256, a2d.trans(a2d.id(), chg.tx, chg.ty), -z / 2, -z / 2, z, z, 0.042, { add: true, alpha: 0.95 });
+            }
+          }
+          if (orb && orb.z >= 0) drawXtzOrb3D(orb, 0.04);
+
+          if (Boss._cueDraw && fxReady("cue")) {
+            const cd = Boss._cueDraw, sh = fxSheet("cue");
+            drawSprite2DIn3D(sh.img, cd.col * 256, cd.row * 256, 256, 256, a2d.trans(a2d.id(), cd.x, cd.y), -cd.cs / 2, -cd.cs / 2, cd.cs, cd.cs, 0.045, { add: true, alpha: cd.alpha });
+          }
+          // b1fire wave cue ring on Player
+          if (typeof Ult !== "undefined" && Config.parryCueLevel > 0 && fxReady("cue")) {
+            let best = null;
+            const U = Boss._ult, c = ULT_CFG.b1fire;
+            if (U && U.c === c) {
+              const T = c.t, k = ultK(), sx = Boss.x + Boss.facing * c.stabDx * k;
+              if (U.wN < 3) best = { tl: T.w1 + U.wN * T.gap - U.t + Math.abs(Player.x - sx) / c.low.speed, big: false };
+              else if (!U.ev.roar) best = { tl: T.roar - U.t + Math.abs(Player.x - Boss.x) / c.big.speed, big: true };
+            }
+            for (const wv of Ult.waves) {
+              if (wv.done) continue;
+              const d = (Player.x - wv.x) * wv.dir;
+              if (d <= 0) continue;
+              const tl = d / (wv.big ? c.big.speed : c.low.speed);
+              if (!best || tl < best.tl) best = { tl, big: wv.big };
+            }
+            if (best && best.tl > 0 && best.tl <= 0.35) {
+              const pr = 1 - best.tl / 0.35, dia = 240 - 180 * pr;
+              const col = best.tl <= 0.05 ? 3 : (pr < 0.35 ? 0 : pr < 0.7 ? 1 : 2);
+              const fr = [0.9, 0.7, 0.35, 0.9][col], cs = col === 3 ? 260 : dia / fr;
+              drawSprite2DIn3D(fxSheet("cue").img, col * 256, (best.big ? 1 : 0) * 256, 256, 256, a2d.trans(a2d.id(), Player.x, Player.y - 105), -cs / 2, -cs / 2, cs, cs, 0.048, { add: true, alpha: 0.5 + 0.5 * pr });
+            }
+          }
+
+          // Combo Pips (pips_a) above Boss head
+          if (typeof PIPS !== "undefined" && PIPS.art && fxReady(PIPS.art[0])) {
+            const busy = Boss.state === "windup" || Boss.state === "active";
+            const stC = Stages[Boss.stageId], mm = busy && stC && stC.moves[Boss.moveType];
+            const nowS = performance.now() / 1000;
+            const showPips = (busy && mm && mm.isCombo && (mm.comboTotalHits || 3) >= 2 && !Boss._ilDraw) || PIPS.used.some(t => t && nowS - t < 0.4);
+            if (showPips) {
+              const sh = fxSheet(PIPS.art[0]);
+              for (let i = 0; i < PIPS.n; i++) {
+                const last = i === PIPS.n - 1, px = PIPS.x0 + i * PIPS.gap, zsz = 58 * (last ? 1.4 : 1), u = PIPS.used[i];
+                let row = PIPS.art[1], col, sz = zsz, al = last ? 1 : 0.92;
+                if (!u) { col = Math.floor(nowS * 8 + i) % 4; sz = zsz * (1 + 0.05 * Math.sin(nowS * 14 + i)); }
+                else { const e = nowS - u; if (e >= 0.4) continue; row += 1; col = Math.min(3, Math.floor(e / 0.1)); sz = zsz * 1.15; al = 1; }
+                const rPad = sz * 0.55 / PPU, wx3 = to3DX(px), wy3 = to3DY(PIPS.y);
+                gl.uniform1f(uWorld.uIsShadow, 2.0);
+                gl.uniform4f(uWorld.uTint, 0.09, 0.06, 0.14, 1.0);
+                gl.uniform1f(uWorld.uAlpha, 0.62 * al);
+                drawQuad(wx3 - rPad, wy3 - rPad, 0.041, wx3 + rPad, wy3 - rPad, 0.041, wx3 - rPad, wy3 + rPad, 0.041, wx3 + rPad, wy3 + rPad, 0.041, 0, 0, 1, 1);
+                gl.uniform1f(uWorld.uIsShadow, 0.0);
+                drawSprite2DIn3D(sh.img, col * 256, row * 256, 256, 256, a2d.trans(a2d.id(), px, PIPS.y), -sz / 2, -sz / 2, sz, sz, 0.043, { add: true, hueShift: !!PIPS.armor, alpha: al });
+              }
+            }
+          }
+
+          // Front fxList
+          for (const f of Game.fxList) {
+            if (!f.back) drawSheetFxItem(f, 0.045);
+          }
+
+          // 13) GPU Ribbon Blade Trails
+          if (useRibbon && fx.ribbons.length > 0) {
+            gl.useProgram(pRibbon);
+            gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_COLOR, gl.ZERO, gl.ONE);
+            gl.uniformMatrix4fv(uRibbon.uVP, false, vp);
+            gl.uniform1f(uRibbon.uTime, fx.time);
+            gl.bindBuffer(gl.ARRAY_BUFFER, ribbonVbo);
+            useAttribs([aRibbon.aPos, aRibbon.aUv, aRibbon.aCol]);
+            gl.vertexAttribPointer(aRibbon.aPos, 3, gl.FLOAT, false, 36, 0);
+            gl.vertexAttribPointer(aRibbon.aUv, 2, gl.FLOAT, false, 36, 12);
+            gl.vertexAttribPointer(aRibbon.aCol, 4, gl.FLOAT, false, 36, 20);
+            for (const rb of fx.ribbons) {
+              const k = clamp(rb.life / rb.maxLife, 0, 1), n = rb.pts.length;
+              const data = new Float32Array(n * 2 * 9);
+              for (let i = 0; i < n; i++) {
+                const u = i / (n - 1), p = rb.pts[i];
+                const prev = rb.pts[Math.max(0, i - 1)], next = rb.pts[Math.min(n - 1, i + 1)];
+                let tx = next[0] - prev[0], ty = next[1] - prev[1];
+                const tl = Math.hypot(tx, ty) || 1;
+                const nx = -ty / tl, ny = tx / tl;
+                const hw = rb.width * Math.sin(u * Math.PI) * (0.45 + 0.55 * k);
+                const colA = rb.color[3] * k;
+                const i0 = i * 18, i1 = i0 + 9;
+                data[i0] = p[0] + nx * hw; data[i0 + 1] = p[1] + ny * hw; data[i0 + 2] = p[2];
+                data[i0 + 3] = u; data[i0 + 4] = 0;
+                data[i0 + 5] = rb.color[0]; data[i0 + 6] = rb.color[1]; data[i0 + 7] = rb.color[2]; data[i0 + 8] = colA;
+                data[i1] = p[0] - nx * hw; data[i1 + 1] = p[1] - ny * hw; data[i1 + 2] = p[2];
+                data[i1 + 3] = u; data[i1 + 4] = 1;
+                data[i1 + 5] = rb.color[0]; data[i1 + 6] = rb.color[1]; data[i1 + 7] = rb.color[2]; data[i1 + 8] = colA;
+              }
+              gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+              gl.drawArrays(gl.TRIANGLE_STRIP, 0, n * 2);
+            }
+            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          }
+
+          // 14) Front GPU Sparks, Ink Drops & Ambient Leaves
+          drawAmbientLeaves(vp, -0.15, 4.0);
+          drawDynamicParticles(vp);
+
+          // 15) Foreground Midnight Pine Corners (always wide & low around viewport)
+          if (tFg) {
+            bindWorldBase(vp);
+            gl.bindTexture(gl.TEXTURE_2D, tFg.tex);
+            gl.uniform1f(uWorld.uAlpha, 0.96);
+            gl.uniform4f(uWorld.uTint, 0.04, 0.06, 0.11, 0.25);
+            gl.uniform3f(uWorld.uAmbient, 0.68 * ambMul, 0.74 * ambMul, 0.86 * ambMul);
+            const fz = lerp(0.35, 2.65, b25);
+            const fgX = tgt[0] - clamp(tgt[0] * 0.08, -1.2, 1.2);
+            const fw = lerp(8.4, 8.2, b25);
+            const fh = fw * 2.0 * (720 / 1280);
+            const fy0 = lerp(-2.28, -2.18, b25);
+            drawQuad(fgX - fw, fy0, fz, fgX + fw, fy0, fz, fgX - fw, fy0 + fh, fz, fgX + fw, fy0 + fh, fz, 0, 0, 1, 1);
+          }
+
+          // ---- Pass 2: Fullscreen Post-Processing ----
+          let redPulse = 0;
+          if (typeof Ult !== "undefined" && Ult.waves) {
+            for (const wv of Ult.waves) {
+              if (!wv.big) continue;
+              const d = (Player.x - wv.x) * wv.dir;
+              const near = d > 0 ? Math.max(0, 1 - d / 900) : Math.max(0, 1 + d / 500);
+              redPulse = Math.max(redPulse, near * 0.45);
+            }
+          }
+
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.viewport(0, 0, w, h);
+          gl.disable(gl.BLEND);
+          gl.useProgram(pPost);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, fboTex);
+          gl.uniform1i(uPost.uScene, 0);
+          gl.uniform2f(uPost.uTexel, 1 / w, 1 / h);
+          gl.uniform1f(uPost.uAspect, aspect);
+          const fp = m4.projPt(vp, fx.focusW[0], fx.focusW[1], fx.focusW[2]);
+          gl.uniform2f(uPost.uFocusUV, clamp(fp[0], 0.1, 0.9), clamp(fp[1], 0.1, 0.9));
+          gl.uniform1f(uPost.uEnableShock, useShock ? 1.0 : 0.0);
+          gl.uniform1f(uPost.uEnableImpact, useImpact ? 1.0 : 0.0);
+          gl.uniform1f(uPost.uEnableDof, useDof ? 1.0 : 0.0);
+          gl.uniform1f(uPost.uBlend25d, b25);
+          for (let i = 0; i < 2; i++) {
+            const s = fx.shocks[i];
+            const loc = i === 0 ? uPost.uShock0 : uPost.uShock1;
+            if (s) {
+              const sp = m4.projPt(vp, s.wx, s.wy, s.wz);
+              gl.uniform4f(loc, sp[0], sp[1], s.r, s.strength * clamp(s.life / s.maxLife, 0, 1));
+            } else {
+              gl.uniform4f(loc, 0.5, 0.5, 0, 0);
+            }
+          }
+          gl.uniform1f(uPost.uChroma, useImpact ? fx.chroma : 0.0);
+          gl.uniform1f(uPost.uZoomBlur, useImpact ? fx.zoomBlur : 0.0);
+          const imp = (useImpact && fx.impactT > 0) ? clamp(fx.impactT / fx.impactMax, 0, 1) * 0.94 : 0.0;
+          gl.uniform1f(uPost.uImpact, imp);
+          gl.uniform1f(uPost.uImpactInv, fx.impactInv);
+          gl.uniform1f(uPost.uFlashWhite, Math.min(0.42, Math.max(fx.flashWhite, (Game.flashWhiteOverlay || 0) * 0.36)));
+          gl.uniform1f(uPost.uRedPulse, redPulse);
+          gl.uniform1f(uPost.uVignette, 0.42 + darkAmt * 0.52);
+
+          gl.bindBuffer(gl.ARRAY_BUFFER, postVbo);
+          useAttribs([aPost.aPos]);
+          gl.vertexAttribPointer(aPost.aPos, 2, gl.FLOAT, false, 0, 0);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+          // ---- Post-Screen Additive Calligraphy (crisp above DoF, zero black boxes) ----
+          gl.enable(gl.BLEND);
+          gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_COLOR, gl.ZERO, gl.ONE);
+          const scrVP = new Float32Array([2 / w, 0, 0, 0, 0, 2 / h, 0, 0, 0, 0, 1, 0, -1, -1, 0, 1]);
+          gl.useProgram(pWorld);
+          gl.uniformMatrix4fv(uWorld.uVP, false, scrVP);
+          gl.uniform1i(uWorld.uTex, 0);
+          gl.uniform1f(uWorld.uMirrorX, 0.0);
+          gl.uniform1f(uWorld.uUvScaleX, 1.0);
+          gl.uniform1f(uWorld.uUvScaleY, 1.0);
+          gl.uniform1f(uWorld.uUvOffX, 0.0);
+          gl.uniform1f(uWorld.uFlipX, 1.0);
+          gl.uniform1f(uWorld.uFlash, 0.0);
+          gl.uniform4f(uWorld.uTint, 0, 0, 0, 0);
+          gl.uniform1f(uWorld.uIsShadow, 0.0);
+          gl.uniform1f(uWorld.uIsReflect, 0.0);
+          gl.uniform1f(uWorld.uIsFloor, 0.0);
+          gl.uniform1f(uWorld.uLightOn, 0.0);
+          gl.uniform1f(uWorld.uFogAmt, 0.0);
+          gl.uniform1f(uWorld.uAddFx, 1.0);
+          gl.uniform1f(uWorld.uHueShift, 0.0);
+          gl.uniform3f(uWorld.uAmbient, 1, 1, 1);
+          useAttribs([aWorld.aPos, aWorld.aUv]);
+          gl.bindBuffer(gl.ARRAY_BUFFER, quadVbo);
+          gl.vertexAttribPointer(aWorld.aPos, 3, gl.FLOAT, false, 20, 0);
+          gl.vertexAttribPointer(aWorld.aUv, 2, gl.FLOAT, false, 20, 12);
+
+          drawPostCalligraphy(w, h);
+          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        }
+
+        function drawXtzOrb3D(o, z) {
+          const D = Game.dir && Game.dir.kind === "assist" ? Game.dir : null;
+          const on = Player.assistAvailable || !!D, now = performance.now();
+          const comet = !!(D && D.phase === "dash" && fxReady("xtz"));
+          const size = (D ? 96 : 64) * (o.z < 0 ? 0.85 : 1);
+          if (comet) {
+            const A = fxSheet("xtz"), col = Math.floor(D.tp * 18) % 3;
+            const ang = Math.atan2(Boss.y - 110 - o.y, Boss.x - o.x), cz = 170;
+            const m = a2d.rot(a2d.trans(a2d.id(), o.x, o.y), ang);
+            drawSprite2DIn3D(A.img, col * 256, 512, 256, 256, m, -cz * 0.78, -cz / 2, cz, cz, z, { add: true, alpha: 1 });
+          } else if (fxReady("xtz")) {
+            const A = fxSheet("xtz"), col = Math.floor(now / 120) % 4;
+            drawSprite2DIn3D(A.img, col * 256, (on ? 0 : 1) * 256, 256, 256, a2d.trans(a2d.id(), o.x, o.y), -size / 2, -size / 2, size, size, z, { add: true, alpha: o.z < 0 ? 0.7 : 1 });
+          }
+          if (D && D.star && fxReady("xtz_star")) {
+            const S = D.star, sz = 60 * S.s, I = fxSheet("xtz_star").img;
+            const m = a2d.rot(a2d.trans(a2d.id(), o.x, o.y), S.a);
+            drawSprite2DIn3D(I, 0, 0, I.naturalWidth, I.naturalHeight, m, -sz / 2, -sz / 2, sz, sz, z + 0.002, { add: true, alpha: S.alpha });
+          }
+        }
+
+        function drawScreenImg(img, cx, cy, dw, dh, alpha) {
+          const rec = getTex(img, false);
+          if (!rec || alpha < 0.01) return;
+          gl.bindTexture(gl.TEXTURE_2D, rec.tex);
+          gl.uniform1f(uWorld.uAlpha, clamp(alpha, 0, 1));
+          const x0 = cx - dw * 0.5, x1 = cx + dw * 0.5;
+          const yBot = (ctxH - (cy + dh * 0.5)), yTop = (ctxH - (cy - dh * 0.5));
+          drawQuad(x0, yBot, 0, x1, yBot, 0, x0, yTop, 0, x1, yTop, 0, 0, 0, 1, 1);
+        }
+        let ctxH = 720;
+        function drawPostCalligraphy(w, h) {
+          ctxH = h;
+          const nc = Game.nameCard;
+          if (nc && nc.img && nc.img.complete && nc.img.naturalWidth) {
+            if (nc.slide) {
+              const ms = Game.dir ? (Game.dir.t - nc.d0) * 1000 : performance.now() - nc.t0;
+              if (ms <= nc.tin + nc.hold + nc.tout) {
+                const iw = Math.min(w * 0.56, h * 1.6), ih = iw * nc.img.height / nc.img.width, cy = h * 0.5;
+                const off = w / 2 + iw * 0.75;
+                let px, mv = 0;
+                if (ms < nc.tin) { const k = ms / nc.tin; px = w / 2 - off * Math.pow(1 - k, 3); mv = 1 - k; }
+                else if (ms < nc.tin + nc.hold) px = w / 2 + ((ms - nc.tin) / nc.hold - 0.5) * 16;
+                else { const k = (ms - nc.tin - nc.hold) / nc.tout; px = w / 2 + off * k * k * k; mv = k; }
+                if (mv > 0.05) {
+                  for (let i = 3; i >= 1; i--) drawScreenImg(nc.img, px - Math.sign(mv) * mv * i * 38, cy, iw, ih, 0.22 / i);
+                }
+                drawScreenImg(nc.img, px, cy, iw, ih, 1.0);
+              }
+            } else {
+              const e = performance.now() - nc.t0;
+              if (e <= nc.dur) {
+                const a = Math.min(Math.min(1, e / 200), Math.min(1, (nc.dur - e) / 600));
+                let pop = 1 + 0.12 * Math.pow(1 - Math.min(1, e / 260), 2), sx = 0, sy = 0, a2 = a;
+                if (nc.slam) {
+                  pop = e < 140 ? 2.6 - 1.6 * (e / 140) * (e / 140) : 1 + 0.09 * Math.sin((e - 140) / 80) * Math.exp(-(e - 140) / 170);
+                  const sh = Math.max(0, 1 - e / 320) * 16; sx = (Math.random() - 0.5) * sh; sy = (Math.random() - 0.5) * sh;
+                  a2 = Math.min(a, Math.min(1, e / 50));
+                }
+                const iw = Math.min(w * 0.5, h * 1.5) * pop, ih = iw * nc.img.height / nc.img.width;
+                drawScreenImg(nc.img, w * 0.5 + sx, h * 0.25 + sy, iw, ih, a2);
+              }
+            }
+          }
+          if (Game.executionBannerTimer > 0) {
+            const kill = !!Game.executionBannerKill;
+            const T = fxSheet(kill ? "exec_t1" : "exec_t2");
+            if (T.ok) {
+              const dur = Game.executionBannerDur || 2.0, rem = Game.executionBannerTimer, t = dur - rem;
+              const fo = Math.min(1, rem / 0.4);
+              const IM = T.img;
+              const w1 = kill ? Math.min(w * 0.36, h * 0.7) : Math.min(w * 0.5, h * 0.9);
+              const h1 = w1 * IM.height / IM.width;
+              const a1 = Math.min(1, t / 0.1) * fo;
+              const sc = 1 + 0.45 * Math.max(0, 1 - t / 0.16) + 0.04 * (t / dur);
+              drawScreenImg(IM, w * 0.5, h * (kill ? 0.36 : 0.38), w1 * sc, h1 * sc, a1);
+            }
+          }
+        }
+
+        // ---- 2D Projection & Pure Vector/Text Overlays ----
+        function project(wx, wy, wz) {
+          if (!lastVP) return { x: 0, y: 0, scale: 1 };
+          const p = m4.projPt(lastVP, to3DX(wx), to3DY(wy), wz || 0);
+          const dScale = (lastCanvasH * 0.5) / (lastHalfVisH * PPU);
+          return { x: p[0] * lastCanvasW, y: (1 - p[1]) * lastCanvasH, scale: Math.max(0.4, dScale) };
+        }
+
+        function draw2DOverlays(c, w, h) {
+          const st = Stages[1];
+          const mv = st && st.moves && st.moves[Boss.moveType];
+
+          // 1) Ground telegraphs (pure vector, source-over)
+          if ((Boss.state === "windup" || Boss.state === "active") && mv) {
+            const p = Boss.state === "windup" ? 1 - Boss.stateTimer / (Boss.stateDur || 1) : 1;
+            c.save();
+            if (Boss.perilType === "thrust") {
+              const p0 = project(Boss.x, Config.groundY - 48, 0.05);
+              const p1 = project(Boss.x + Boss.facing * (mv.range + 90), Config.groundY - 48, 0.05);
+              c.strokeStyle = `rgba(239, 68, 68, ${0.42 + p * 0.52})`;
+              c.lineWidth = (4 + p * 4) * p0.scale * 0.9;
+              c.setLineDash([12, 8]);
+              c.beginPath(); c.moveTo(p0.x, p0.y); c.lineTo(p1.x, p1.y); c.stroke();
+            } else if (Boss.perilType === "sweep") {
+              const p0 = project(Boss.x - mv.range, Config.groundY, 0.05);
+              const p1 = project(Boss.x + mv.range, Config.groundY - 26, 0.05);
+              c.fillStyle = `rgba(239, 68, 68, ${0.18 + p * 0.28})`;
+              c.strokeStyle = `rgba(248, 113, 113, ${0.55 + p * 0.40})`;
+              c.lineWidth = 2;
+              c.fillRect(p0.x, p1.y, p1.x - p0.x, p0.y - p1.y);
+              c.strokeRect(p0.x, p1.y, p1.x - p0.x, p0.y - p1.y);
+            } else if ((Boss.perilType === "grab" || Boss.perilType === "leap") && !(mv.ultimate && fxReady("ult"))) {
+              const r = mv.range * (Boss.perilType === "leap" ? 1.0 : 0.75);
+              const pc = project(Boss.grabZoneX, Config.groundY, 0.05);
+              const rx = r * pc.scale, ry = 20 * pc.scale;
+              c.fillStyle = `rgba(220, 38, 38, ${0.18 + p * 0.34})`;
+              c.beginPath(); c.ellipse(pc.x, pc.y, rx, ry, 0, 0, Math.PI * 2); c.fill();
+              c.strokeStyle = "#f87171"; c.lineWidth = 2.5;
+              c.beginPath(); c.ellipse(pc.x, pc.y, rx * p, ry * p, 0, 0, Math.PI * 2); c.stroke();
+            }
+            c.restore();
+            if (typeof drawThreatMarker === "function" && Boss.state === "windup" && !mv.isMobility && (mv.damage > 0 || mv.isCombo || mv.isZone)) {
+              const key = Boss.isPerilous ? "tg_red" : mv.armor ? (mv.chargeBreak ? "tg_blue2" : "tg_blue") : "tg_yellow";
+              const txt = mv.hintText || (Boss.isPerilous ? "紅圈【危】：突刺類可在完美窗口內招架看破；橫掃、橫穿、躍斬類不能擋，要跳、瞬步或側閃" : mv.armor ? "藍圈：霸體，普攻打不斷；可招架或閃開" : "黃圈：可招架（在紅圈收縮到底時按招架）");
+              hintOnce(mv.hintKey || key, txt);
+            }
+          }
+
+          // 2) Player vector rings (riposte gold ellipse, charge ring, parry arc)
+          if (Player.riposteTimer > 0 && Player.state !== "hitstun") {
+            const k = Math.min(1, Player.riposteTimer / 1.2), pc = project(Player.x, PG() + 3, 0.05);
+            c.save();
+            c.globalAlpha = 0.35 + 0.35 * Math.abs(Math.sin(performance.now() / 90));
+            c.strokeStyle = "#fde047"; c.lineWidth = 3;
+            c.beginPath(); c.ellipse(pc.x, pc.y, (26 + 46 * k) * pc.scale, (6 + 8 * k) * pc.scale, 0, 0, Math.PI * 2); c.stroke();
+            c.restore();
+          }
+          if (typeof chargeShown === "function" && chargeShown()) {
+            const cp = Math.min(1, (combatNow() - Player.attackChargeStartTime) / 450);
+            const pc = project(Player.x, Player.y - Player.h * 0.5, 0.05);
+            const noSt = Player.stamina < 25;
+            c.save();
+            c.lineWidth = 3.5;
+            c.strokeStyle = noSt ? "rgba(148,163,184,0.8)" : cp >= 1 ? "#fde047" : "rgba(56,189,248,0.85)";
+            c.beginPath(); c.arc(pc.x, pc.y, 38 * pc.scale, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * cp); c.stroke();
+            c.restore();
+          }
+          if (Player.state === "parry") {
+            const el = combatNow() - Player.parryStartMs, isPerf = el <= getParryWindowMs(false);
+            const pc = project(Player.x, Player.y - 46, 0.05);
+            c.save();
+            c.strokeStyle = isPerf ? "#fde047" : "rgba(180,83,9,0.65)";
+            c.lineWidth = isPerf ? 4.5 : 2.5;
+            const sA = Player.facing > 0 ? -0.85 : Math.PI - 0.85, eA = Player.facing > 0 ? 0.85 : Math.PI + 0.85;
+            c.beginPath(); c.arc(pc.x, pc.y, 54 * pc.scale, sA, eA); c.stroke();
+            c.restore();
+          }
+
+          // 3) Fallback vector C4 cue ONLY if cue.webp isn't loaded
+          if (!fxReady("cue") && !Boss._ilDraw && Boss.nextImpactIn > 0 && Boss.nextImpactIn <= 0.35 && Config.parryCueLevel > 0) {
+            const pc = project(Boss.x, Boss.y - Boss.h * 0.5, 0.06);
+            const col = Boss.isPerilous ? "#ef4444" : "#fde047";
+            c.save();
+            c.translate(pc.x, pc.y);
+            if (Config.parryCueLevel === 2) {
+              const r = (120 - 90 * (1 - Boss.nextImpactIn / 0.35)) * pc.scale;
+              c.strokeStyle = col; c.lineWidth = 2.5;
+              c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.stroke();
+            }
+            c.restore();
+          }
+
+          // 4) "危" kanji & "決" reticle
+          if (!Boss._ilDraw && Boss.isPerilous && (Boss.state === "windup" || Boss.state === "active")) {
+            const hy = Boss._headY != null ? Boss._headY : (Boss.y - Boss.h);
+            const pc = project(Boss.x, hy - 28, 0.08);
+            const pulse = 1 + Math.sin(performance.now() * 0.025) * 0.12;
+            c.save();
+            c.translate(pc.x, pc.y); c.scale(pulse, pulse);
+            c.font = `900 ${Math.round(44 * pc.scale)}px 'Noto Serif TC', 'Songti TC', 'PMingLiU', serif`;
+            c.textAlign = "center"; c.fillStyle = "#ef4444";
+            c.shadowColor = "#ef4444"; c.shadowBlur = 14;
+            c.fillText("危", 0, 0);
+            c.restore();
+          }
+          if (!Boss._ilDraw && Boss.state === "staggered") {
+            const pc = project(Boss.x, Boss.y - Boss.h * 0.55, 0.08);
+            const pulse = 1 + Math.sin(performance.now() * 0.02) * 0.14;
+            c.save();
+            c.translate(pc.x, pc.y); c.scale(pulse, pulse);
+            const r = 22 * pc.scale;
+            c.fillStyle = "rgba(220,38,38,0.9)"; c.strokeStyle = "#fde047"; c.lineWidth = 3;
+            c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.fill(); c.stroke();
+            c.font = `900 ${Math.round(20 * pc.scale)}px 'Noto Serif TC', 'Songti TC', 'PMingLiU', serif`;
+            c.fillStyle = "#ffffff"; c.textAlign = "center"; c.textBaseline = "middle";
+            c.fillText("決", 0, 1);
+            c.restore();
+          }
+
+          // 5) Floating combat text (when enabled)
+          for (const ft of Game.floatingTexts) {
+            const pc = project(ft.x, ft.y, 0.08);
+            const a = clamp(ft.life / ft.maxLife, 0, 1);
+            c.save();
+            c.font = `800 ${Math.round(16 * ft.scale * pc.scale)}px 'Noto Serif TC', 'Songti TC', 'PMingLiU', serif`;
+            c.textAlign = "center"; c.fillStyle = ft.color; c.globalAlpha = a;
+            c.shadowColor = "rgba(0,0,0,0.85)"; c.shadowBlur = 6;
+            c.fillText(ft.text, pc.x, pc.y);
+            c.restore();
+          }
+
+          // 6) Screen-space subtitle synced with WebGL1 nameCard
+          const nc = Game.nameCard;
+          if (nc && nc.img && nc.img.complete && nc.img.naturalWidth) {
+            if (nc.slide) {
+              const ms = Game.dir ? (Game.dir.t - nc.d0) * 1000 : performance.now() - nc.t0;
+              if (ms > nc.tin + nc.hold + nc.tout) {
+                Game.nameCard = null;
+              } else if (nc.sub) {
+                const iw = Math.min(w * 0.56, h * 1.6), ih = iw * nc.img.height / nc.img.width, cy = h * 0.5;
+                const off = w / 2 + iw * 0.75;
+                const px = ms < nc.tin ? w / 2 - off * Math.pow(1 - ms / nc.tin, 3) : ms < nc.tin + nc.hold ? w / 2 + ((ms - nc.tin) / nc.hold - 0.5) * 16 : w / 2 + off * Math.pow((ms - nc.tin - nc.hold) / nc.tout, 3);
+                c.save();
+                c.font = `700 ${Math.round(h * 0.04)}px 'Noto Serif TC', 'Songti TC', 'PMingLiU', serif`;
+                c.textAlign = "center"; c.fillStyle = "#fde68a"; c.shadowColor = "rgba(0,0,0,0.9)"; c.shadowBlur = 8;
+                c.fillText(String(nc.sub).split("").join(" "), px, cy + ih / 2 + h * 0.035);
+                c.restore();
+              }
+            } else {
+              const e = performance.now() - nc.t0;
+              if (e > nc.dur) Game.nameCard = null;
+              else if (nc.sub) {
+                const a = Math.min(Math.min(1, e / 200), Math.min(1, (nc.dur - e) / 600));
+                const pop = nc.slam ? (e < 140 ? 2.6 - 1.6 * (e / 140) * (e / 140) : 1 + 0.09 * Math.sin((e - 140) / 80) * Math.exp(-(e - 140) / 170)) : 1;
+                const iw = Math.min(w * 0.5, h * 1.5) * pop, ih = iw * nc.img.height / nc.img.width;
+                c.save();
+                c.globalAlpha = a * clamp((e - 250) / 250, 0, 1);
+                c.font = `700 ${Math.round(h * 0.038)}px 'Noto Serif TC', 'Songti TC', 'PMingLiU', serif`;
+                c.textAlign = "center"; c.fillStyle = "#fde68a"; c.shadowColor = "rgba(0,0,0,0.9)"; c.shadowBlur = 8;
+                c.fillText(String(nc.sub).split("").join(" "), w * 0.5, h * 0.25 + ih / 2 + h * 0.03);
+                c.restore();
+              }
+            }
+          }
+
+          // 7) Director overlay (drop speedlines + soft edge tint)
+          if (typeof drawDirOverlay === "function") drawDirOverlay(w, h);
+
+          // 8) Fallback execution banner text ONLY if active calligraphy webp isn't ready
+          if (Game.executionBannerTimer > 0 && !fxReady(Game.executionBannerKill ? "exec_t1" : "exec_t2")) {
+            c.save();
+            c.globalAlpha = Math.min(1, Game.executionBannerTimer * 1.5);
+            c.font = "900 36px 'Noto Serif TC', 'Songti TC', 'PMingLiU', serif";
+            c.textAlign = "center"; c.fillStyle = "#fef08a";
+            c.shadowColor = "#f59e0b"; c.shadowBlur = 22;
+            c.fillText("【 破 勢 處 決 ・ 一 劍 青 雲 】", w * 0.5, h * 0.24 + 12);
+            c.restore();
+          }
+        }
+
+        return {
+          init: initGL,
+          isActive,
+          syncVisibility,
+          resize,
+          reset,
+          onEnterBattle,
+          releaseStageTextures,
+          tick,
+          render,
+          project,
+          draw2DOverlays,
+          onPlayerSlash,
+          onBossSlash,
+          onBossHit,
+          onParry,
+          onMikiri,
+          onArmorBreak,
+          onExecution,
+          onPlayerHurt,
+          onBossImpact,
+          onSparks,
+          onDust,
+          get ready() { return ready; },
+          get stats() {
+            return {
+              active: isActive(),
+              texCount: texCache.size,
+              shocks: fx.shocks.length,
+              ribbons: fx.ribbons.length,
+              particles: fx.particles.length,
+              lights: fx.lights.length
+            };
+          }
+        };
+      })();
+      window.__S1GL = Stage1GL;

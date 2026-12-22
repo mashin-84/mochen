@@ -81,6 +81,7 @@
         }
         silClear();
         clearDimLayerCache();
+        if (typeof Stage1GL !== "undefined" && stageId !== 1) Stage1GL.releaseStageTextures();
         BOSS_XF.prev = BOSS_XF.img = null;
         SWORD_GHOSTS.length = 0;
       }
@@ -90,11 +91,12 @@
         clearRunTimers();
         evictUnusedStageArt(stageId);
         Game._loadedStage = stageId;
+        if (typeof Stage1GL !== "undefined") Stage1GL.reset(stageId === 1 && !(opts && opts.hub));
         if (opts && opts.hub) { if (HUB_BGM) Music.play(HUB_BGM); else Music.fadeOut(); }
         else if (STAGE_BGM[stageId]) Music.play(STAGE_BGM[stageId]);
         else Music.fadeOut();
 
-        Game.executionBannerTimer = 0; Game.darkVignetteAlpha = 0; Game.flashWhiteOverlay = 0; if (Game.executionLines) Game.executionLines.length = 0; /* v0.8.54 換關／回營地時清掉處決大字與暗場（物理沒在跑時計時器不會倒數，字會一直留著） */
+        Game.nameCard = null; Game.executionBannerTimer = 0; Game.darkVignetteAlpha = 0; Game.flashWhiteOverlay = 0; if (Game.executionLines) Game.executionLines.length = 0; /* v0.8.54 換關／回營地時清掉處決大字與暗場（物理沒在跑時計時器不會倒數，字會一直留著） */
         Progress.currentStage = stageId;
         Boss.stageId = stageId;
         Boss.artId = stage.artId || stageId;
@@ -179,6 +181,8 @@
         Boss.ultCd = 12;
         Mirror.reset();
         Boss.hitReactT = 0;
+        Boss.flashFrames = 0;
+        Player.flashFrames = 0;
         Game.flyingSwords = [];
         Game.hazardZones = [];
         Game.afterimages = [];

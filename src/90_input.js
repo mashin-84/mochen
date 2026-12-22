@@ -248,6 +248,7 @@
           const focusX = isPort ? (Player.x * 0.5 + Boss.x * 0.5) : (Player.x * 0.64 + Boss.x * 0.36);
           Game.camera.x = Math.max(0, Math.min(Config.worldWidth - refW, focusX - refW * 0.5));
         }
+        if (typeof Stage1GL !== "undefined") Stage1GL.resize();
         render();
       }
 
@@ -297,7 +298,7 @@
         }
         tickTimerList(Game.runTimers, dt);
         if (!(Game.hitstopT > 0)) Game.combatMs += dt * 1000;
-        try { updatePhysics(simDt); render(); }
+        try { updatePhysics(simDt); if (typeof Stage1GL !== "undefined") Stage1GL.tick(dt, simDt); render(); }
         catch (e) { if (!loop._err) { loop._err = 1; console.error("loop error", e); } try { if (ctx.reset) ctx.reset(); else ctx.restore(); } catch (e2) { } } /* v0.8.60 單幀出錯不再中斷迴圈（以前會整個遊戲卡死） */
         raf = requestAnimationFrame(loop);
       }

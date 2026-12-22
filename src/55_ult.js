@@ -92,6 +92,7 @@
           const sx = Boss.x + fc * c.stabDx * k;
           if (fxReady("boss1ult")) spawnFx("boss1ult", 1, sx, groundFxY("boss1ult", 1, 420), { anchor: "b", w: 420, h: 420, dur: 0.5 });
           Sound.play("b1u_stab", 1.0, 1.0); triggerShake(0, 0.5, 30, 0.4); hapticBuzz([40, 20, 60]); triggerHitstopMs(60);
+          if (typeof Stage1GL !== "undefined" && Boss.stageId === 1) Stage1GL.onBossImpact(sx, Config.groundY - 30, false);
         }
         if (t < T.cross) {
           Boss._ultFrame = c.img.stab; Boss._ucd = Math.max(0, (Boss._ucd || 0) - dt * 4);
@@ -123,6 +124,7 @@
           if (fxReady("boss1ult2")) { spawnFx("boss1ult2", 1, hp.x, hp.y, { w: 640, h: 640, dur: 0.55 }); spawnFx("boss1ult2", 2, Boss.x, groundFxY("boss1ult2", 2, 0), { anchor: "b", w: 900, h: (G + 6) - ultViewTop() + 260, dur: 0.6 }); } /* 竄起火牆直接頂到畫面上緣 */
           Sound.play("b1u_bigwave", 1.0, 1.0); /* v0.8.204 不要人聲：拿掉長嘯（原借狼吼） */
           triggerShake(0, 0.7, 40, 0.6); hapticBuzz([60, 30, 90]); triggerHitstopMs(80);
+          if (typeof Stage1GL !== "undefined" && Boss.stageId === 1) Stage1GL.onBossImpact(Boss.x, Boss.y - 120, true);
           Ult.waves.push({ big: true, x: Boss.x, dir: 1, done: false }, { big: true, x: Boss.x, dir: -1, done: false });
         }
         if (t < T.rest) { Boss._ultFrame = c.img.roar; Boss._ucd = Math.max(0, (Boss._ucd || 0) - dt * 2); return true; }
