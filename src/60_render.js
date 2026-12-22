@@ -141,7 +141,7 @@
             if (sil) {
               ctx.save(); ctx.globalAlpha = Math.max(0, img.alpha * 0.85);
               ctx.translate(img.x, img.y + GROUND_SINK); ctx.scale(img.f > 0 ? img.s : -img.s, img.s);
-              ctx.drawImage(sil, -sil.width / 2, (img.by || 31) - sil.height); ctx.restore(); /* by＝腳底距圖下緣（主角 31、Boss 40） */
+              ctx.drawImage(sil, -img.spr.naturalWidth / 2, (img.by || 31) - img.spr.naturalHeight, img.spr.naturalWidth, img.spr.naturalHeight); ctx.restore(); /* by＝腳底距圖下緣（主角 31、Boss 40） */
             }
           } else if (MC_READY !== 16) { /* 沒有角色圖時才畫舊方塊 */
             ctx.fillStyle = `rgba(56, 189, 248, ${img.alpha * 0.45})`;
@@ -341,6 +341,24 @@
          img → assets/bg/<名>.webp（透明 webp，橫向可無縫接）；par 視差（0＝不動的天空、1＝跟地面同速、>1＝前景比角色快）；
          y／h 圖在世界座標的上緣與高度（寬依原圖比例）；fg:true 畫在角色前面（前景剪影，建議 alpha 0.85～1、只放畫面下緣）；
          dim 該層再加暗（前景常用 0.15～0.3 拉開景深）。沒有 layers 的關卡畫面不變。 */
+      const _dimLayerCache = new Map();
+      function clearDimLayerCache() { _dimLayerCache.clear(); }
+      function getDimLayer(img, dim) {
+        if (!dim || !img || !img.naturalWidth) return img;
+        const k = img.src + "|" + dim.toFixed(2);
+        let c = _dimLayerCache.get(k);
+        if (!c) {
+          c = document.createElement("canvas");
+          c.width = img.naturalWidth; c.height = img.naturalHeight;
+          const g = c.getContext("2d");
+          g.drawImage(img, 0, 0);
+          g.globalCompositeOperation = "source-atop";
+          g.fillStyle = `rgba(0,0,0,${Math.max(0, Math.min(1, dim))})`;
+          g.fillRect(0, 0, c.width, c.height);
+          _dimLayerCache.set(k, c);
+        }
+        return c;
+      }
       function arenaHasGround(stageId) { const st = Stages[stageId]; return !!(st && st.layers && st.layers.some((L) => L.ground && getBgArt(L.img).ok)); }
       function drawArenaLayers(camX, stageId, pass) { /* pass：bg 背景層／ground 地面層（取代共用地面帶）／fg 前景層 */
         const st = Stages[stageId]; if (!st || !st.layers) return;
@@ -352,10 +370,10 @@
           const off = camX * (1 - par); /* 世界座標的層原點 */
           const x0 = camX - 1400, x1 = camX + Config.baseWidth + 1400;
           let x = off + Math.floor((x0 - off) / w) * w;
+          const srcImg = L.dim ? getDimLayer(A.img, L.dim) : A.img;
           ctx.save();
           ctx.globalAlpha = L.alpha == null ? 1 : L.alpha;
-          if (L.dim) ctx.filter = `brightness(${(1 - L.dim).toFixed(2)})`;
-          for (; x < x1; x += w) ctx.drawImage(A.img, x, y, w, h);
+          for (; x < x1; x += w) ctx.drawImage(srcImg, x, y, w, h);
           ctx.restore();
         }
       }

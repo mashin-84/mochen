@@ -7,30 +7,41 @@
             "13_sweep", "14_cast", "15_hurt", "16_stagger"
           ];
           const BossSprites = {};
+          let _opCvs = null, _opCtx = null;
+          function _opScan(img) {
+            const w = Math.max(1, Math.round((img.naturalWidth || 900) * 0.25));
+            const h = Math.max(1, Math.round((img.naturalHeight || 600) * 0.25));
+            if (!_opCvs) { _opCvs = document.createElement("canvas"); _opCtx = _opCvs.getContext("2d", { willReadFrequently: true }); }
+            if (_opCvs.width !== w) _opCvs.width = w;
+            if (_opCvs.height !== h) _opCvs.height = h;
+            _opCtx.clearRect(0, 0, w, h);
+            _opCtx.drawImage(img, 0, 0, w, h);
+            return { d: _opCtx.getImageData(0, 0, w, h).data, w, h, sy: (img.naturalHeight || 600) / h };
+          }
           /* v0.8.84 圖上最上緣的不透明列（快取在圖上）：危字放在頭頂用 */
           function opaqueTop(img) {
             if (img._opTop != null) return img._opTop;
             let top = 0;
             try {
-              const c = document.createElement("canvas"); c.width = img.naturalWidth || 900; c.height = img.naturalHeight || 600;
-              const g = c.getContext("2d"); g.drawImage(img, 0, 0);
-              const d = g.getImageData(0, 0, c.width, c.height).data;
-              outer: for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x += 3) if (d[(y * c.width + x) * 4 + 3] > 60) { top = y; break outer; }
+              const { d, w, h, sy } = _opScan(img);
+              outer: for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 60) { top = Math.round(y * sy); break outer; }
             } catch (e) { top = 0; }
             img._opTop = top;
             return top;
           }
           function opaqueH(img) {
-            const c = document.createElement("canvas"); c.width = img.naturalWidth || 900; c.height = img.naturalHeight || 600;
-            const g = c.getContext("2d"); g.drawImage(img, 0, 0);
-            const d = g.getImageData(0, 0, c.width, c.height).data;
-            let top = -1, bot = -1;
-            for (let y = 0; y < c.height; y++) {
-              let hit = false;
-              for (let x = 0; x < c.width; x += 2) { if (d[(y * c.width + x) * 4 + 3] > 40) { hit = true; break; } }
-              if (hit) { if (top < 0) top = y; bot = y; }
-            }
-            return top < 0 ? 0 : bot - top + 1;
+            if (img._opH != null) return img._opH;
+            let val = 0;
+            try {
+              const { d, w, h, sy } = _opScan(img);
+              let top = -1, bot = -1;
+              for (let y = 0; y < h; y++) {
+                for (let x = 0; x < w; x++) { if (d[(y * w + x) * 4 + 3] > 40) { if (top < 0) top = y; bot = y; break; } }
+              }
+              val = top < 0 ? 0 : Math.round((bot - top + 1) * sy);
+            } catch (e) { val = 0; }
+            img._opH = val;
+            return val;
           }
           /* v0.8.189 各 sprite 的影片抽幀格數：walk＝走路格數（預設 12）、idle＝站立循環格數（無則沿用 01／02 兩格）、normOne＝走路格已直接對齊 01_idle1 尺寸，不再用高度比校正 */
           const SPRITE_ANIM = { boss1: { idle: 34 }, boss2: { idle: 24 }, boss3: { idle: 38, walk: 12, normOne: true }, boss3b: { idle: 34 }, boss5: { walk: 12, normOne: true }, boss5b: { walk: 24, idle: 34, normOne: true }, boss4s: { idle: 34 } }; /* v0.8.261 第 4 關三階段古靈站立呼吸（影片 4 秒、第 4 格起週期 68 幀、每 2 幀取 1） */ /* v0.8.194 站立循環改「只往前播」：影片中找首尾最接近的一段（第1關 68 幀、小狼 56 幀＋接縫交叉淡化、大狼 67 幀），每 2 幀取 1，12 格/秒 */
@@ -867,7 +878,7 @@
         }
         return c;
       }
-      function drawSpriteShadow(img, x, anchorY, S, facing, height, alphaK) {
+      function drawSpriteShadow(img, x, anchorY, S, facing, height, alphaK, groundY) {
         const c = shadowImg(img); if (!c) return false;
         const lift = Math.max(0, height);
         const a = 0.46 * Math.max(0.15, 1 - lift / 420) * (alphaK == null ? 1 : alphaK);
@@ -877,7 +888,7 @@
         ctx.globalAlpha = a;
         const L = Game.mode !== "battle" ? hubLight(x) : null; /* 營地：影子隨營火方向與火光晃動 */
         if (L) ctx.globalAlpha = a * L.a / 0.46;
-        ctx.transform((facing > 0 ? 1 : -1) * S * sx, 0, S * (L ? -L.skew : 0.38), -S * (L ? L.len : 0.16), x, Config.groundY + 2); /* d 為負：剪影的「高」往螢幕下方（朝觀眾）投到地面上 */
+        ctx.transform((facing > 0 ? 1 : -1) * S * sx, 0, S * (L ? -L.skew : 0.38), -S * (L ? L.len : 0.16), x, (groundY == null ? Config.groundY : groundY) + 2); /* d 為負：剪影的「高」往螢幕下方（朝觀眾）投到地面上 */
         const ay = img.naturalHeight === 800 ? 769 : anchorY; /* v0.8.198 主角影片格 1300×800、腳底 769 */
         ctx.drawImage(c, -img.naturalWidth / 2, -ay, img.naturalWidth, img.naturalHeight);
         ctx.restore();

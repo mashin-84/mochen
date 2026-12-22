@@ -189,7 +189,7 @@
         if (!gifS) { spawnSparks(sw.x, G - 190, "execution", Player.facing); if (fxReady("spark")) spawnFx("spark", 3, sw.x, G - 190, { w: 520, dur: 0.6 }); }
         { const A = partsDef().art, ry = sw.tip - (A ? A.ringY[P.seals - 1] || 420 : 420); /* 封印環：裂開→爆散（boss4fx 列 2 第 2、3 格） */
           if (gifS) spawnFx("b4sealgif", 0, sw.x, ry, { w: 360, dur: 0.75, fps: 21, seq: true, alpha: 0.8 }); /* v0.8.261 封印碎裂 GIF */
-          else if (A && fxReady(A.fx)) { spawnFx(A.fx, 2, sw.x, ry, { w: 190, dur: 0.14, col: 2 }); setTimeout(() => spawnFx(A.fx, 2, sw.x, ry, { w: 260, dur: 0.45, col: 3 }), 140); } }
+          else if (A && fxReady(A.fx)) { spawnFx(A.fx, 2, sw.x, ry, { w: 190, dur: 0.14, col: 2 }); afterSim(0.14, () => spawnFx(A.fx, 2, sw.x, ry, { w: 260, dur: 0.45, col: 3 })); } }
         const dots = "●".repeat(P.seals) + "○".repeat((partsDef().seals || 3) - P.seals);
         spawnFloatingText(sw.x, G - 330, `封印斷！ ${dots}`, "#fde047", 1.4);
         setTelemetry(`★ 蓄力斬斬斷劍柄封印！剩餘封印 ${P.seals}`);
@@ -219,7 +219,7 @@
         setTelemetry("★ 三道封印盡斷！主劍分作六劍——等劍插地，以蓄力斬一一擊落！");
         hintOnce("form_intro", "六劍陣：劍出招後會插地片刻，這時用【蓄力斬】把它打落");
         const stF = Stages[Boss.stageId];
-        if (stF && stF.dirMode && stF.dir && stF.dir.form) setTimeout(() => { if (Boss._pp && Boss._pp.form && !Game.dir) dirStart("form", stF); }, 120); /* v0.8.133 巨劍崩成六劍：戰場演出（取代影片） */
+        if (stF && stF.dirMode && stF.dir && stF.dir.form) afterRun(0.12, () => { if (Boss._pp && Boss._pp.form && !Game.dir) dirStart("form", stF); }); /* v0.8.133 巨劍崩成六劍：戰場演出（取代影片） */
       }
       /* v0.8.94 劍陣特效（boss4fx3 列 3）：插地漣漪（前 2 格）、被打落的碎裂爆光（後 2 格）、橫穿拖尾（列 2 後 2 格） */
       function plantFx(x) { if (fxReady("boss4fx3")) spawnFx("boss4fx3", 3, x, Config.groundY - 30, { c0: 0, nf: 2, w: 380, dur: 0.6 }); }
@@ -443,7 +443,7 @@
           } else if (a.st === "active") {
             const p = Math.min(1, a.t / m.active);
             h.x = h.tx = a.x0 + (a.x1 - a.x0) * p; h.y = h.ty = gy;
-            if (!a.hit && Math.abs(Player.x - h.x) <= 110 && Player.y >= G - (k === "pincer" ? 22 : 230) && !(k === "pincer" && performance.now() - (Player._airMs || 0) < 130)) { /* v0.8.138 合圍：離地超過 22px 就算跳過（原 38px，跳得低也被打） */ a.hit = true; partStrike(h.x + a.s * 80, m); }
+            if (!a.hit && Math.abs(Player.x - h.x) <= 110 && Player.y >= G - (k === "pincer" ? 22 : 230) && !(k === "pincer" && combatNow() - (Player._airMs || -99999) < 130)) { /* v0.8.138 合圍：離地超過 22px 就算跳過（原 38px，跳得低也被打） */ a.hit = true; partStrike(h.x + a.s * 80, m); }
             if (a.t >= m.active) { a.st = "rest"; a.t = 0; }
           } else if (a.st === "rest") { /* v0.8.92 穿過後插地，可擊落 */
             if (!a._rip) { a._rip = 1; plantFx(h.x); }
@@ -492,7 +492,7 @@
             Sound.play("hit", 0.55, 1.3);
             emitDust(k.x, G, 1, 3, 1.0); emitDust(k.x, G, -1, 3, 1.0);
             P.shards.push({ x: k.x, t: 0.5 });
-            if (fxReady("boss4fx2")) { spawnFx("boss4fx2", 2, k.x, G - 90, { w: 240, dur: 0.25, col: 2 }); setTimeout(() => spawnFx("boss4fx2", 2, k.x, G - 90, { w: 240, dur: 0.4, col: 3 }), 250); }
+            if (fxReady("boss4fx2")) { spawnFx("boss4fx2", 2, k.x, G - 90, { w: 240, dur: 0.25, col: 2 }); afterSim(0.25, () => spawnFx("boss4fx2", 2, k.x, G - 90, { w: 240, dur: 0.4, col: 3 })); }
             if (Math.abs(Player.x - k.x) <= k.r + 22 && Player.y > G - 230) partHitPlayer(k.x, k.m, "萬劍落下！");
           }
         }
@@ -591,7 +591,7 @@
         triggerHitstopMs(120); addTrauma(0.85); hapticBuzz([60, 40, 120]);
         Game.slowT = 0.8; Game.slowScale = 0.3;
         const st4 = Stages[Boss.stageId];
-        if (st4.dirMode && st4.dir && st4.dir.phase3) { setTimeout(() => { if (Boss._pp && Boss._pp.phase === "t" && !Game.dir) dirStart("phase3", st4); }, 100); }
+        if (st4.dirMode && st4.dir && st4.dir.phase3) { afterRun(0.1, () => { if (Boss._pp && Boss._pp.phase === "t" && !Game.dir) dirStart("phase3", st4); }); }
         screenFlash("rgba(224,242,254,0.9)", 0.7, 0.6);
         showBanner("萬劍歸一", "古　靈　現　世", 1600, "#7dd3fc");
         setTelemetry("★ 劍陣盡落！古靈劍魂現身——回到彈刀對決！");

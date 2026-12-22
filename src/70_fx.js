@@ -155,17 +155,17 @@
         const ring = (w) => spawnFx("exec2", 3, Boss.x, Config.groundY + w * 0.06, { w, dur: 0.6 });
         if (!ji) { strike(0, 560, 560, 0.3); ring(520); return; }
         strike(0, 620, 620, 0.32);
-        setTimeout(() => strike(1, 620, 620, 0.32), 140);
-        setTimeout(() => {
+        afterRun(0.14, () => strike(1, 620, 620, 0.32));
+        afterRun(0.28, () => {
           strike(2, 1100, 620, 0.42);
           spawnFx("exec2", 0, Boss.x, Boss.y - 170, { w: 560, h: 640, dur: 0.65 });
           spawnFx("exec2", 1, Boss.x, cy(), { w: 560, dur: 0.65 });
           ring(760);
-        }, 280);
+        });
       }
       function executionKillFx() {
         spawnFx("exec", 3, Boss.x, Boss.y - 150, { w: 560, dur: 1.5 });
-        setTimeout(() => spawnFx("exec2", 2, Boss.x, Config.groundY - 10, { anchor: "b", w: 460, dur: 2.8, loop: true, fps: 5, follow: () => ({ x: Boss.x, y: Config.groundY - 10 }) }), 500);
+        afterRun(0.5, () => spawnFx("exec2", 2, Boss.x, Config.groundY - 10, { anchor: "b", w: 460, dur: 2.8, loop: true, fps: 5, follow: () => ({ x: Boss.x, y: Config.groundY - 10 }) }));
       }
       function swordImpactFx(sw) {
         const stIF = Stages[Boss.stageId] || {}, fsa = sw && (sw.kind ? (stIF.bulletArts && stIF.bulletArts[sw.kind]) : stIF.flySwordArt);

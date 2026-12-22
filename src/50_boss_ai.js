@@ -62,7 +62,7 @@
         const noR = Stages[Boss.stageId] && Stages[Boss.stageId].noReader; /* v0.8.183 第 1 關（教學）不讀玩家習慣 */
         const parry = noR ? 0 : Reader.count("parry", 8), dash = noR ? 0 : Reader.count("dash", 8), near = noR ? 0 : Reader.nearAvg;
         const uMax = Stages[Boss.stageId] && Stages[Boss.stageId].ultMax; /* v0.8.249 每場大招次數上限 */
-        const pp = list.filter(e => moves[e[0].split("+")[0]] && !(moves[e[0].split("+")[0]].ult && performance.now() < (Boss._sigNext || 0)) && !(uMax && uMax[e[0]] != null && ((Boss._ultN || {})[e[0]] || 0) >= uMax[e[0]])).map(e => { /* v0.8.171 招牌大招冷卻（v0.8.172 改 15 秒；血量門檻必放不受影響） */
+        const pp = list.filter(e => moves[e[0].split("+")[0]] && !(moves[e[0].split("+")[0]].ult && combatNow() < (Boss._sigNext || 0)) && !(uMax && uMax[e[0]] != null && ((Boss._ultN || {})[e[0]] || 0) >= uMax[e[0]])).map(e => { /* v0.8.171 招牌大招冷卻（v0.8.172 改 15 秒；血量門檻必放不受影響） */
           let w = e[1]; const tag = e[2];
           if (tag === "break" && parry >= 3) w *= 2.5;
           if ((tag === "ranged" || tag === "chase") && dash >= 3) w *= 2.2;
@@ -325,6 +325,16 @@
                 if (Boss.state === "active") {
                     Boss.nextImpactIn = Boss.aerialShotTimer;
                 }
+            } else if (moveForCue.isLeap) {
+                const phaseMod = Config.bossPhase === 2 && !moveForCue.chargeBreak ? 0.82 : 1.0;
+                const activeDur = moveForCue.active * phaseMod;
+                if (Boss.state === "windup") Boss.nextImpactIn = Boss.stateTimer + activeDur;
+                else if (Boss.state === "active" && !Boss.hitRegistered) Boss.nextImpactIn = Boss.stateTimer;
+            } else if (moveForCue.isCharge) {
+                const cd = Math.max(0, Math.abs(Player.x - Boss.x) - (moveForCue.range || 150));
+                const spd = moveForCue.chargeSpeed || 760;
+                if (Boss.state === "windup") Boss.nextImpactIn = Boss.stateTimer + cd / spd;
+                else if (Boss.state === "active" && !Boss.hitRegistered && (Player.x - Boss.x) * Boss.facing > -40) Boss.nextImpactIn = cd / spd;
             } else if (moveForCue.isCombo) {
                 if (Boss.state === "windup") {
                     Boss.nextImpactIn = Boss.stateTimer;
@@ -333,10 +343,10 @@
                 }
             } else {
                 if (Boss.state === "windup") {
-                    const phaseMod = Config.bossPhase === 2 ? 0.82 : 1.0;
-                    const volSpeedMod = stage.volume === 2 ? 0.78 : stage.volume === 3 ? 0.64 : 1.0;
-                    const activeDur = moveForCue.active * phaseMod * volSpeedMod;
-                    Boss.nextImpactIn = Boss.stateTimer + activeDur * 0.35;
+                    const phaseMod = Config.bossPhase === 2 && !moveForCue.chargeBreak ? 0.82 : 1.0;
+                    const activeDur = moveForCue.active * phaseMod;
+                    const feintAdd = moveForCue.isFeint ? (Boss.feintTriggered ? Boss.feintPauseTimer : (moveForCue.feintPauseDur || 0.25)) : 0;
+                    Boss.nextImpactIn = Boss.stateTimer + feintAdd + activeDur * 0.35;
                 } else if (Boss.state === "active" && !Boss.hitRegistered) {
                     Boss.nextImpactIn = Boss.stateTimer - Boss.stateDur * 0.65;
                 }
@@ -441,14 +451,6 @@
           Boss.y += (Config.groundY - Boss.y) * Math.min(1, dt * 5); // smooth return if interrupted
         }
 
-        // Progressive Difficulty Scaling:
-        // Vol 1 (1-5): Normal speed (0.6s windup)
-        // Vol 2 (6-10): 25% faster windup & aggressive recovery
-        // Vol 3 (11-15): 40% faster windup, instant reactions
-        let volSpeedMod = 1.0;
-        if (stage.volume === 2) volSpeedMod = 0.78;
-        else if (stage.volume === 3) volSpeedMod = 0.64;
-
         if (Boss.state === "windup") {
           Boss.vx *= Math.pow(0.05, dt);
 
@@ -516,7 +518,7 @@
           if (Boss.stateTimer <= 0) {
             Boss.state = "active";
             const phaseMod = Config.bossPhase === 2 ? 0.82 : 1.0;
-            Boss.stateTimer = move.active * phaseMod * volSpeedMod;
+            Boss.stateTimer = move.active * phaseMod;
             if (move.isCombo) { /* v0.8.186 連段的出刀間隔不吃階段／卷數加速，active 被壓短後最後一刀會出不來（第 4 關環劍旋斬、第 8 關三絕劍與魔爪四連、第 9 關青雲斬三連）→ active 至少撐到最後一刀之後 0.08 秒 */
               const n = move.comboTotalHits || 3, iv = move.comboInterval || 0.20;
               const lastAt = n <= 1 ? 0 : iv * (n - 2) + (move.comboLastDelay || iv);

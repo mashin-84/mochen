@@ -24,9 +24,12 @@
       /* v0.8.156 進場閘門：IMGQ 還有圖在下載就讓主角站在入口等，顯示進度；最多等 12 秒（網路太差就先開打，圖之後會補上） */
       function stageArtGate(dt) {
         const pend = IMGQ.pending();
+        const stG = Stages[Boss.stageId];
+        const spKey = stG && ((stG.stances && stG.stances[Boss.stance] && stG.stances[Boss.stance].sprite) || stG.sprite);
+        const spOk = !spKey || !!(BossSprites[spKey] && BossSprites[spKey].ready >= 16);
         Game.loadHoldT = (Game.loadHoldT || 0) + dt;
         let el = document.getElementById("load-hold");
-        if (pend === 0 || Game.loadHoldT > 12) {
+        if ((pend === 0 && spOk) || Game.loadHoldT > 12) {
           Game.loadHold = false; Game.loadHoldT = 0;
           if (el) el.style.display = "none";
           return true;
@@ -71,10 +74,10 @@
           let seen = false;
           try { seen = localStorage.getItem("qingyun_camp_" + Game.hubStage) === "1"; } catch (e) { }
           if (cl && cl.length && !seen) {
-            setTimeout(() => dlgStart(cl, () => {
+            afterRun(0.45, () => dlgStart(cl, () => {
               try { localStorage.setItem("qingyun_camp_" + Game.hubStage, "1"); } catch (e) { }
               hintOnce("hub_go", "向右走進山門，挑戰下一關");
-            }), 450);
+            }));
           }
         }
       }

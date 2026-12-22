@@ -1,15 +1,18 @@
       /* v0.8.210 舊影片過場與剪影登場（CINE／playMovie／startBossCine）已刪除：九關都用 54_director.js 的戰場演出。這裡只留剪影快取、名牌圖與名牌繪製。 */
       const _silCache = new Map();
+      function silClear() { _silCache.clear(); }
       function silImg(img, col) {
         if (!img || !img.naturalWidth) return null;
         const k = img.src + "|" + col;
         let c = _silCache.get(k);
-        if (!c) {
-          c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight;
-          const g = c.getContext("2d"); g.drawImage(img, 0, 0);
-          g.globalCompositeOperation = "source-in"; g.fillStyle = col; g.fillRect(0, 0, c.width, c.height);
-          _silCache.set(k, c);
-        }
+        if (c) { _silCache.delete(k); _silCache.set(k, c); return c; }
+        const w = Math.max(1, Math.round(img.naturalWidth * 0.5));
+        const h = Math.max(1, Math.round(img.naturalHeight * 0.5));
+        c = document.createElement("canvas"); c.width = w; c.height = h;
+        const g = c.getContext("2d"); g.drawImage(img, 0, 0, w, h);
+        g.globalCompositeOperation = "source-in"; g.fillStyle = col; g.fillRect(0, 0, w, h);
+        if (_silCache.size >= 48) _silCache.delete(_silCache.keys().next().value);
+        _silCache.set(k, c);
         return c;
       }
       const CINE_IMG = { bg: {}, name: {} };

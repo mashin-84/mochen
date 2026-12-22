@@ -6,12 +6,12 @@
       const MOVE = { speed: 580, accel: 8500, decel: 7500, turnK: 2.6, airAccel: 5200, airDecel: 2600, jumpBufMs: 130, coyoteMs: 90 };
 
       function bufferAction(actionName) {
-        Player.inputBuffer = { action: actionName, time: performance.now() };
+        Player.inputBuffer = { action: actionName, time: combatNow() };
       }
 
       function executeBuffered() {
         if (!Player.inputBuffer) return;
-        if (performance.now() - Player.inputBuffer.time > 180) {
+        if (combatNow() - Player.inputBuffer.time > 180) {
           Player.inputBuffer = null;
           return;
         }
@@ -36,7 +36,7 @@
           return;
         }
         if (Game.mode === "enter" || inputLocked()) return;
-        if (Player.state === "execution" || Player.state === "hitstun") {
+        if (Player.state === "execution" || Player.state === "hitstun" || (Player.state === "drink" && Player.stateTimer > 0.25)) {
           bufferAction("attack");
           return;
         }
@@ -51,14 +51,14 @@
         Player._atkBuffered = false;
         if (Progress.unlockedStages >= 3) {
           Player.isChargingAttack = true; Player._tapPending = true;
-          Player.attackChargeStartTime = performance.now(); Player._chargeReadyFx = false;
+          Player.attackChargeStartTime = combatNow(); Player._chargeReadyFx = false;
           return;
         }
         doNormalAttack();
       }
 
       const CHARGE_MS = 450, TAP_MS = 120;
-      function chargeReady() { return Player.isChargingAttack && performance.now() - Player.attackChargeStartTime >= CHARGE_MS; }
+      function chargeReady() { return Player.isChargingAttack && combatNow() - Player.attackChargeStartTime >= CHARGE_MS; }
       function chargeShown() { return Player.isChargingAttack && !Player._tapPending; } /* 已進入舉劍蓄力（過了點按判定） */
       function releaseAttackCharge() {
         if (!Player.isChargingAttack) return;
@@ -72,7 +72,7 @@
       function doChargedAttack() {
         Sound.resume();
         Mirror.noteCharge();
-        if (Player.state === "execution" || Player.state === "hitstun") return;
+        if (Player.state === "execution" || Player.state === "hitstun" || (Player.state === "drink" && Player.stateTimer > 0.25)) return;
 
         // 蓄力重擊：消耗 25 體力；體力 < 25 時阻斷並提示
         if (Player.stamina < 25) {
@@ -122,7 +122,7 @@
         if (Game.ultBind) return; /* v0.8.168 大招劍陣鎖身：只能招架 */
         Sound.resume();
         Mirror.noteAttack(); Reader.note("atk");
-        if (Player.state === "execution" || Player.state === "hitstun") {
+        if (Player.state === "execution" || Player.state === "hitstun" || (Player.state === "drink" && Player.stateTimer > 0.25)) {
           bufferAction("attack");
           return;
         }
@@ -209,7 +209,7 @@
           Player.vy = 980;
           Game.afterimages.push({ x: Player.x, y: Player.y, w: Player.w, h: Player.h, alpha: 0.5, color: "#fde047" });
           spawnFloatingText(Player.x, Player.y - 120, "【凌空下劈】", "#fde047", 1.1);
-          if (fxReady("air")) spawnFx("air", 1, Player.x, Config.groundY + 8, { anchor: "b", w: 400, dur: 0.5 });
+          if (fxReady("air")) spawnFx("air", 1, Player.x, PG() + 8, { anchor: "b", w: 400, dur: 0.5 });
           hintOnce("dive", "下落時在敵人頭頂按攻擊＝下劈，架勢傷害更高（每次騰空限一次）");
         } else {
           Player.vx = Player.facing * 200;
@@ -285,6 +285,10 @@
         if (inputLocked()) return;
         Mirror.noteParry(); Reader.note("parry");
         if (Player.state === "execution") return;
+        if (Player.state === "drink" && Player.stateTimer > 0.25) {
+          bufferAction("parry");
+          return;
+        }
         if (Player.state === "hitstun") {
           if (Player.stateTimer > 0.16) {
             Player.state = "idle";
@@ -294,9 +298,9 @@
           }
         }
 
-        const now = performance.now();
+        const now = combatNow();
         /* v0.8.186 連按判定 500ms → 招架姿勢長度（360ms）：姿勢還沒結束就重按才算連按；普通格擋後隔 0.4 秒認真再按下一刀不受罰 */ /* v0.8.183 取消 0.55 秒招架冷卻（原本普通格擋後有 0.19 秒按不出來的死區）：永遠舉得起劍，但 0.5 秒內連按會縮小完美窗口；完美招架後重置 */
-        Player._parrySpam = (Player._lastParryPress && now - Player._lastParryPress < Config.guardStanceMs) ? Math.min(2, (Player._parrySpam || 0) + 1) : 0;
+        Player._parrySpam = (Player._lastParryPress > -90000 && now - Player._lastParryPress < Config.guardStanceMs) ? Math.min(2, (Player._parrySpam || 0) + 1) : 0;
         Player._lastParryPress = now;
 
         Player.state = "parry";
@@ -315,6 +319,10 @@
         if (inputLocked()) return;
         Mirror.noteDash(); Reader.note("dash");
         if (Player.state === "execution") return;
+        if (Player.state === "drink" && Player.stateTimer > 0.25) {
+          bufferAction("dash");
+          return;
+        }
 
         /* v0.8.285 拿掉【替身殘影反切】（受擊中按瞬步瞬移到 Boss 背後）：使用者回報常突然瞬移、不知道為什麼。受擊中按瞬步＝記住，硬直結束後才瞬步 */
         if (Player.state === "hitstun") {
@@ -398,12 +406,13 @@
         if (Game.ultBind) return; /* v0.8.168 大招劍陣鎖身：只能招架 */
         Sound.resume();
         if (inputLocked()) return;
-        if (Player.state === "execution" || Player.state === "hitstun") {
+        if (Player.state === "execution" || Player.state === "hitstun" || (Player.state === "drink" && Player.stateTimer > 0.25)) {
           bufferAction("jump");
           return;
         }
+        if (Player.state === "drink") Player.state = "idle";
 
-        const coyote = Player.y < PG() - 4 && Player.vy >= 0 && !Player._coyoteUsed && Player.canDoubleJump && performance.now() - (Player._groundMs || 0) < MOVE.coyoteMs && Game.plats.length > 0; /* v0.8.186 離地寬限：走出平台邊緣 0.09 秒內按跳仍算第一段跳（只在有平台的關卡有意義） */
+        const coyote = Player.y < PG() - 4 && Player.vy >= 0 && !Player._coyoteUsed && Player.canDoubleJump && combatNow() - (Player._groundMs || -99999) < MOVE.coyoteMs && Game.plats.length > 0; /* v0.8.186 離地寬限：走出平台邊緣 0.09 秒內按跳仍算第一段跳（只在有平台的關卡有意義） */
         if (Player.y >= PG() - 4 || coyote) {
           if (!coyote) Player.y = PG();
           Player._coyoteUsed = coyote;
@@ -421,7 +430,7 @@
           return;
         }
 
-        if (!Player.canDoubleJump && Player.vy > 0) Player._jumpBuf = performance.now(); /* v0.8.186 兩段跳都用完、正在下落時按跳：記住，落地瞬間起跳 */
+        if (!Player.canDoubleJump && Player.vy > 0) Player._jumpBuf = combatNow(); /* v0.8.186 兩段跳都用完、正在下落時按跳：記住，落地瞬間起跳 */
         if (Player.canDoubleJump) {
           Player.canDoubleJump = false;
           Player.vy = -740;
@@ -436,7 +445,7 @@
         if (Game.ultBind) return; /* v0.8.168 大招劍陣鎖身：只能招架 */
         Sound.resume();
         if (inputLocked()) return;
-        if (Player.state === "execution" || Player.state === "hitstun") return;
+        if (Player.state === "execution" || Player.state === "hitstun" || Player.state === "drink") return;
         if (Player.gourds <= 0) {
           spawnFloatingText(Player.x, Player.y - 110, "青雲仙釀已空！", "#94a3b8", 1.0);
           return;
@@ -455,17 +464,16 @@
           healAmount = 500; /* v0.8.159 寧神印記 600 → 500（同步 -100）*/
         }
         Player.stateTimer = drinkDuration;
+        Player._drinkDur = drinkDuration;
+        Player._drinkHeal = healAmount; /* 延遲到喝藥動作過半（51_physics.js）才實際補血，避免零幀取消白嫖 */
         Player.vx = 0;
         Sound.play("gourd", 0.95, 1.0);
 
-        Player.hp = Math.min(Player.maxHp, Player.hp + healAmount);
-        spawnFloatingText(Player.x, Player.y - 120, `飲【青雲仙釀】+${healAmount} 氣血`, "#34d399", 1.2);
         if (fxReady("heal_fx")) { /* v0.8.125 回血特效改生圖 heal_fx：酒氣升騰→綠色光環＋光粒上升→光粒歸入身體（取代程式粒子） */
           const px = Player.x, py = Player.y;
           spawnFx("heal_fx", 1, px, py - 105, { w: 170, dur: 0.55 });
           spawnFx("heal_fx", 2, px, py - 125, { w: 310, dur: drinkDuration * 0.9, follow: () => ({ x: Player.x, y: Player.y - 125 }) });
           spawnFx("heal_fx", 0, px, py + 6, { anchor: "b", w: 230, dur: drinkDuration + 0.25, loop: true, fps: 8, follow: () => ({ x: Player.x, y: Player.y + 6 }) });
-          setTimeout(() => spawnFx("heal_fx", 3, Player.x, Player.y - 90, { w: 280, dur: 0.5, follow: () => ({ x: Player.x, y: Player.y - 90 }) }), Math.max(150, drinkDuration * 650));
         } else {
         for (let i = 0; i < 20; i++) {
           Game.particles.push({
@@ -489,7 +497,7 @@
         Boss.vx = 0;
 
         Player.x = Boss.x + Boss.facing * 70;
-        Player.y = Config.groundY;
+        Player.y = Boss.y;
         Player.vx = 0;
         Player.vy = 0;
         Player.invulnTimer = 0.45;
@@ -612,20 +620,20 @@
           spawnSparks(Boss.x, Boss.y - 65, "execution", Player.facing);
 
           // 第二段定格與震屏 (延遲 140ms)
-          setTimeout(() => {
+          afterRun(0.14, () => {
             Sound.play("execution", 1.0, 1.35);
             triggerHitstop(7);
             triggerShake(-Player.facing, 0.35, 34, 0.28);
             spawnSparks(Boss.x, Boss.y - 75, "execution", -Player.facing);
-          }, 140);
+          });
 
           // 第三段終極裂空定格與大震屏 (延遲 280ms)
-          setTimeout(() => {
+          afterRun(0.28, () => {
             Sound.play("execution", 1.0, 0.88);
             triggerHitstop(12);
             triggerShake(Player.facing, 0, 42, 0.55);
             spawnSparks(Boss.x, Boss.y - 60, "execution", Player.facing);
-          }, 280);
+          });
 
           Boss.posture = 0;
           if (Boss.hp - execDmg > 0) {
@@ -659,9 +667,9 @@
             spawnFloatingText(Boss.x, Boss.y - 155, `一劍青雲 -${execDmg}`, "#ef4444", 1.5);
             spawnFloatingText(Boss.x, Boss.y - 185, "【一劍青雲・極】天誅伏魔！", "#fde047", 1.6);
             setTelemetry("★【一劍青雲・極】終局三絕裂空！大敵伏誅，戰績結算繪卷展開！");
-            setTimeout(() => {
+            afterRun(2.5, () => {
               handleStageClear(Boss.stageId);
-            }, 2500);
+            });
           }
         } else {
           // 未解鎖時（Progress.unlockedStages < 5）：維持原版單段處決演出與結算
@@ -732,9 +740,9 @@
             spawnFloatingText(Boss.x, Boss.y - 145, `一劍青雲 -${execDmg}`, "#ef4444", 1.4);
             spawnFloatingText(Boss.x, Boss.y - 175, "【一劍青雲】守關大敵伏誅！", "#fde047", 1.45);
             setTelemetry("★ 終局忍殺！本關大捷，戰績結算繪卷展開！");
-            setTimeout(() => {
+            afterRun(2.4, () => {
               handleStageClear(Boss.stageId);
-            }, 2400);
+            });
           }
         }
       }
@@ -831,7 +839,7 @@
       /* v0.8.0 完美閃避：瞬步無敵期間剛好吃掉一次攻擊 → 短暫慢動作＋回體力（冷卻 8 秒，避免變成無腦閃） */
       let lastPerfectDodgeMs = -99999;
       function perfectDodgeFx(label, stamina) {
-        const now = performance.now();
+        const now = combatNow();
         Player.stamina = Math.min(Player.maxStamina, Player.stamina + stamina);
         if (now - lastPerfectDodgeMs < 8000) return;
         lastPerfectDodgeMs = now;
@@ -868,7 +876,7 @@
           }
 
           if (Boss.perilType === "thrust" && Player.state === "parry") {
-            const el = performance.now() - Player.parryStartMs;
+            const el = combatNow() - Player.parryStartMs;
             const windowLimit = getParryWindowMs(true);
             if (el <= windowLimit) {
               doPerfectDeflect(cx, cy, dir, el, 26);
@@ -883,10 +891,10 @@
         if (Player.invulnTimer > 0) { if (Player.state === "dash") perfectDodgeFx("【完美閃避】", 8); return; }
 
         if (Player.state === "parry") {
-          let el = Math.max(1, Math.round(performance.now() - Player.parryStartMs));
+          let el = Math.max(1, Math.round(combatNow() - Player.parryStartMs));
           const currentWindow = getParryWindowMs(false);
           /* v0.8.7 連段招架：剛完美招架後 270ms 內的下一刀，只要還舉著劍就算完美（連段不必每刀重按；最後一刀「遲刃」超過 270ms 仍要重新按） */
-          if (Player.lastDeflectMs && performance.now() - Player.lastDeflectMs <= 300) el = Math.min(el, currentWindow);
+          if (Player.lastDeflectMs > -90000 && combatNow() - Player.lastDeflectMs <= 300) el = Math.min(el, currentWindow);
 
           if (el <= currentWindow) {
             doPerfectDeflect(cx, cy, dir, el, move.parryPostureDmg || 22);
@@ -918,13 +926,13 @@
       }
 
       function doPerfectDeflect(cx, cy, dir, el, postureGain) {
-        Player.parryCooldown = 0; Player._parrySpam = 0; Player._lastParryPress = 0; /* v0.8.183 彈成功：連按懲罰歸零（連段招架照常） */
+        Player.parryCooldown = 0; Player._parrySpam = 0; Player._lastParryPress = -99999; /* v0.8.183 彈成功：連按懲罰歸零（連段招架照常） */
         feel("parry", dir); /* 定格、震屏、震動、雙方閃白 → 回饋表 FEEL */ inkBurst(cx, cy, 150, 0.28);
         // 完美招架不耗體力，且即刻恢復 20 劍勢體力！
         Player.stamina = Math.min(Player.maxStamina, Player.stamina + 20);
         Player.vx = dir * 140;
-        const nowD = performance.now();
-        const chained = Player.lastDeflectMs && nowD - Player.lastDeflectMs <= 300 && Player.state === "parry";
+        const nowD = combatNow();
+        const chained = Player.lastDeflectMs > -90000 && nowD - Player.lastDeflectMs <= 300 && Player.state === "parry";
         Player.lastDeflectMs = nowD;
         Player.chainCount = chained ? (Player.chainCount || 1) + 1 : 1;
         if (Player.state === "parry") Player.stateTimer = Math.max(Player.stateTimer, 0.28); /* 完美招架後舉劍多撐一會兒，接得住連段的下一刀 */
@@ -976,6 +984,7 @@
         Player.hurtInv = 0.7;
         Player.state = "hitstun";
         Player.stateTimer = 0.28;
+        Player._drinkHeal = 0;
         Player.vx = dir * 370;
         Player.flashFrames = 2;
 
@@ -1004,7 +1013,7 @@
           hapticBuzz([80, 40, 120]);
           showBanner("問心失敗", "元神潰散・重整再戰", 1700, "#f87171");
           const sid = Boss.stageId;
-          setTimeout(() => { if (Game.defeated) Easy.offer(sid, () => { if (Game.defeated) loadStage(sid, { skipPre: true }); }); }, 1900); /* v0.8.239 連輸 3 次先問要不要開護心 */
+          afterRun(1.9, () => { if (Game.defeated) Easy.offer(sid, () => { if (Game.defeated) loadStage(sid, { skipPre: true }); }); }); /* v0.8.239 連輸 3 次先問要不要開護心 */
         }
       }
 
@@ -1017,42 +1026,45 @@
 
         const rainSfx = traj === "vertical" && bsfx("swordRain"); /* v0.8.67 垂落飛劍整串一個音；直線飛劍每把各一個 */
         if (!rainSfx && !(traj !== "vertical" && Stages[Boss.stageId].sfx && Stages[Boss.stageId].sfx.swordFly)) Sound.play("flysword", 0.8, 1.1);
+        const fireOne = (i) => {
+          if (Boss.hp <= 0) return;
+          Boss._kickMs = performance.now(); /* v0.8.72 每射一把，Boss 身體往前一頓（dfm.kick） */
+          const dir = Boss.facing;
+          let sx = Boss.x + dir * (m && m.bulletX ? Math.min(m.bulletX, Math.max(30, Math.abs(Player.x - Boss.x) - 50)) : 30); /* v0.8.66 bulletX：劍尖從手前方出發（主角太近時退回 30） */
+          let sy = (m && m.bulletY) ? Boss.y + m.bulletY[i % m.bulletY.length] : Boss.y - 55 + (i - 1) * 22; /* v0.8.65 bulletY：每把飛劍相對腳底的高度 */
+          let svx = dir * speed;
+          let svy = 0;
+
+          if (traj === "vertical") {
+            sx = Player.x + (i - (count - 1) / 2) * 130;
+            sy = 20;
+            svx = 0;
+            svy = speed * 1.1;
+          } else if (traj === "parabola") {
+            sx = Boss.x + dir * 40;
+            sy = Boss.y - 65;
+            svx = dir * (speed * 0.65);
+            svy = -420 + i * 80;
+          }
+
+          Game.flyingSwords.push({
+            x: sx,
+            y: sy,
+            vx: svx,
+            vy: svy,
+            dir: dir,
+            damage: damage,
+            reflected: false,
+            life: 2.5,
+            color: bColor,
+            trajectory: traj,
+            kind: (m && m.bulletKind) || null
+          });
+          if (!rainSfx && !(traj !== "vertical" && bsfx("swordFly"))) Sound.play("flysword", 0.7, 0.95 + i * 0.1);
+        };
+        const gap = (m && m.bulletGap) || 0.2; /* v0.8.72 bulletGap：每把飛劍間隔秒數 */
         for (let i = 0; i < count; i++) {
-          setTimeout(() => {
-            if (Boss.hp <= 0) return;
-            Boss._kickMs = performance.now(); /* v0.8.72 每射一把，Boss 身體往前一頓（dfm.kick） */
-            const dir = Boss.facing;
-            let sx = Boss.x + dir * (m && m.bulletX ? Math.min(m.bulletX, Math.max(30, Math.abs(Player.x - Boss.x) - 50)) : 30); /* v0.8.66 bulletX：劍尖從手前方出發（主角太近時退回 30） */
-            let sy = (m && m.bulletY) ? Boss.y + m.bulletY[i % m.bulletY.length] : Boss.y - 55 + (i - 1) * 22; /* v0.8.65 bulletY：每把飛劍相對腳底的高度 */
-            let svx = dir * speed;
-            let svy = 0;
-
-            if (traj === "vertical") {
-              sx = Player.x + (i - (count - 1) / 2) * 130;
-              sy = 20;
-              svx = 0;
-              svy = speed * 1.1;
-            } else if (traj === "parabola") {
-              sx = Boss.x + dir * 40;
-              sy = Boss.y - 65;
-              svx = dir * (speed * 0.65);
-              svy = -420 + i * 80;
-            }
-
-            Game.flyingSwords.push({
-              x: sx,
-              y: sy,
-              vx: svx,
-              vy: svy,
-              dir: dir,
-              damage: damage,
-              reflected: false,
-              life: 2.5,
-              color: bColor,
-              trajectory: traj,
-              kind: (m && m.bulletKind) || null
-            });
-            if (!rainSfx && !(traj !== "vertical" && bsfx("swordFly"))) Sound.play("flysword", 0.7, 0.95 + i * 0.1);
-          }, i * ((m && m.bulletGap) || 0.2) * 1000); /* v0.8.72 bulletGap：每把飛劍間隔秒數 */
+          if (i === 0) fireOne(0);
+          else afterSim(i * gap, () => fireOne(i));
         }
       }

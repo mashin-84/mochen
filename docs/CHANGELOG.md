@@ -5,6 +5,23 @@
 
 ## 最新版本
 
+**v0.8.303 全專案健檢優化（修 Bug、清廢圖、分層預載、切關釋放貼圖、拆 `57_gult.js`）**
+- **修 Bug（暫停、時序、手感、平台）**：
+  - `src/30_state.js`、`src/90_input.js`、`src/91_main.js`：加入戰鬥時鐘 `Game.combatMs`（`combatNow()`，暫停與頓幀凍結）與可清零計時器 `afterSim`／`afterRun`／`clearRunTimers`（取代散落的 `setTimeout`，避免換關／重打殘留觸發）；補上 `keydown` 的 `Game.paused` 守衛；移除 `#btn-audio-toggle`、`#btn-fullscreen` 重複監聽器，靜音鈕改同步更新圖示與文字、全螢幕鈕改切換進出；開場序章延至 `#boot-loading` 揭開後再跳出，不再被遮擋。
+  - `src/40_player.js`、`src/51_physics.js`、`src/52_illusion.js`、`src/53_parts.js`、`src/55_ult.js`、`src/62_hub.js`、`src/70_fx.js`、`src/80_flow.js`：回生酒改為飲至 ~0.65s 才實際回血（受擊會中斷 `_drinkHeal`、防止連喝或普攻／招架／瞬步取消）；移除 `updatePhysics` 頂端重複的 `updateCamera` 與重複的 `scarfNodes`／`inkBambooLeaves` 更新；主角灰塵／落地／反擊圈／陰影統一使用 `PG()`（`drawSpriteShadow` 補第 8 參數 `groundY`）；`spawnProjectiles` 第一發即時射出；`stageArtGate` 同步確認 `BossSprites` 就緒數 ≥ 16；`lastPerfectDodgeMs`／`parryStartMs`／`lastDeflectMs`／`_lastParryPress` 改 `-99999` 哨兵值並在 `loadStage` 重置。
+  - `src/50_boss_ai.js`：修正 `Boss.nextImpactIn`（`isLeap`／`isCharge`／`isFeint`）並移除遺留 `volSpeedMod` 加速（使卷二／三 `active` 嚴格照招式表時間）。
+- **清廢棄素材與渲染優化**：
+  - 刪除第 5 關 `assets/boss5/`（20 檔）與 `assets/boss5b/`（32 檔）共 **52 張**已被 `sm_*` 取代的舊圖（省約 1.9 MB 磁碟空間、~107 MB 解碼 RGBA），並同步清除 `src/21_stages.js` 對應廢棄 `frames`／`extras`／`spriteExtras`。
+  - `src/60_render.js`：視差層暗化由每幀 `ctx.filter = brightness(...)` 改為 `_dimLayerCache` 離屏快取；殘影繪製補回原圖寬高。
+  - `src/61_cine.js`：`silImg` 縮至半解析度、加 LRU 上限 48 與 `silClear()`。
+  - `src/64_draw_boss.js`：`opaqueTop`／`opaqueH` 共用單張 1/4 解析度離屏畫布並快取 `_opH`。
+- **分層預載與切關釋放**：
+  - `src/91_main.js`：新增 `isBootEssential(rel, stageId)`，開頭預載僅阻塞核心共用＋目前關卡素材（`window.caches` 不可用時直接略過），其餘素材由 `bgPreloadRest` 以 2 條低優先 worker 在背景補完（下一關優先，戰鬥中每檔讓出 180ms）。
+  - `src/80_flow.js`：抽出 `collectStageDeps(stageId)` 並新增 `evictUnusedStageArt(stageId)`，切關時清除無用 `BossSprites`、`BG_ART`（保留營地）、`FXS`（保留 `COMMON_FX`）、`CINE_IMG.name`、剪影／暗化快取、`BOSS_XF`、`SWORD_GHOSTS`。
+- **模組拆分與清死碼**：
+  - `src/57_gult.js`（1,177 行）拆分為 `57_gult_core.js`、`57a_ult_s3.js`、`57b_ult_s4.js`、`57c_ult_s5.js`、`57d_ult_s6_9.js`，同步更新 `src/manifest.txt` 與 `CLAUDE.md`；移除死碼 `stage.shell`／`platHighHit`；修正 `drawGultWorld` 剪影繪製尺寸與 `ultHardBlock` 改用 `combatNow()`。
+- **驗證**：`build.py --check`、JS 語法檢查與 Python Playwright（啟動、6 項 Bug 回歸、切關釋放重進、9 關 smoke＋大招測試）通過。音效聽感、操作手感與手機震動／效能請使用者實測。
+
 **v0.8.302 霸體重招來得及反應（使用者實測：看到藍圈反應過來就來不及蓄力或格擋，只能瞬步）**
 - 查證：可蓄力斬反制的霸體招（`chargeBreak`）起手 1.1 秒，但二階段一律 ×0.82＝0.90 秒；反應 0.3＋蓄滿 0.45 後，二階段只剩約 0.15 秒可等時機放開；藍圈是不會縮的盾圈，看不出何時出手。
 - A：`21_stages.js` 霸體招起手下限 1.1→1.4；`50_boss_ai.js` `triggerBossMove` 二階段 0.82 倍對 `chargeBreak` 不套用（一、二階段都是 1.4，無頭量測確認）。反應＋蓄滿後還有約 0.65 秒可等時機。

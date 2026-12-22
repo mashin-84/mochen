@@ -3,7 +3,8 @@
        * ========================================================================= */
       /* v0.8.156 掃描 Stages[n]（含姿態、部位）與 DIR_CFG[n] 所有字串：對得上 assets 檔名的圖就先載。
        * 字串若是資料夾名（boss5b 等）就當角色圖資料夾，其他字串在這些資料夾、fx、bg 裡找同名檔。 */
-      function prefetchStageArt(stageId) {
+      const COMMON_FX = new Set(["slash", "air", "spark", "mark", "scene", "exec", "exec2", "ink", "ink2", "heavyhit", "heavyhitgif", "exec_t1", "exec_t2", "pips_a", "pips_b", "campfire", "xtz", "xtz_star", "xtz_shield", "heal_fx", "peril_aura", "mc_charge", "cue", "land", "ult", "gathergif"]);
+      function collectStageDeps(stageId) {
         const strs = new Set(), seen = new Set();
         const walk = (o, dep) => {
           if (dep > 10 || o == null) return;
@@ -12,9 +13,32 @@
           seen.add(o);
           for (const k in o) walk(o[k], dep + 1);
         };
-        walk(Stages[stageId], 0);
+        const st = Stages[stageId];
+        walk(st, 0);
         if (typeof DIR_CFG !== "undefined") walk(DIR_CFG[stageId], 0);
-        const dirs = [...strs].filter(s => ASSET_DIRS.has(s) && /^boss/.test(s));
+        const dirs = new Set([...strs].filter(s => ASSET_DIRS.has(s) && /^boss/.test(s)));
+        if (st && st.sprite) dirs.add(st.sprite);
+        if (st && st.stances) Object.values(st.stances).forEach(s => { if (s && s.sprite) dirs.add(s.sprite); });
+        const bgs = new Set(), fxs = new Set();
+        if (st && st.fxSheets) st.fxSheets.forEach(k => fxs.add(k));
+        if (st && st.bg) bgs.add(st.bg);
+        if (st && st.bgSky) bgs.add(st.bgSky);
+        if (st && st.layers) st.layers.forEach(L => { if (L && L.img) bgs.add(L.img); });
+        strs.forEach(s => {
+          if (s.indexOf("/") > 0) {
+            if (ASSET_IMGS.has(s)) {
+              if (s.indexOf("fx/") === 0) fxs.add(s.slice(3));
+              else if (s.indexOf("bg/") === 0) bgs.add(s.slice(3));
+            }
+            return;
+          }
+          if (ASSET_IMGS.has("fx/" + s)) fxs.add(s);
+          if (ASSET_IMGS.has("bg/" + s)) bgs.add(s);
+        });
+        return { strs, dirs, bgs, fxs };
+      }
+      function prefetchStageArt(stageId) {
+        const { strs, dirs } = collectStageDeps(stageId);
         strs.forEach(s => {
           if (s.indexOf("/") > 0) { if (ASSET_IMGS.has(s)) { if (s.indexOf("fx/") === 0) fxSheet(s.slice(3)); else if (s.indexOf("bg/") === 0) getBgArt(s.slice(3)); else new Image().src = "assets/" + s + ".webp"; } return; }
           if (ASSET_IMGS.has("fx/" + s)) fxSheet(s);
@@ -22,9 +46,50 @@
           dirs.forEach(d => { if (ASSET_IMGS.has(d + "/" + s)) getBossSprite(d, [s]); });
         });
       }
+      function evictUnusedStageArt(stageId) {
+        if (!Game._loadedStage || Game._loadedStage === stageId) return;
+        const { dirs, bgs, fxs } = collectStageDeps(stageId);
+        const dropImg = (im) => { if (im && im.src) { try { im.src = ""; } catch (e) { } } };
+        Object.keys(BossSprites).forEach(k => {
+          if (dirs.has(k)) return;
+          const sp = BossSprites[k];
+          if (sp) {
+            if (sp.imgs) Object.values(sp.imgs).forEach(dropImg);
+            if (sp.walk) sp.walk.forEach(dropImg);
+            if (sp.idle) sp.idle.forEach(dropImg);
+            if (sp.down) sp.down.forEach(dropImg);
+          }
+          delete BossSprites[k];
+        });
+        Object.keys(BG_ART).forEach(k => {
+          if (k === "camp" || k.startsWith("hub_") || bgs.has(k)) return;
+          dropImg(BG_ART[k] && BG_ART[k].img);
+          delete BG_ART[k];
+        });
+        Object.keys(FXS).forEach(k => {
+          if (COMMON_FX.has(k) || fxs.has(k)) return;
+          dropImg(FXS[k] && FXS[k].img);
+          delete FXS[k];
+        });
+        const keepName = Stages[stageId] && Stages[stageId].introName;
+        if (CINE_IMG && CINE_IMG.name) {
+          Object.keys(CINE_IMG.name).forEach(k => {
+            if (k === keepName) return;
+            dropImg(CINE_IMG.name[k] && CINE_IMG.name[k].img);
+            delete CINE_IMG.name[k];
+          });
+        }
+        silClear();
+        clearDimLayerCache();
+        BOSS_XF.prev = BOSS_XF.img = null;
+        SWORD_GHOSTS.length = 0;
+      }
       function loadStage(stageId, opts) {
         const stage = Stages[stageId];
         if (!stage) return;
+        clearRunTimers();
+        evictUnusedStageArt(stageId);
+        Game._loadedStage = stageId;
         if (opts && opts.hub) { if (HUB_BGM) Music.play(HUB_BGM); else Music.fadeOut(); }
         else if (STAGE_BGM[stageId]) Music.play(STAGE_BGM[stageId]);
         else Music.fadeOut();
@@ -89,6 +154,15 @@
         Player.tishenActive = false;
         Player.parryCooldown = 0;
         Player.atkCd = 0;
+        Game.combatMs = 0;
+        lastPerfectDodgeMs = -99999;
+        Player.parryStartMs = -99999;
+        Player.lastDeflectMs = -99999;
+        Player._lastParryPress = -99999;
+        Player._drinkHeal = 0;
+        Player._drinkDur = 0;
+        Player.isChargingAttack = false;
+        Player._tapPending = false;
 
         Game.particles = [];
         Game.shockwaves = [];
@@ -258,7 +332,7 @@
         if (Game.bossDeath) {
           Game.bossDeath.out = true;
           Game.bossDeath.t0 = performance.now();
-          setTimeout(cb, 2100);
+          afterRun(2.1, cb);
         } else {
           cb();
         }

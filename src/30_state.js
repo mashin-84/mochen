@@ -73,6 +73,10 @@ const Config = {
         ultDim: 0,
         slowT: 0,
         slowScale: 1,
+        combatMs: 0,
+        simTimers: [],
+        runTimers: [],
+        runId: 0,
         _wasAir: false,
         _dustAcc: 0,
         _prevPState: "idle",
@@ -85,6 +89,23 @@ const Config = {
         executionLines: [],
         clones: []
       };
+
+      function combatNow() { return Game.combatMs; }
+      function afterSim(sec, fn) { Game.simTimers.push({ t: Math.max(0, sec), fn }); }
+      function afterRun(sec, fn) { Game.runTimers.push({ t: Math.max(0, sec), fn }); }
+      function clearRunTimers() { Game.runId++; Game.simTimers.length = 0; Game.runTimers.length = 0; }
+      function tickTimerList(list, dt) {
+        if (!list || !list.length) return;
+        const rid = Game.runId, ready = [];
+        for (let i = list.length - 1; i >= 0; i--) {
+          list[i].t -= dt;
+          if (list[i].t <= 0) { ready.push(list[i].fn); list.splice(i, 1); }
+        }
+        for (let i = ready.length - 1; i >= 0; i--) {
+          if (Game.runId !== rid) break;
+          ready[i]();
+        }
+      }
 
       const Player = {
         x: 960,
@@ -108,7 +129,7 @@ const Config = {
         comboWindow: 0,
         attackHitRegistered: false,
 
-        parryStartMs: 0,
+        parryStartMs: -99999,
         riposteTimer: 0,
         invulnTimer: 0,
         hurtInv: 0,
@@ -117,7 +138,10 @@ const Config = {
         canDoubleJump: true,
         canAirDash: true,
         airAtkUsed: false,
-        lastDeflectMs: 0,
+        lastDeflectMs: -99999,
+        _lastParryPress: -99999,
+        _drinkHeal: 0,
+        _drinkDur: 0,
         chainCount: 0,
         isAirAtk: false,
         isDive: false,

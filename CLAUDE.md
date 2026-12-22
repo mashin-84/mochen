@@ -78,7 +78,7 @@
 - **戰場上導演演出**（登場／階段轉換，取代影片）：`54_director.js`（`DIR_CFG[n] = {intro, phase, form, phase3, p2Aura}`、`dirStart`／`dirUpdate`／`dirEnd`／`dirBurst`、各 kind 的 step：drop／mirror／dash／graveyard／formtrans／descend／wolf／morph、`drawDirWorld`、`stMovie`）。**新增登場 kind 時，要把它加進 `src/80_flow.js` 的 `_introHide` 清單（登場前 Boss 不可站在場上）**。
 - **招牌大招**（演出型，每關一招）：`55_ult.js`（`ULT_CFG[種類]` 時間軸、`ultStart`／`ultUpdate`／`ultWavesTick`／`drawUltWorld`／`drawUltTop`），招式資料 `moves.X.ult = "種類"`；**齒輪「大招測試」**直接進二階段放大招，新關做好後加 `Stages[n].sigMove = "招式鍵"`（一關多招／一階段大招用 `sigMoves:[{move,phase,stance}]`）就會列出；招牌大招有 15 秒冷卻（`Boss._sigNext`）。特效貼地用 `groundFxY(sheet,row,h)`（`70_fx.js` 的 `FX_FOOT` 表要補新圖各列的腳底 y）。
 - **雙 Boss 同伴**（第 6 關）：`56_partner.js`（`Stages[6].partner`、`partnerUpdate`／`partnerTryHit`、血池 `Stages[n].pools`）。
-- **灰盒大招與關卡機制**（第 4～9 關）：`57_gult.js`（`GULT[種類]` 時間軸、`guStrike`／`guWave`、`ultHardBlock` 大招次佳解＝完美招架硬接 25%、`mechTick` 金光盾／三階段 `mechPhase3Intercept`、平台 `Game.plats`＋`PG()`＝主角腳下地面，主角相關「是否在地面」一律用 `PG()`）。
+- **灰盒大招與關卡機制**（第 3～9 關）：`57_gult_core.js`（核心 `GU`、`guStrike`／`guWave`、`ultHardBlock` 大招次佳解＝完美招架硬接 25%、`mechTick` 金光盾／三階段 `mechPhase3Intercept`、平台 `Game.plats`＋`PG()`＝主角腳下地面，主角相關「是否在地面」一律用 `PG()`）、`57a_ult_s3.js`（第 3 關）、`57b_ult_s4.js`（第 4 關）、`57c_ult_s5.js`（第 5 關）、`57d_ult_s6_9.js`（第 6～9 關）。
 - **超大型部位戰**（第 7 關玄武）：`58_colossus.js`（`Stages[7].colossus`、`xwAI`／`xwTick`／`xwTryHit`、`drawXwBack`／`drawXwFront`）。
 - **主角性能固定**（v0.8.183～185）：招架 150ms、普攻不扣劍勢、招架無冷卻但連按縮窗口（`PARRY_SPAM_K`）；心印 `SEALS_FROZEN`、通關回響 `ECHOES_FROZEN` 已封存（原問心印架勢 ×2 併入基準）。
 - **手機調參面板**（v0.8.237）：`src/12_tune.js` 的 `TUNE_DEFS`＋`Tune.v("鍵")`（齒輪 → 🎚 手感調參，存 `qingyun_tune`，「複製數值」貼回給 Claude 寫成正式值）；新招的關鍵時間都要加進去。頓幀微震 `hsShake`（`30_state.js`）。

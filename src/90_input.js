@@ -3,6 +3,7 @@
        * ========================================================================= */
       window.addEventListener("keydown", (e) => {
         if (e.repeat) return;
+        if (Game.paused) return;
         const c = e.code;
         if (c === "KeyA" || c === "ArrowLeft") {
           Keys.left = true; Keys.last = -1;
@@ -87,6 +88,7 @@
       function clearAllInputStates() {
         Keys.left = false;
         Keys.right = false;
+        if (typeof Player !== "undefined") { Player.isChargingAttack = false; Player._tapPending = false; }
         const ids = [
           "touch-left", "touch-right", "touch-attack", "touch-parry",
           "touch-dash", "touch-jump", "touch-gourd", "touch-assist"
@@ -128,10 +130,7 @@
         });
       });
 
-      const btnAudio = document.getElementById("btn-audio-toggle");
-      if (btnAudio) btnAudio.addEventListener("click", () => { Sound.muted = !Sound.muted; btnAudio.textContent = Sound.muted ? "🔇 劍鳴：靜" : "🔊 劍鳴"; });
-
-      // handled in menu
+      // #btn-audio-toggle and #btn-fullscreen are handled in 91_main.js
 
       document.querySelectorAll(".assist-seal-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -279,16 +278,6 @@
         btnForceLandscape.addEventListener("click", requestFullscreenAndLockLandscape);
       }
 
-      if (btnFull) {
-        btnFull.addEventListener("click", () => {
-          if (!document.fullscreenElement) {
-            requestFullscreenAndLockLandscape();
-          } else {
-            if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
-          }
-        });
-      }
-
       window.addEventListener("pointerdown", () => {
         lockLandscapeOrientation();
       }, { once: true });
@@ -306,6 +295,8 @@
           simDt = dt * Game.slowScale;
           if (Game.slowT <= 0) Game.slowScale = 1;
         }
+        tickTimerList(Game.runTimers, dt);
+        if (!(Game.hitstopT > 0)) Game.combatMs += dt * 1000;
         try { updatePhysics(simDt); render(); }
         catch (e) { if (!loop._err) { loop._err = 1; console.error("loop error", e); } try { if (ctx.reset) ctx.reset(); else ctx.restore(); } catch (e2) { } } /* v0.8.60 單幀出錯不再中斷迴圈（以前會整個遊戲卡死） */
         raf = requestAnimationFrame(loop);

@@ -5,7 +5,7 @@
       const CHG = { motes: [], last: 0 };
       function chargeInfo() {
         if (!chargeShown()) return null;
-        const el = performance.now() - Player.attackChargeStartTime, cp = Math.min(1, el / 450), f = Player.facing, k = MC_SCALE, by = Player.y + GROUND_SINK;
+        const el = combatNow() - Player.attackChargeStartTime, cp = Math.min(1, el / 450), f = Player.facing, k = MC_SCALE, by = Player.y + GROUND_SINK;
         const hx = Player.x + f * (480 - 450) * k, hy = by + (90 - 529) * k, tx = Player.x + f * (265 - 450) * k, ty = by + (105 - 529) * k;
         return { el, cp, ready: cp >= 1, hx, hy, tx, ty, bx: (hx + tx) / 2, by: (hy + ty) / 2, blade: Player._mcFrame === "38_hv_a" };
       }
@@ -80,7 +80,7 @@
           ctx.globalAlpha = 0.35 + 0.35 * Math.abs(Math.sin(performance.now() / 90));
           ctx.strokeStyle = "#fde047"; ctx.lineWidth = 3;
           ctx.beginPath();
-          ctx.ellipse(Player.x, Config.groundY + 3, 26 + 46 * k, 6 + 8 * k, 0, 0, Math.PI * 2);
+          ctx.ellipse(Player.x, PG() + 3, 26 + 46 * k, 6 + 8 * k, 0, 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
         }
@@ -126,8 +126,8 @@
           } else if (Player.state === "parry") {
             frame = "13_parry";
             if (has("29_parry_a") && has("30_parry_b")) { /* v0.8.98 招架：預備（前 90ms，涵蓋完美窗口）→ 架開（剛彈開時一律用架開格） */
-              const nowT = performance.now();
-              frame = (Player.lastDeflectMs && nowT - Player.lastDeflectMs < 220) || nowT - Player.parryStartMs >= 90 ? "30_parry_b" : "29_parry_a";
+              const nowT = combatNow();
+              frame = (Player.lastDeflectMs > -90000 && nowT - Player.lastDeflectMs < 220) || nowT - Player.parryStartMs >= 90 ? "30_parry_b" : "29_parry_a";
             }
           } else if (Player.state === "attack" && Player.isDive) {
             frame = "08_fall";
@@ -142,7 +142,7 @@
             }
           } else if (chargeShown()) {
             frame = "12_charge";
-            if (has("38_hv_a") && performance.now() - Player.attackChargeStartTime >= 150) frame = "38_hv_a"; /* v0.8.98 蓄力後段：高舉過頭（v0.8.208 蓄滿後維持此格直到放開） */
+            if (has("38_hv_a") && combatNow() - Player.attackChargeStartTime >= 150) frame = "38_hv_a"; /* v0.8.98 蓄力後段：高舉過頭（v0.8.208 蓄滿後維持此格直到放開） */
           } else if (isAirborne) {
             frame = Player.vy < 0 ? "07_jump" : "08_fall";
             if (Player.vy < 0 && PG() - Player.y < 40 && has("32_jump_a")) frame = "32_jump_a"; /* v0.8.98 起跳蹲蓄（離地前 40px） */
@@ -155,7 +155,7 @@
             }
           } else {
             frame = Math.floor(performance.now() / 600) % 2 === 0 ? "01_idle1" : "02_idle2";
-            const pSince = performance.now() - Player.parryStartMs;
+            const pSince = combatNow() - Player.parryStartMs;
             if (has("31_parry_c") && pSince >= Config.guardStanceMs && pSince < Config.guardStanceMs + 170) frame = "31_parry_c"; /* v0.8.98 招架收勢（架勢結束後 170ms） */
             else if (MCI_READY === MCI_N) { /* v0.8.97 待機影片格：相鄰兩格淡入淡出 */
               const ph = ((performance.now() / 1000) % MCI_PERIOD) / MCI_PERIOD * MCI_N, i0 = Math.floor(ph) % MCI_N;
@@ -182,7 +182,7 @@
           }
 
           drawChargeBack();
-          if (!drawSpriteShadow(playerImg, Player.x, 529, MC_SCALE * (MC_FRAME_SCALE[frame] || 1), Player.facing, PG() - Player.y)) playerEllipse();
+          if (!drawSpriteShadow(playerImg, Player.x, 529, MC_SCALE * (MC_FRAME_SCALE[frame] || 1), Player.facing, PG() - Player.y, 1, PG())) playerEllipse();
           ctx.save();
           if (Player.flashFrames > 0) ctx.filter = "brightness(2.5)";
           { const hs = hsShake("player"); ctx.translate(Player.x + hs.x, Player.y + GROUND_SINK + hs.y); }
@@ -247,7 +247,7 @@
         // 蓄力劍身漸亮視覺反饋 (D 項要求)
         let swordColor = isFlashing ? "#ffffff" : Player.riposteTimer > 0 ? "#fde047" : "#bae6fd";
         if (chargeShown()) {
-          const cp = Math.min(1.0, (performance.now() - Player.attackChargeStartTime) / 450);
+          const cp = Math.min(1.0, (combatNow() - Player.attackChargeStartTime) / 450);
           swordColor = cp >= 1.0 ? "#fef08a" : `rgba(${Math.round(186 + 70 * cp)}, ${Math.round(230 + 25 * cp)}, 253, 1)`;
           ctx.shadowColor = cp >= 1.0 ? "#fde047" : "#38bdf8";
           ctx.shadowBlur = 10 + Math.round(26 * cp);
@@ -262,7 +262,7 @@
 
         // 蓄力圓形進度環視覺提示 (D 項要求)
         if (chargeShown()) {
-          const cp = Math.min(1.0, (performance.now() - Player.attackChargeStartTime) / 450);
+          const cp = Math.min(1.0, (combatNow() - Player.attackChargeStartTime) / 450);
           ctx.save();
           ctx.lineWidth = 3.5;
           const noSt = Player.stamina < 25; /* v0.8.208 劍勢不足：環變灰（放開也出不了蓄力斬） */
@@ -276,8 +276,8 @@
         }
 
         if (Player.state === "parry") {
-          const el = performance.now() - Player.parryStartMs;
-          const isPerf = el <= Config.parryWindowMs;
+          const el = combatNow() - Player.parryStartMs;
+          const isPerf = el <= getParryWindowMs(false);
           ctx.save();
           ctx.strokeStyle = isPerf ? "#fde047" : "rgba(180, 83, 9, 0.65)";
           ctx.lineWidth = isPerf ? 4.5 : 2.5;

@@ -23,12 +23,10 @@
             leaf.x = Math.random() * Config.worldWidth;
           }
         }
-        updateCamera(dt, false);
-
         // Pause active combat actions only during story cutscenes
-        if (Game.cutsceneActive) return;
+        if (Game.cutsceneActive) { updateCamera(dt, false); return; }
         if (Game.hitstopT > 0 && (Game.dir || Game.introT > 0)) Game.hitstopT = Math.max(0, Game.hitstopT - dt); /* v0.8.263 修：演出／開場期間頓幀計時器原本不會遞減 → 頓幀微震（hsShake）一路抖到演出結束 */
-        if (Game.dir) { dirUpdate(dt); return; } /* v0.8.105 戰場上的登場／階段轉換：戰鬥暫停，鏡頭＋姿勢＋特效 */
+        if (Game.dir) { dirUpdate(dt); updateCamera(dt, false); return; } /* v0.8.105 戰場上的登場／階段轉換：戰鬥暫停，鏡頭＋姿勢＋特效 */
         if (Game.introT > 0) {
           Game.introT -= dt;
           if (Game.introT <= 0 && Game.pendingPre) {
@@ -37,6 +35,7 @@
             Game.dlgFocus = true;
             dlgStart(stP.dialogue.pre, () => { Game.dlgFocus = false; });
           }
+          updateCamera(dt, false);
           return;
         }
 
@@ -49,6 +48,7 @@
           updateHitParticles(dt);
           return;
         }
+        tickTimerList(Game.simTimers, dt);
 
         if (Player.flashFrames > 0) Player.flashFrames = Math.max(0, Player.flashFrames - dt * 60); /* M2 閃白改以秒計：120Hz 手機不再只閃一半 */
         if (Boss.flashFrames > 0) Boss.flashFrames = Math.max(0, Boss.flashFrames - dt * 60);
@@ -91,7 +91,7 @@
         if (Player.isChargingAttack) {
           const busy = ["hitstun", "execution", "parry", "dash", "drink"].includes(Player.state);
           if (Player._tapPending) { /* v0.8.218 點按判定期：忙碌中也先等放開（放開＝普攻，交給緩衝）；超過 TAP_MS 才決定進蓄力或取消 */
-            if (performance.now() - Player.attackChargeStartTime >= TAP_MS) { Player._tapPending = false; if (busy) Player.isChargingAttack = false; }
+            if (combatNow() - Player.attackChargeStartTime >= TAP_MS) { Player._tapPending = false; if (busy) Player.isChargingAttack = false; }
           } else if (Progress.unlockedStages < 3 || busy) {
             Player.isChargingAttack = false;
           } else if (chargeReady() && !Player._chargeReadyFx) { /* 蓄滿瞬間：閃一下＋輕震，告訴玩家可以放開了 */
@@ -103,6 +103,13 @@
         // Attack hitbox vs Boss
         if (Player.state === "attack" || Player.state === "parry" || Player.state === "dash" || Player.state === "drink" || Player.state === "hitstun" || Player.state === "execution") {
           Player.stateTimer -= dt;
+          if (Player.state === "drink" && Player._drinkHeal > 0 && Player.stateTimer <= (Player._drinkDur || 1.2) * 0.55) {
+            const amt = Player._drinkHeal; Player._drinkHeal = 0;
+            Player.hp = Math.min(Player.maxHp, Player.hp + amt);
+            if (fxReady("heal_fx")) spawnFx("heal_fx", 3, Player.x, Player.y - 90, { w: 280, dur: 0.5, follow: () => ({ x: Player.x, y: Player.y - 90 }) });
+            spawnFloatingText(Player.x, Player.y - 120, `飲【青雲仙釀】+${amt} 氣血`, "#34d399", 1.2);
+            hapticBuzz(18);
+          }
 
           if (Boss.hp <= 0) { /* v0.8.65 Boss 已倒下：出刀不再判定（原本會把血量夾回 1） */
           } else if (Player.state === "attack" && Player.isAirAtk && !Player.attackHitRegistered && Player.stateTimer > 0.02 && !Boss._ultAir) { /* v0.8.165 大招浮空中打不到 */
@@ -117,7 +124,7 @@
             const baseReach = (Player.isChargedAttack ? 175 : Player.comboStep === 3 ? 165 : 140) * CHAR_K;
             const hasEcho11 = Progress.echoes && Progress.echoes.includes(11);
             const reach = Math.round(baseReach * (hasEcho11 ? 1.08 : 1.0)); // 卷三回響11：攻擊範圍+8%
-            if (inFront && Math.abs(dx) <= reach + bossHurt() && (Math.abs(Player.y - Boss.y) < 120 || platHighHit())) {
+            if (inFront && Math.abs(dx) <= reach + bossHurt() && Math.abs(Player.y - Boss.y) < 120) {
               Player.attackHitRegistered = true;
 
               // 隻狼式「打鐵攻防轉換律動」：
@@ -296,7 +303,7 @@
         const prevPY = Player.y;
         Player.y += Player.vy * dt;
         platResolve(prevPY); /* v0.8.181 平台：算出腳下的地面高度 Player._floor */
-        if (Player.y < Config.groundY - 22) Player._airMs = performance.now(); /* v0.8.138 落地寬限：離地 22px 以上的最後時刻（第 4 關合圍用） */
+        if (Player.y < PG() - 22) Player._airMs = combatNow(); /* v0.8.138 落地寬限：離地 22px 以上的最後時刻（第 4 關合圍用） */
 
         if (Player.y >= PG() && Player.vy >= 0) {
           Player.y = PG();
@@ -311,9 +318,9 @@
             triggerShake(0, 1, 10, 0.18);
           }
           Player.hasVaulted = false; if (Player.state === "jump") Player.state = "idle";
-          if (Player._jumpBuf && performance.now() - Player._jumpBuf < MOVE.jumpBufMs && Player.state === "idle") { Player._jumpBuf = 0; doJump(); } /* v0.8.186 落地前一瞬間按跳：落地立刻起跳 */
+          if (Player._jumpBuf && combatNow() - Player._jumpBuf < MOVE.jumpBufMs && Player.state === "idle") { Player._jumpBuf = 0; doJump(); } /* v0.8.186 落地前一瞬間按跳：落地立刻起跳 */
         }
-        if (Player.y >= PG() - 2) Player._groundMs = performance.now(); /* v0.8.186 離地寬限用：最後一次踩在地面／平台的時刻 */
+        if (Player.y >= PG() - 2) Player._groundMs = combatNow(); /* v0.8.186 離地寬限用：最後一次踩在地面／平台的時刻 */
 
         Player.x = Math.max(Game.mode === "battle" ? 70 : -1210, Math.min(Config.worldWidth - 70, Player.x));
 
@@ -322,13 +329,13 @@
           const onGroundD = Player.y >= PG() - 2;
           if (onGroundD && Game._wasAir) {
             if (Game._vyBefore > 380) {
-              emitDust(Player.x, Config.groundY, 1, 4, 1.3);
-              emitDust(Player.x, Config.groundY, -1, 4, 1.3);
+              emitDust(Player.x, PG(), 1, 4, 1.3);
+              emitDust(Player.x, PG(), -1, 4, 1.3);
               triggerShake(0, 1, 6, 0.14);
               hapticBuzz(14);
               Game._squashAmt = 0.2; Game._squashT = 0.15; /* v0.8.14 落地擠壓：重落 */
             } else {
-              emitDust(Player.x, Config.groundY, Player.facing, 3, 0.8);
+              emitDust(Player.x, PG(), Player.facing, 3, 0.8);
               Game._squashAmt = 0.08; Game._squashT = 0.15; /* 輕落 */
             }
           }
@@ -338,13 +345,13 @@
             Game._dustAcc += Math.abs(Player.vx) * dt;
             if (Game._dustAcc > 85) {
               Game._dustAcc = 0;
-              emitDust(Player.x - Player.facing * 14, Config.groundY, -Player.facing, 2, 0.7);
+              emitDust(Player.x - Player.facing * 14, PG(), -Player.facing, 2, 0.7);
             }
           } else {
             Game._dustAcc = 0;
           }
-          if (onGroundD && Game._prevPState !== "move" && Player.state === "move") emitDust(Player.x - Player.facing * 10, Config.groundY, -Player.facing, 4, 1.0);
-          if (onGroundD && Game._prevPState === "move" && Player.state === "idle") emitDust(Player.x, Config.groundY, Player.facing, 4, 0.9);
+          if (onGroundD && Game._prevPState !== "move" && Player.state === "move") emitDust(Player.x - Player.facing * 10, PG(), -Player.facing, 4, 1.0);
+          if (onGroundD && Game._prevPState === "move" && Player.state === "idle") emitDust(Player.x, PG(), Player.facing, 4, 0.9);
           Game._prevPState = Player.state;
         }
 
@@ -400,7 +407,7 @@
             if (d < 42 && sw.y > Player.y - Player.h * 2.05 && sw.y < Player.y + 6) { /* v0.8.65 判定改為圖上整個身體（約腳底上 230；原 -90～0 只到大腿，飛劍拉高後胸口也要能中） */
               if (Player.state === "parry") {
                 sw.reflected = true; if (sw.onRefl) sw.onRefl(sw); /* v0.8.249 第 4 關劍陣：記錄劍氣彈回數 */
-                Player.parryCooldown = 0; Player._parrySpam = 0; Player._lastParryPress = 0; /* v0.8.72 折射成功清冷卻（同近戰彈刀），連發飛劍可逐把按 */
+                Player.parryCooldown = 0; Player._parrySpam = 0; Player._lastParryPress = -99999; /* v0.8.72 折射成功清冷卻（同近戰彈刀），連發飛劍可逐把按 */
                 sw.vx = -sw.dir * 950;
                 sw.dir = -sw.dir;
                 Progress.parryCount++;
@@ -463,19 +470,6 @@
           }
         }
 
-        if (Player.scarfNodes.length > 0) {
-          Player.scarfNodes[0].x = Player.x - Player.facing * 10;
-          Player.scarfNodes[0].y = Player.y - 68;
-          for (let i = 1; i < Player.scarfNodes.length; i++) {
-            const prev = Player.scarfNodes[i - 1];
-            const p = Player.scarfNodes[i];
-            const tx = prev.x - Player.facing * 11 - Player.vx * 0.015;
-            const ty = prev.y + Math.sin(performance.now() * 0.01 + i) * 2.5 + 1.5;
-            p.x += (tx - p.x) * Math.min(1, dt * 22);
-            p.y += (ty - p.y) * Math.min(1, dt * 22);
-          }
-        }
-
         for (let i = Game.particles.length - 1; i >= 0; i--) {
           const p = Game.particles[i];
           p.x += p.vx * dt;
@@ -525,17 +519,6 @@
           ft.vy *= Math.pow(0.15, dt);
           ft.life -= dt;
           if (ft.life <= 0) Game.floatingTexts.splice(i, 1);
-        }
-
-        for (const leaf of Game.inkBambooLeaves) {
-          leaf.x += leaf.vx * dt;
-          leaf.y += leaf.vy * dt;
-          leaf.angle += leaf.vAngle * dt;
-          if (leaf.x < 0) leaf.x = Config.worldWidth;
-          if (leaf.y > Config.groundY) {
-            leaf.y = 100 + Math.random() * 200;
-            leaf.x = Math.random() * Config.worldWidth;
-          }
         }
 
         if (Game.flashWhiteOverlay > 0) Game.flashWhiteOverlay = Math.max(0, Game.flashWhiteOverlay - dt * 3.8);
