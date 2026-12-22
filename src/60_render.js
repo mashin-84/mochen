@@ -8,10 +8,12 @@
         if (typeof Stage1GL !== "undefined") Stage1GL.syncVisibility(useS1GL);
         if (useS1GL) {
           Boss._glDraw = null; Boss._cueDraw = null; Boss._auraDraw = null; Player._glDraw = null;
-          drawBossEntity();
+          if (Game.mode === "battle" || (Game.mode === "enter" && !Boss._introHide)) drawBossEntity();
           drawPlayer();
-          drawBossAura();
-          drawComboPips();
+          if (Game.mode === "battle") {
+            drawBossAura();
+            drawComboPips();
+          }
           Stage1GL.render();
           ctx.save();
           ctx.setTransform(1, 0, 0, 1, 0, 0);

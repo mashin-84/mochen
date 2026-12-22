@@ -46,7 +46,7 @@
           dirs.forEach(d => { if (ASSET_IMGS.has(d + "/" + s)) getBossSprite(d, [s]); });
         });
       }
-      function evictUnusedStageArt(stageId) {
+      function evictUnusedStageArt(stageId, keepHub) {
         if (!Game._loadedStage || Game._loadedStage === stageId) return;
         const { dirs, bgs, fxs } = collectStageDeps(stageId);
         const dropImg = (im) => { if (im && im.src) { try { im.src = ""; } catch (e) { } } };
@@ -62,7 +62,7 @@
           delete BossSprites[k];
         });
         Object.keys(BG_ART).forEach(k => {
-          if (k === "camp" || k.startsWith("hub_") || bgs.has(k)) return;
+          if (k === "camp" || k.startsWith("hub_") || k === "arena1_25d_sky" || k === "arena1_25d_floor" || k === "arena1_25d_fg" || bgs.has(k)) return;
           dropImg(BG_ART[k] && BG_ART[k].img);
           delete BG_ART[k];
         });
@@ -81,7 +81,7 @@
         }
         silClear();
         clearDimLayerCache();
-        if (typeof Stage1GL !== "undefined" && stageId !== 1) Stage1GL.releaseStageTextures();
+        if (typeof Stage1GL !== "undefined" && stageId !== 1 && !keepHub) Stage1GL.releaseStageTextures();
         BOSS_XF.prev = BOSS_XF.img = null;
         SWORD_GHOSTS.length = 0;
       }
@@ -89,9 +89,10 @@
         const stage = Stages[stageId];
         if (!stage) return;
         clearRunTimers();
-        evictUnusedStageArt(stageId);
+        const isHub = !!(opts && opts.hub);
+        evictUnusedStageArt(stageId, isHub);
         Game._loadedStage = stageId;
-        if (typeof Stage1GL !== "undefined") Stage1GL.reset(stageId === 1 && !(opts && opts.hub));
+        if (typeof Stage1GL !== "undefined") Stage1GL.reset(stageId === 1 || isHub);
         if (opts && opts.hub) { if (HUB_BGM) Music.play(HUB_BGM); else Music.fadeOut(); }
         else if (STAGE_BGM[stageId]) Music.play(STAGE_BGM[stageId]);
         else Music.fadeOut();

@@ -180,6 +180,7 @@
 
             vec3 col = tex.rgb * uAmbient;
             float alpha = tex.a * uAlpha;
+            if (uMirrorX < -0.5) alpha *= smoothstep(0.0, 0.04, vUv.x) * smoothstep(1.0, 0.88, vUv.x);
 
             if (uIsFloor > 1.5) {
               float ao = smoothstep(-3.85, -2.60, vWorld.z);
@@ -763,6 +764,7 @@
         }
         initLeaves(-3.8);
 
+        let hubEmberAcc = 0, hubWispAcc = 0;
         function reset(preload) {
           fx.shocks.length = 0;
           fx.ribbons.length = 0;
@@ -771,9 +773,17 @@
           fx.blend25d = 1.0;
           fx.chroma = 0; fx.zoomBlur = 0; fx.impactT = 0; fx.flashWhite = 0;
           fx.zoomBoost = 0; fx.yawKick = 0; fx.pitchKick = 0;
-          initLeaves(to3DX((Game.camera && Game.camera.x != null ? Game.camera.x : 580) + Config.baseWidth * 0.5));
+          hubEmberAcc = 0; hubWispAcc = 0;
+          const leafCX = (typeof Game !== "undefined" && Game.mode === "hub")
+            ? to3DX(-640)
+            : to3DX((Game.camera && Game.camera.x != null ? Game.camera.x : 580) + Config.baseWidth * 0.5);
+          initLeaves(leafCX);
           if (preload && typeof getBgArt === "function") {
-            ["arena1_25d_sky", "arena1_25d_mid", "arena1_25d_floor", "arena1_25d_fg"].forEach(getBgArt);
+            ["arena1_25d_sky", "arena1_25d_mid", "arena1_25d_floor", "arena1_25d_fg", "hub_fire_base", "hub_gate", "hub_gate_front", "hub_shimei_1", "hub_shimei_2", "hub_shimei_3", "hub_shimei_4"].forEach(getBgArt);
+          }
+          if (preload && typeof fxSheet === "function") {
+            fxSheet("campfire");
+            fxSheet("xtz");
           }
         }
 
@@ -782,12 +792,13 @@
           initGL();
           resize();
           reset(true);
-          fx.blend25d = 0.0;
+          fx.blend25d = 1.0;
         }
 
         function isActive() {
           if (typeof Boss === "undefined" || typeof Game === "undefined" || typeof Tune === "undefined") return false;
-          if (Boss.stageId !== 1 || Game.mode !== "battle") return false;
+          const okMode = Game.mode === "hub" || (Boss.stageId === 1 && (Game.mode === "battle" || Game.mode === "enter"));
+          if (!okMode) return false;
           if (Tune.v("s1_25d") < 0.5) return false;
           return initGL();
         }
@@ -1026,8 +1037,47 @@
 
         // ---- Tick ----
         function tick(dt, simDt) {
-          if (!ready || Boss.stageId !== 1 || Game.mode !== "battle") return;
+          if (!isActive()) return;
           fx.time += dt;
+          if (Game.mode === "hub" || (Game.mode === "enter" && Boss.stageId === 1)) {
+            hubEmberAcc += dt * 8.0;
+            while (hubEmberAcc >= 1) {
+              hubEmberAcc -= 1;
+              fx.particles.push({
+                x: to3DX(HUB_FIRE_X) + (Math.random() - 0.5) * 0.55,
+                y: 0.42 + Math.random() * 0.35,
+                z: -0.02 + (Math.random() - 0.5) * 0.25,
+                vx: (Math.random() - 0.5) * 0.55 + Math.sin(fx.time * 2.1) * 0.18,
+                vy: 0.65 + Math.random() * 0.95,
+                vz: (Math.random() - 0.5) * 0.25,
+                size: 0.045 + Math.random() * 0.055,
+                stretch: 0.025,
+                life: 1.1 + Math.random() * 1.1,
+                maxLife: 2.2,
+                col: [1.0, 0.58, 0.18, 0.9],
+                kind: 0, grav: -0.9, bounce: false
+              });
+            }
+            hubWispAcc += dt * 1.4;
+            while (hubWispAcc >= 1) {
+              hubWispAcc -= 1;
+              fx.particles.push({
+                x: -28 + Math.random() * 11,
+                y: 0.6 + Math.random() * 2.6,
+                z: -2.2 + Math.random() * 2.0,
+                vx: (Math.random() - 0.5) * 0.22,
+                vy: 0.08 + Math.random() * 0.22,
+                vz: (Math.random() - 0.5) * 0.12,
+                size: 0.08 + Math.random() * 0.07,
+                stretch: 0,
+                life: 2.4 + Math.random() * 1.6,
+                maxLife: 4.0,
+                col: [0.45, 0.92, 0.95, 0.72],
+                kind: 0, grav: 0, bounce: false
+              });
+            }
+            if (fx.particles.length > 260) fx.particles.splice(0, fx.particles.length - 260);
+          }
           const targetB = Tune.v("s1_25d") >= 0.5 ? 1.0 : 0.0;
           fx.blend25d += (targetB - fx.blend25d) * Math.min(1, dt * 8);
           fx.zoomBoost *= Math.pow(0.015, dt);
@@ -1303,18 +1353,24 @@
             shY = 0.60 * sh * noise1(tt + 47.7);
             shRoll = 0.035 * sh * noise1(tt + 91.1) * wR;
           }
+          const inHub = Game.mode === "hub" || (Game.mode === "enter" && Boss.stageId === 1);
+          const isPureHub = Game.mode === "hub";
           const camCenterWX = cam.x + Config.baseWidth * 0.5;
+          const hubW = inHub ? clamp((-camCenterWX + 100) / 740, 0, 1) : 0;
           const tgtX = to3DX(camCenterWX) - shX;
-          const tgtY = lerp(2.15, 1.62, b25) - (cam.y || 0) / PPU - shY;
+          const tgtY = lerp(2.15, lerp(1.62, 1.84, hubW), b25) - (cam.y || 0) / PPU - shY;
           const baseHalfH = isPortrait ? Math.max(3.65, 4.8 / aspect) : 3.65;
-          const halfVisH = baseHalfH / Math.max(0.45, cam.zoom || 1) / (1 + fx.zoomBoost);
+          const effZoom = lerp(cam.zoom || 1, Math.min(cam.zoom || 1, 1.04), hubW);
+          const halfVisH = baseHalfH / Math.max(0.45, effZoom) / (1 + fx.zoomBoost);
           lastHalfVisH = halfVisH;
 
           const fovDeg = lerp(5.0, 34.0, b25);
           const fovRad = fovDeg * Math.PI / 180;
           const dist = halfVisH / Math.tan(fovRad * 0.5);
 
-          const yawRaw = 0.075 + clamp((Player.x - Boss.x) * 0.00014, -0.10, 0.10) + Math.sin(fx.time * 0.42) * 0.030 + fx.yawKick;
+          const battleYaw = 0.075 + clamp((Player.x - Boss.x) * 0.00014, -0.10, 0.10) + Math.sin(fx.time * 0.42) * 0.030 + fx.yawKick;
+          const hubYaw = clamp((Player.x + 640) * 0.00014, -0.09, 0.09) + Math.sin(fx.time * 0.38) * 0.024 + fx.yawKick;
+          const yawRaw = lerp(battleYaw, hubYaw, hubW);
           const yaw = yawRaw * Tune.v("s1_yaw") * b25;
           const pitch = (0.172 + fx.pitchKick) * b25 * clamp(1 + (cam.y || 0) / 600, 0.15, 1.0);
 
@@ -1330,7 +1386,11 @@
           );
           lastVP = vp;
 
-          // Build 4 dynamic point lights: combat bursts > fire walls/halberd > lanterns > Mo Chen aura
+          // Gate barrier openness for Hub lighting & rendering
+          const gateCX0 = HUB_GATE_L + 409 * HUB_GATE_S;
+          const gateOpen = clamp(1 - (gateCX0 - Player.x - 40) / 260, 0, 1);
+
+          // Build 4 dynamic point lights: combat bursts > fire walls/halberd > Hub or Stage 1 lights
           const activeLights = [];
           for (const l of fx.lights) {
             const k = clamp(l.life / l.maxLife, 0, 1);
@@ -1347,7 +1407,14 @@
             const sw = Game.flyingSwords[0];
             activeLights.push({ x: to3DX(sw.x), y: to3DY(sw.y), z: 0.45, r: 1.0, g: 0.45, b: 0.15, rad: 4.5 });
           }
-          if (useLights) {
+          if (inHub && useLights && camCenterWX < 120) {
+            const fireFlk = 0.88 + 0.10 * Math.sin(fx.time * 7.5) + 0.05 * Math.sin(fx.time * 17.3);
+            const gateVis = 1 - gateOpen;
+            if (activeLights.length < 4) activeLights.push({ x: to3DX(HUB_FIRE_X), y: 0.72, z: 0.35, r: 1.38 * fireFlk, g: 0.64 * fireFlk, b: 0.18 * fireFlk, rad: 8.8 });
+            if (activeLights.length < 4) activeLights.push({ x: to3DX(-1180), y: 1.35, z: -2.1, r: 0.95, g: 0.56, b: 0.22, rad: 6.2 });
+            if (activeLights.length < 4) activeLights.push({ x: to3DX(HUB_NPC_X + 46), y: to3DY(Config.groundY - 205 + Math.sin(fx.time * 2) * 6), z: 0.25, r: 0.38, g: 0.76, b: 1.15, rad: 4.5 });
+            if (activeLights.length < 4) activeLights.push({ x: to3DX(-335), y: 1.65, z: 0.15, r: 0.36 * gateVis, g: 0.92 * gateVis, b: 0.84 * gateVis, rad: 5.8 });
+          } else if (useLights) {
             const flk1 = 0.90 + 0.10 * Math.sin(fx.time * 7.3 + 0.4) + 0.05 * Math.sin(fx.time * 13.7);
             const flk2 = 0.90 + 0.10 * Math.sin(fx.time * 6.5 + 2.1) + 0.05 * Math.sin(fx.time * 15.1);
             if (activeLights.length < 4) activeLights.push({ x: LANT_LX, y: LANT_LY, z: MID_Z + 0.35, r: 0.92 * flk1, g: 0.58 * flk1, b: 0.20 * flk1, rad: 6.4 });
@@ -1406,6 +1473,27 @@
             drawQuad(-bw, 13.95, bz, bw, 13.95, bz, -bw, 28.0, bz, bw, 28.0, bz, 0, 0.97, 1, 0.995);
           }
 
+          // 1b) Hub Camp Backdrop (cropped above dirt curb v=0.212, feathered edges into sky)
+          if (inHub && BG_ART.camp && BG_ART.camp.ok) {
+            const tCamp = getTex(BG_ART.camp.img, false);
+            if (tCamp) {
+              gl.bindTexture(gl.TEXTURE_2D, tCamp.tex);
+              gl.uniform1f(uWorld.uAlpha, 1.0);
+              gl.uniform1f(uWorld.uMirrorX, -1.0);
+              gl.uniform1f(uWorld.uUvScaleX, 1.0);
+              gl.uniform1f(uWorld.uUvScaleY, 1.0);
+              gl.uniform1f(uWorld.uUvOffX, 0.0);
+              gl.uniform1f(uWorld.uLightOn, useLights ? 1.0 : 0.0);
+              gl.uniform1f(uWorld.uRimStr, 0.0);
+              gl.uniform3f(uWorld.uAmbient, 0.88 * ambMul, 0.92 * ambMul, 1.0 * ambMul);
+              gl.uniform1f(uWorld.uFogAmt, 0.06 * b25);
+              drawQuad(-32.6, -0.18, -3.65, -13.6, -0.18, -3.65, -32.6, 8.20, -3.65, -13.6, 8.20, -3.65, 0, 0.212, 1, 1.0);
+              gl.uniform1f(uWorld.uMirrorX, 0.0);
+              gl.uniform1f(uWorld.uFogAmt, 0.0);
+              gl.uniform1f(uWorld.uLightOn, 0.0);
+            }
+          }
+
           // 2) Drifting procedural ink mist (behind paifang gate)
           gl.useProgram(pMist);
           gl.uniformMatrix4fv(uMist.uVP, false, vp);
@@ -1434,7 +1522,7 @@
             const gateL = MID_X0 + MID_W * 0.21;
             const gateR = MID_X0 + MID_W * 0.99;
             const wingW = MID_W * 0.15;
-            for (let wx = gateL + 0.04; wx > -34.0; wx -= wingW) {
+            for (let wx = gateL + 0.04; wx > -16.2; wx -= wingW) {
               drawQuad(wx - wingW, midY0, gz, wx, midY0, gz, wx - wingW, railH + midY0, gz, wx, railH + midY0, gz, 0.61, 0, 0.76, railV);
             }
             for (let wx = gateR - 0.04; wx < 34.0; wx += wingW) {
@@ -1473,9 +1561,38 @@
             drawQuad(sx - rr, 0.01, rz, sx + rr, 0.01, rz, sx - rr, 0.01, -rz, sx + rr, 0.01, -rz, 0, 0, 1, 1);
             gl.uniform1f(uWorld.uIsShadow, 0.0);
           };
+          const gyHub = Config.groundY;
+          const hubFlickVal = (inHub && typeof hubFlick === "function") ? hubFlick() : 1.0;
+          const hubGateX = HUB_GATE_L, hubGateY = gyHub - 1259 * HUB_GATE_S + GROUND_SINK - 8;
+          const hubGateW = 1476 * HUB_GATE_S, hubGateH = 1315 * HUB_GATE_S;
+          const hubTalking = typeof DLG !== "undefined" && DLG.active && Game.mode === "hub";
+          const hubCyc = fx.time % 8;
+          const shimeiPose = hubTalking ? 3 : hubCyc > 6.4 ? 4 : (Math.floor(fx.time / 0.9) % 2) + 1;
+          const aShimei = inHub ? getBgArt("hub_shimei_" + shimeiPose) : null;
+          const aHubGate = inHub ? getBgArt("hub_gate") : null;
+          const aHubGateF = inHub ? getBgArt("hub_gate_front") : null;
+          const aFireBase = inHub ? getBgArt("hub_fire_base") : null;
+          const sK = 0.346, shimeiM = a2d.scale(a2d.trans(a2d.id(), HUB_NPC_X, gyHub + GROUND_SINK), -sK, sK);
+
+          if (inHub) {
+            drawShadow(HUB_FIRE_X, 0, 0.95, 0.42, 0.48);
+            if (aShimei && aShimei.ok) drawShadow(HUB_NPC_X, 0, 0.65, 0.45, 0.36);
+          }
           if (bd && !Boss._introHide && !Boss._ilDraw) drawShadow(Boss.x, Config.groundY - Boss.y, 1.48, 0.92, useLights ? 0.46 : 0.68);
           if (pd) drawShadow(Player.x, PG() - Player.y, 0.94, 0.68, useLights ? 0.42 : 0.62);
           if (useLights && b25 > 0.08) {
+            if (inHub && aHubGate && aHubGate.ok) {
+              drawSprite2DIn3D(aHubGate.img, 0, 0, aHubGate.img.naturalWidth, aHubGate.img.naturalHeight, a2d.id(), hubGateX, hubGateY, hubGateW, hubGateH, -0.19, {
+                alpha: 0.32,
+                floorShadow: { groundY: gyHub + GROUND_SINK, skewX: 0.50 * hubFlickVal, leanZ: 0.34 * b25 }
+              });
+            }
+            if (inHub && aShimei && aShimei.ok) {
+              drawSprite2DIn3D(aShimei.img, 0, 0, aShimei.img.naturalWidth, aShimei.img.naturalHeight, shimeiM, -200, -695, 400, 700, -0.28, {
+                alpha: 0.38,
+                floorShadow: { groundY: gyHub + GROUND_SINK, skewX: 0.55 * hubFlickVal, leanZ: 0.36 * b25 }
+              });
+            }
             if (bd && bd.img && !Boss._introHide && !Boss._ilDraw && !bd.deathRot) {
               const hk = clamp(1 - Math.max(0, Config.groundY - Boss.y) / 360, 0.15, 1);
               drawSprite2DIn3D(bd.img, 0, 0, bd.img.naturalWidth, bd.img.naturalHeight, fighterMatrix(bd), -450, -560, bd.img.naturalWidth, bd.img.naturalHeight, 0.0, {
@@ -1485,9 +1602,12 @@
             }
             if (pd && pd.img) {
               const hk = clamp(1 - Math.max(0, PG() - Player.y) / 360, 0.15, 1);
+              const useHubSh = inHub && (isPureHub || Player.x < 120);
+              const pSkew = useHubSh ? clamp((Player.x - HUB_FIRE_X) / 420, -0.95, 0.95) * hubFlickVal : clamp((Player.x - 1600) * 0.00018, -0.22, 0.22);
+              const pLean = useHubSh ? 0.38 * b25 : 0.44 * b25;
               drawSprite2DIn3D(pd.img, 0, 0, pd.img.naturalWidth, pd.img.naturalHeight, fighterMatrix(pd), -pd.img.naturalWidth / 2, 31 - pd.img.naturalHeight, pd.img.naturalWidth, pd.img.naturalHeight, 0.0, {
                 alpha: 0.40 * pd.alpha * hk,
-                floorShadow: { groundY: PG() + GROUND_SINK, skewX: clamp((Player.x - 1600) * 0.00018, -0.22, 0.22), leanZ: 0.44 * b25 }
+                floorShadow: { groundY: PG() + GROUND_SINK, skewX: pSkew, leanZ: pLean }
               });
             }
           }
@@ -1499,6 +1619,17 @@
             : [0.86 * fMul, 0.91 * fMul, 0.99 * fMul];
           const reflAmb = [fighterAmb[0] * 0.72, fighterAmb[1] * 0.78, fighterAmb[2] * 0.88];
           if (useLights && b25 > 0.08) {
+            if (inHub && aShimei && aShimei.ok) {
+              drawSprite2DIn3D(aShimei.img, 0, 0, aShimei.img.naturalWidth, aShimei.img.naturalHeight, shimeiM, -200, -695, 400, 700, -0.29, {
+                reflect: true, reflectY: gyHub + GROUND_SINK, alpha: b25 * 0.78, ambient: reflAmb, lightOn: false
+              });
+            }
+            if (inHub && fxReady("campfire")) {
+              const fsR = fxSheet("campfire"), cellR = fsR.img.naturalWidth / 4, fR = Math.floor(fx.time * 8) % 8;
+              drawSprite2DIn3D(fsR.img, (fR % 4) * cellR, (fR < 4 ? 0 : 1) * cellR, cellR, cellR, a2d.id(), HUB_FIRE_X - 62, gyHub - 128, 124, 124, -0.06, {
+                add: true, reflect: true, reflectY: gyHub + GROUND_SINK, alpha: b25 * 0.48, ambient: [1.0, 0.82, 0.62]
+              });
+            }
             if (bd && bd.img && !Boss._introHide && !bd.deathRot && (Config.groundY - Boss.y) < 220) {
               const hf = clamp(1 - Math.max(0, Config.groundY - Boss.y) / 220, 0, 1);
               drawSprite2DIn3D(bd.img, 0, 0, bd.img.naturalWidth, bd.img.naturalHeight, fighterMatrix(bd), -450, -560, bd.img.naturalWidth, bd.img.naturalHeight, -0.02, {
@@ -1632,6 +1763,65 @@
             }
           }
 
+          // 10b) Hub Campfire, Red Mountain Gate Back, Jade Barrier, Junior Sister & XuanTian Orb
+          if (inHub) {
+            if (aFireBase && aFireBase.ok) {
+              drawSprite2DIn3D(aFireBase.img, 0, 0, aFireBase.img.naturalWidth, aFireBase.img.naturalHeight, a2d.id(), HUB_FIRE_X - 78, gyHub - 58, 156, 76, -0.04, {
+                ambient: [1.05 * ambMul, 0.92 * ambMul, 0.82 * ambMul],
+                lightOn: useLights
+              });
+            }
+            if (fxReady("campfire")) {
+              const fs = fxSheet("campfire"), cell = fs.img.naturalWidth / 4, ff = Math.floor(fx.time * 8) % 8;
+              drawSprite2DIn3D(fs.img, (Math.floor(fx.time * 2) % 4) * cell, 3 * cell, cell, cell, a2d.id(), HUB_FIRE_X - 70, gyHub - 300, 140, 140, -0.05, { add: true, alpha: 0.42 });
+              drawSprite2DIn3D(fs.img, (ff % 4) * cell, (ff < 4 ? 0 : 1) * cell, cell, cell, a2d.id(), HUB_FIRE_X - 62, gyHub - 128, 124, 124, -0.02, { add: true, alpha: 0.96 });
+              drawSprite2DIn3D(fs.img, (Math.floor(fx.time * 4) % 4) * cell, 2 * cell, cell, cell, a2d.id(), HUB_FIRE_X - 60, gyHub - 200, 120, 120, -0.01, { add: true, alpha: 0.85 });
+            }
+            if (aHubGate && aHubGate.ok) {
+              drawSprite2DIn3D(aHubGate.img, 0, 0, aHubGate.img.naturalWidth, aHubGate.img.naturalHeight, a2d.id(), hubGateX, hubGateY, hubGateW, hubGateH, -0.18, {
+                ambient: [0.80 * ambMul, 0.84 * ambMul, 0.94 * ambMul],
+                lightOn: useLights,
+                rimStr: 0.65
+              });
+            }
+            if (gateOpen > 0.85 && !Game._gateChimed) { Game._gateChimed = true; if (typeof Sound !== "undefined") Sound.play("assist", 0.15, 1.25); }
+            if (gateOpen < 0.3) Game._gateChimed = false;
+            const barA = (1 - gateOpen) * (0.5 + 0.08 * Math.sin(fx.time * 2.2));
+            if (barA > 0.01) {
+              const bL = to3DX(HUB_GATE_L + 409 * HUB_GATE_S), bR = to3DX(HUB_GATE_L + 911 * HUB_GATE_S);
+              const bB = to3DY(gyHub + GROUND_SINK), bT = to3DY(gyHub - (1259 - 625) * HUB_GATE_S);
+              const bm = barA * 0.58;
+              gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_COLOR, gl.ZERO, gl.ONE);
+              gl.uniform1f(uWorld.uIsShadow, 3.0);
+              gl.uniform4f(uWorld.uTint, 0.42 * bm, 0.95 * bm, 0.88 * bm, 1.0);
+              gl.uniform1f(uWorld.uAlpha, 1.0);
+              drawQuad(bL, bB, -0.05, bR, bB, -0.05, bL, bT, -0.05, bR, bT, -0.05, 0, 0, 1, 1);
+              for (let i = 0; i < 7; i++) {
+                const ph = (fx.time * 0.6 + i * 0.31) % 1;
+                const fx3 = lerp(bL, bR, (i * 0.137 + fx.time * 0.05) % 1);
+                const fy0 = lerp(bB, bT, ph * 0.78), fy1 = Math.min(bT, fy0 + 0.42);
+                const fa = barA * 0.62 * Math.sin(ph * Math.PI);
+                gl.uniform4f(uWorld.uTint, 0.78 * fa, 1.0 * fa, 0.96 * fa, 1.0);
+                drawQuad(fx3 - 0.015, fy0, -0.045, fx3 + 0.015, fy0, -0.045, fx3 - 0.015, fy1, -0.045, fx3 + 0.015, fy1, -0.045, 0, 0, 1, 1);
+              }
+              gl.uniform1f(uWorld.uIsShadow, 0.0);
+              gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            }
+            if (aShimei && aShimei.ok) {
+              drawSprite2DIn3D(aShimei.img, 0, 0, aShimei.img.naturalWidth, aShimei.img.naturalHeight, shimeiM, -200, -695, 400, 700, -0.28, {
+                ambient: fighterAmb,
+                lightOn: useLights,
+                rimStr: 1.0,
+                charShade: useLights ? -1.0 : 0.0
+              });
+            }
+            if (fxReady("xtz")) {
+              const A = fxSheet("xtz"), col = Math.floor(performance.now() / 120) % 4, sz = 70;
+              const oy = gyHub - 205 + Math.sin(fx.time * 2) * 6;
+              drawSprite2DIn3D(A.img, col * 256, 0, 256, 256, a2d.trans(a2d.id(), HUB_NPC_X + 46, oy), -sz / 2, -sz / 2, sz, sz, -0.20, { add: true, alpha: 1.0 });
+            }
+          }
+
           // 11) Upright Fighters (Boss behind, Mo Chen in front)
           if (bd && bd.img && !Boss._introHide) {
             const bm = fighterMatrix(bd);
@@ -1673,6 +1863,14 @@
                 alpha: pd.alpha * pd.idleMix, ambient: fighterAmb, lightOn: useLights, rimStr: 0.4, charShade: playerShade
               });
             }
+          }
+          // Hub red mountain gate front pillar layered in front of Mo Chen
+          if (inHub && aHubGateF && aHubGateF.ok) {
+            drawSprite2DIn3D(aHubGateF.img, 0, 0, aHubGateF.img.naturalWidth, aHubGateF.img.naturalHeight, a2d.id(), hubGateX, hubGateY, hubGateW, hubGateH, 0.26, {
+              ambient: [0.80 * ambMul, 0.84 * ambMul, 0.94 * ambMul],
+              lightOn: useLights,
+              rimStr: 0.55
+            });
           }
 
           // 12) Front Combat FX, Charge Glow, XTZ Orb, Cue Rings, Pips
@@ -1975,11 +2173,23 @@
         }
 
         function draw2DOverlays(c, w, h) {
+          const inBattle = Game.mode === "battle";
+          if (Game.mode === "hub" && Game.hubNpcNear && !(typeof DLG !== "undefined" && DLG.active)) {
+            const pc = project(HUB_NPC_X, Config.groundY - 252, 0.08);
+            c.save();
+            c.font = `700 ${Math.round(15 * pc.scale)}px 'Noto Serif TC', 'Songti TC', 'PMingLiU', serif`;
+            c.textAlign = "center";
+            c.fillStyle = "rgba(226,232,255,0.92)";
+            c.shadowColor = "rgba(0,0,0,0.85)";
+            c.shadowBlur = 8;
+            c.fillText("師妹", pc.x, pc.y);
+            c.restore();
+          }
           const st = Stages[1];
           const mv = st && st.moves && st.moves[Boss.moveType];
 
           // 1) Ground telegraphs (pure vector, source-over)
-          if ((Boss.state === "windup" || Boss.state === "active") && mv) {
+          if (inBattle && (Boss.state === "windup" || Boss.state === "active") && mv) {
             const p = Boss.state === "windup" ? 1 - Boss.stateTimer / (Boss.stateDur || 1) : 1;
             c.save();
             if (Boss.perilType === "thrust") {
@@ -2045,7 +2255,7 @@
           }
 
           // 3) Fallback vector C4 cue ONLY if cue.webp isn't loaded
-          if (!fxReady("cue") && !Boss._ilDraw && Boss.nextImpactIn > 0 && Boss.nextImpactIn <= 0.35 && Config.parryCueLevel > 0) {
+          if (inBattle && !fxReady("cue") && !Boss._ilDraw && Boss.nextImpactIn > 0 && Boss.nextImpactIn <= 0.35 && Config.parryCueLevel > 0) {
             const pc = project(Boss.x, Boss.y - Boss.h * 0.5, 0.06);
             const col = Boss.isPerilous ? "#ef4444" : "#fde047";
             c.save();
@@ -2059,7 +2269,7 @@
           }
 
           // 4) "危" kanji & "決" reticle
-          if (!Boss._ilDraw && Boss.isPerilous && (Boss.state === "windup" || Boss.state === "active")) {
+          if (inBattle && !Boss._ilDraw && Boss.isPerilous && (Boss.state === "windup" || Boss.state === "active")) {
             const hy = Boss._headY != null ? Boss._headY : (Boss.y - Boss.h);
             const pc = project(Boss.x, hy - 28, 0.08);
             const pulse = 1 + Math.sin(performance.now() * 0.025) * 0.12;
@@ -2071,7 +2281,7 @@
             c.fillText("危", 0, 0);
             c.restore();
           }
-          if (!Boss._ilDraw && Boss.state === "staggered") {
+          if (inBattle && !Boss._ilDraw && Boss.state === "staggered") {
             const pc = project(Boss.x, Boss.y - Boss.h * 0.55, 0.08);
             const pulse = 1 + Math.sin(performance.now() * 0.02) * 0.14;
             c.save();
