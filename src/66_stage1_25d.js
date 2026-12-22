@@ -206,11 +206,11 @@
             vec4 tex = texture2D(uTex, uv);
             if (uAddFx > 1.5) {
               float lum = max(max(tex.r, tex.g), tex.b) * tex.a;
-              float haloA = smoothstep(0.03, 0.26, lum);
-              float coreT = smoothstep(0.15, 0.58, lum);
+              float haloA = smoothstep(0.06, 0.30, lum);
+              float coreT = smoothstep(0.18, 0.55, lum);
               vec3 coreCol = tex.rgb * uAmbient;
               if (uTint.a > 0.001) coreCol = mix(coreCol, uTint.rgb * max(0.35, lum) * 1.25, uTint.a);
-              vec3 darkRim = uTint.a > 0.001 ? uTint.rgb * 0.24 : vec3(0.04, 0.14, 0.26);
+              vec3 darkRim = uTint.a > 0.001 ? uTint.rgb * 0.28 : vec3(0.06, 0.20, 0.30);
               vec3 outCol = mix(darkRim, coreCol, coreT);
               float outA = clamp(haloA * uAlpha, 0.0, 1.0);
               if (outA < 0.01) discard;
@@ -267,11 +267,11 @@
               // 2) Vertical sky gradient + real-height ground contact AO (fades when jumping)
               float hGrad = clamp(vWorld.y / 2.6, 0.0, 1.0);
               float groundAO = mix(mix(0.74, 0.80, uTheme), 1.0, smoothstep(0.0, 0.50, vWorld.y));
-              float moonTop = mix(mix(0.92, 0.90, uTheme), mix(1.08, 1.00, uTheme), hGrad);
+              float moonTop = mix(mix(0.92, 0.89, uTheme), mix(1.08, 0.99, uTheme), hGrad);
               col *= groundAO * moonTop;
               // 2b) Subtle upward jade-cyan bounce from Stage 2 Bagua floor array
               float jadeBounce = uTheme * (1.0 - smoothstep(0.0, 0.85, vWorld.y)) * smoothstep(0.0, 0.12, vWorld.y);
-              col += vec3(0.18, 0.48, 0.44) * jadeBounce * 0.07;
+              col += vec3(0.18, 0.48, 0.44) * jadeBounce * 0.06;
               // 3) Directional silhouette masks in world space (+X right, -X left, +Y top)
               float aU = texture2D(uTex, clamp(uv + vec2(0.0, 0.015), 0.0, 1.0)).a;
               float aPosX = texture2D(uTex, clamp(uv + vec2(0.012 * fSign, 0.0), 0.0, 1.0)).a;
@@ -283,7 +283,7 @@
               // 4) Constant overhead rim light (silver-blue moonlight in S1, pale mist-white in S2)
               float moonRim = clamp(topRim * 0.95 + (leftRim + rightRim) * 0.22 * smoothstep(0.35, 1.6, vWorld.y), 0.0, 1.0);
               vec3 rimCol = mix(vec3(0.46, 0.66, 0.96), vec3(0.78, 0.86, 0.98), uTheme);
-              float rimK = mix(0.28 + 0.26 * hGrad, 0.08 + 0.07 * hGrad, uTheme);
+              float rimK = mix(0.28 + 0.26 * hGrad, 0.06 + 0.06 * hGrad, uTheme);
               col += rimCol * moonRim * rimK;
             }
 
@@ -321,9 +321,9 @@
               if (uIsFloor > 0.5) {
                 col += glow * (0.45 + 0.55 * tex.rgb);
               } else if (charOn > 0.5) {
-                vec3 cg = glow * mix(1.0, 0.36, uTheme);
-                cg = cg / (1.0 + cg * mix(0.25, 1.15, uTheme));
-                vec3 hiProt = mix(vec3(1.0), clamp(1.0 - col * 0.65, 0.22, 1.0), uTheme);
+                vec3 cg = glow * mix(1.0, 0.30, uTheme);
+                cg = cg / (1.0 + cg * mix(0.25, 1.30, uTheme));
+                vec3 hiProt = mix(vec3(1.0), clamp(1.0 - col * 0.72, 0.18, 1.0), uTheme);
                 col += cg * (0.40 + 0.60 * tex.rgb) * hiProt;
               } else {
                 col += glow * (0.40 + 0.60 * tex.rgb);
@@ -581,7 +581,7 @@
 
             if (uEnableDof > 0.5) {
               float r1 = 3.2, r2 = 7.2;
-              float bt1 = mix(0.78, 0.90, uTheme), bt2 = mix(0.84, 0.94, uTheme);
+              float bt1 = mix(0.78, 0.93, uTheme), bt2 = mix(0.84, 0.97, uTheme);
               vec3 b0 = texture2D(uScene, clamp(uv + uTexel * vec2( r1,  0.0), 0.001, 0.999)).rgb;
               vec3 b1 = texture2D(uScene, clamp(uv + uTexel * vec2(-r1,  0.0), 0.001, 0.999)).rgb;
               vec3 b2 = texture2D(uScene, clamp(uv + uTexel * vec2( 0.0,  r1), 0.001, 0.999)).rgb;
@@ -592,7 +592,7 @@
               vec3 b7 = texture2D(uScene, clamp(uv + uTexel * vec2(-r2, -r2), 0.001, 0.999)).rgb;
               vec3 bloom = (max(b0 - bt1, 0.0) + max(b1 - bt1, 0.0) + max(b2 - bt1, 0.0) + max(b3 - bt1, 0.0)) * 0.16
                          + (max(b4 - bt2, 0.0) + max(b5 - bt2, 0.0) + max(b6 - bt2, 0.0) + max(b7 - bt2, 0.0)) * 0.12;
-              col += bloom * mix(0.26, 0.11, uTheme);
+              col += bloom * mix(0.26, 0.07, uTheme);
             }
 
             if (ringGlow > 0.001) col += vec3(0.88, 0.95, 1.0) * ringGlow * 0.34;
@@ -1402,10 +1402,10 @@
           m = a2d.scale(m, f.facing || 1, 1);
           let fxOpts;
           if (lastTheme > 0.5 && f.add !== false) {
-            if (["boss2fx", "boss2sw", "boss2ult", "boss2ult2", "boss2bind", "b2cagegif", "cue"].includes(f.sheet)) {
-              fxOpts = { contrastFx: true, add: false, alpha: a };
+            if (f.sheet === "boss2sw") {
+              fxOpts = { contrastFx: true, add: false, alpha: a, tint: [0.16, 0.88, 0.94, 0.40] };
             } else if (f.sheet === "dir2") {
-              fxOpts = { add: true, alpha: a * 0.65 };
+              fxOpts = { add: true, alpha: a * 0.72 };
             } else {
               fxOpts = { add: true, alpha: a };
             }
@@ -1627,7 +1627,7 @@
             if (activeLights.length < 4) activeLights.push({ x: S2_LANT_LX, y: S2_LANT_LY, z: S2_MID_Z + 0.35, r: 0.76 * flkL, g: 0.32 * flkL, b: 0.16 * flkL, rad: 5.4 });
             if (activeLights.length < 4) activeLights.push({ x: S2_LANT_RX, y: S2_LANT_RY, z: S2_MID_Z + 0.35, r: 0.74 * flkR, g: 0.30 * flkR, b: 0.15 * flkR, rad: 5.4 });
             if (p2 && Boss.hp > 0 && !Boss._introHide && activeLights.length < 4) {
-              activeLights.push({ x: to3DX(Boss.x), y: 0.25, z: 0.45, r: 0.12, g: 0.48, b: 0.32, rad: 4.0 });
+              activeLights.push({ x: to3DX(Boss.x), y: 0.25, z: 0.45, r: 0.12, g: 0.46, b: 0.32, rad: 3.8 });
             }
           } else if (useLights) {
             const flk1 = 0.90 + 0.10 * Math.sin(fx.time * 7.3 + 0.4) + 0.05 * Math.sin(fx.time * 13.7);
@@ -1655,9 +1655,9 @@
           ), 0, 0.85);
           const ambMul = 1.0 - darkAmt * 0.78;
           const mTint = clamp(Math.max(mirrorDim * 1.15, b2UltDim * 1.4), 0, 1);
-          const baseFogR = lerp(lerp(0.18, 0.50, s2Mix), 0.12, mTint);
-          const baseFogG = lerp(lerp(0.24, 0.55, s2Mix), 0.10, mTint);
-          const baseFogB = lerp(lerp(0.34, 0.66, s2Mix), 0.28, mTint);
+          const baseFogR = lerp(lerp(0.18, 0.76, s2Mix), 0.12, mTint);
+          const baseFogG = lerp(lerp(0.24, 0.81, s2Mix), 0.10, mTint);
+          const baseFogB = lerp(lerp(0.34, 0.89, s2Mix), 0.28, mTint);
           lastFogCol = [baseFogR * ambMul, baseFogG * ambMul, baseFogB * ambMul];
 
           const aSky = getBgArt("arena1_25d_sky");
@@ -1683,9 +1683,9 @@
           gl.disable(gl.DEPTH_TEST);
           gl.enable(gl.BLEND);
           gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-          const clrR = lerp(lerp(0.08, 0.42, s2Mix), 0.08, mTint);
-          const clrG = lerp(lerp(0.11, 0.47, s2Mix), 0.06, mTint);
-          const clrB = lerp(lerp(0.18, 0.58, s2Mix), 0.22, mTint);
+          const clrR = lerp(lerp(0.08, 0.64, s2Mix), 0.08, mTint);
+          const clrG = lerp(lerp(0.11, 0.70, s2Mix), 0.06, mTint);
+          const clrB = lerp(lerp(0.18, 0.80, s2Mix), 0.22, mTint);
           gl.clearColor(clrR * ambMul, clrG * ambMul, clrB * ambMul, 1.0);
           gl.clear(gl.COLOR_BUFFER_BIT);
 
@@ -1713,7 +1713,7 @@
             gl.uniform1f(uWorld.uMirrorX, 1.0);
             gl.uniform1f(uWorld.uUvScaleX, 2.6);
             gl.uniform1f(uWorld.uUvOffX, -0.8);
-            gl.uniform3f(uWorld.uAmbient, lerp(0.72, 0.54, mTint) * ambMul, lerp(0.75, 0.52, mTint) * ambMul, lerp(0.82, 0.84, mTint) * ambMul);
+            gl.uniform3f(uWorld.uAmbient, lerp(0.98, 0.72, mTint) * ambMul, lerp(0.99, 0.66, mTint) * ambMul, lerp(1.02, 1.08, mTint) * ambMul);
             gl.uniform1f(uWorld.uFogAmt, 0.04 * b25);
             const bw = 42, bz = -11.45;
             drawQuad(-bw, -4.2, bz, bw, -4.2, bz, -bw, 14.0, bz, bw, 14.0, bz, 0, 0, 1, 1);
@@ -1747,10 +1747,10 @@
           gl.uniformMatrix4fv(uMist.uVP, false, vp);
           gl.uniform1f(uMist.uTime, fx.time);
           gl.uniform1f(uMist.uSeed, 1.3);
-          gl.uniform1f(uMist.uAlpha, lerp(0.30 + 0.12 * b25, 0.24, s2Mix));
-          const mistR = lerp(0.34 * ambMul + 0.03, lerp(0.62, 0.24, mTint) * ambMul, s2Mix);
-          const mistG = lerp(0.44 * ambMul + 0.04, lerp(0.66, 0.22, mTint) * ambMul, s2Mix);
-          const mistB = lerp(0.58 * ambMul + 0.05, lerp(0.76, 0.44, mTint) * ambMul, s2Mix);
+          gl.uniform1f(uMist.uAlpha, lerp(0.30 + 0.12 * b25, 0.34, s2Mix));
+          const mistR = lerp(0.34 * ambMul + 0.03, lerp(0.84, 0.28, mTint) * ambMul, s2Mix);
+          const mistG = lerp(0.44 * ambMul + 0.04, lerp(0.88, 0.24, mTint) * ambMul, s2Mix);
+          const mistB = lerp(0.58 * ambMul + 0.05, lerp(0.96, 0.50, mTint) * ambMul, s2Mix);
           gl.uniform3f(uMist.uColor, mistR, mistG, mistB);
           setWorldLights(uMist, lastLightPos, lastLightCol);
           useAttribs([aMist.aPos, aMist.aUv]);
@@ -1789,7 +1789,7 @@
             gl.uniform1f(uWorld.uAlpha, s2Mix);
             gl.uniform1f(uWorld.uLightOn, useLights ? 1.0 : 0.0);
             gl.uniform1f(uWorld.uRimStr, 0.22);
-            gl.uniform3f(uWorld.uAmbient, lerp(0.74, 0.54, mTint) * ambMul, lerp(0.76, 0.54, mTint) * ambMul, lerp(0.82, 0.78, mTint) * ambMul);
+            gl.uniform3f(uWorld.uAmbient, lerp(0.95, 0.68, mTint) * ambMul, lerp(0.96, 0.66, mTint) * ambMul, lerp(1.0, 0.96, mTint) * ambMul);
             gl.uniform1f(uWorld.uFogAmt, 0.07 * b25);
             const gz = lerp(-1.2, S2_MID_Z, b25);
             const midY0 = -0.18;
@@ -1834,7 +1834,7 @@
             gl.bindTexture(gl.TEXTURE_2D, tFlr2.tex);
             gl.uniform1f(uWorld.uMirrorX, 2.0);
             gl.uniform1f(uWorld.uLightOn, useLights ? 1.0 : 0.0);
-            gl.uniform3f(uWorld.uAmbient, lerp(0.76, 0.56, mTint) * ambMul, lerp(0.78, 0.56, mTint) * ambMul, lerp(0.83, 0.76, mTint) * ambMul);
+            gl.uniform3f(uWorld.uAmbient, lerp(0.98, 0.72, mTint) * ambMul, lerp(1.0, 0.70, mTint) * ambMul, lerp(1.02, 0.94, mTint) * ambMul);
             gl.uniform1f(uWorld.uFogAmt, 0.0);
             gl.uniform1f(uWorld.uIsFloor, 2.0);
             gl.uniform1f(uWorld.uAlpha, s2Mix);
@@ -1922,8 +1922,8 @@
           // 6) 3D Ground Reflections (Wet-Stone in S1 / Mirror-Jade in S2)
           const fMul = 0.35 + 0.65 * ambMul;
           const fighterAmb = useLights
-            ? [lerp(0.76, 0.76, s2Mix) * fMul, lerp(0.82, 0.79, s2Mix) * fMul, lerp(0.94, 0.85, s2Mix) * fMul]
-            : [lerp(0.86, 0.82, s2Mix) * fMul, lerp(0.91, 0.85, s2Mix) * fMul, lerp(0.99, 0.90, s2Mix) * fMul];
+            ? [lerp(0.76, 0.76, s2Mix) * fMul, lerp(0.82, 0.79, s2Mix) * fMul, lerp(0.94, 0.84, s2Mix) * fMul]
+            : [lerp(0.86, 0.82, s2Mix) * fMul, lerp(0.91, 0.85, s2Mix) * fMul, lerp(0.99, 0.89, s2Mix) * fMul];
           const reflAmb = [fighterAmb[0] * lerp(0.72, 0.86, s2Mix), fighterAmb[1] * lerp(0.78, 0.94, s2Mix), fighterAmb[2] * lerp(0.88, 0.92, s2Mix)];
           if (useLights && b25 > 0.08) {
             if (inHub && aShimei && aShimei.ok) {
@@ -1954,10 +1954,11 @@
           // 7) Far Ambient Leaves & Warm Embers
           drawAmbientLeaves(vp, -5.0, -0.15);
 
-          // 8) Back fxList (restore pWorld first!)
+          // 8) Back fxList (restore pWorld first! Route Stage 2 dir2 row 0 aura behind Boss)
           bindWorldBase(vp);
+          const isBackFx = (f) => !!(f.back || (s2Mix > 0.5 && f.sheet === "dir2" && f.row === 0));
           for (const f of Game.fxList) {
-            if (f.back) drawSheetFxItem(f, -0.05);
+            if (isBackFx(f)) drawSheetFxItem(f, -0.05);
           }
 
           // 9) Fighter Afterimages
@@ -2092,7 +2093,7 @@
             m = a2d.rot(m, Math.atan2(sw.vy, sw.vx) + (fsa.rot || 0) + wb.r);
             drawSprite2DIn3D(sh.img, fIdx * 256, (fsa.row || 0) * 256, 256, 256, m, -(fsa.tipX != null ? fsa.tipX * k : fw * 0.95), -(fsa.tipY != null ? fsa.tipY * k : fw / 2), fw, fw, 0.02,
               s2Mix > 0.5
-                ? { contrastFx: true, alpha: 1.0, tint: sw.reflected ? [1.0, 0.80, 0.18, 0.72] : [0.16, 0.88, 0.94, 0.48] }
+                ? { contrastFx: true, alpha: 1.0, tint: sw.reflected ? [1.0, 0.82, 0.20, 0.72] : [0.16, 0.88, 0.94, 0.46] }
                 : { add: true, alpha: 1.0, tint: sw.reflected ? [1.0, 0.85, 0.25, 0.75] : null }
             );
           }
@@ -2141,7 +2142,7 @@
                 const p = 1 - (s.tf - U.t) / T.fall;
                 if (s.done || p < 0) continue;
                 const yTip = top + (G + 6 - top) * Math.min(1, p * p), col = Math.floor(nowMs / 70) % 4;
-                drawSprite2DIn3D(imgR, col * 256, 256, 256, 256, a2d.trans(a2d.id(), s.x, yTip), -Sf / 2, -Sf * 0.87, Sf, Sf, 0.03, { contrastFx: true, alpha: 1.0, tint: [0.16, 0.86, 0.96, 0.45] });
+                drawSprite2DIn3D(imgR, col * 256, 256, 256, 256, a2d.trans(a2d.id(), s.x, yTip), -Sf / 2, -Sf * 0.87, Sf, Sf, 0.03, { add: true, alpha: 1.0 });
               }
             }
             if (U.org && U.tgt && !U.gone && fxReady("boss2ult2")) {
@@ -2175,10 +2176,10 @@
               }
               if (tip && a > 0.01) {
                 const gm = a2d.rot(a2d.trans(a2d.id(), tip.x, tip.y), ang);
-                const swTint = U.res === "ref" ? [1.0, 0.86, 0.30, 0.42] : [0.30, 0.90, 1.0, 0.36];
-                drawSprite2DIn3D(imgG, col * 256, 256, 256, 256, gm, -S * 0.965, -S / 2, S, S, 0.035, { add: true, alpha: a * 0.92, tint: swTint });
+                const swTint = U.res === "ref" ? [0.95, 0.90, 0.45, 0.28] : [0.30, 0.88, 1.0, 0.32];
+                drawSprite2DIn3D(imgG, col * 256, 256, 256, 256, gm, -S * 0.965, -S / 2, S, S, 0.035, { add: true, alpha: a, tint: swTint });
                 if (white > 0.01) {
-                  drawSprite2DIn3D(imgG, col * 256, 256, 256, 256, gm, -S * 0.965, -S / 2, S, S, 0.036, { add: true, alpha: 0.72 * Math.min(1, white), tint: [1.0, 0.86, 0.30, 0.42] });
+                  drawSprite2DIn3D(imgG, col * 256, 256, 256, 256, gm, -S * 0.965, -S / 2, S, S, 0.036, { add: true, alpha: 0.8 * Math.min(1, white), tint: [0.95, 0.90, 0.45, 0.28] });
                 }
               }
             }
@@ -2355,7 +2356,7 @@
 
           if (Boss._cueDraw && fxReady("cue")) {
             const cd = Boss._cueDraw, sh = fxSheet("cue");
-            drawSprite2DIn3D(sh.img, cd.col * 256, cd.row * 256, 256, 256, a2d.trans(a2d.id(), cd.x, cd.y), -cd.cs / 2, -cd.cs / 2, cd.cs, cd.cs, 0.045, s2Mix > 0.5 ? { contrastFx: true, alpha: cd.alpha } : { add: true, alpha: cd.alpha });
+            drawSprite2DIn3D(sh.img, cd.col * 256, cd.row * 256, 256, 256, a2d.trans(a2d.id(), cd.x, cd.y), -cd.cs / 2, -cd.cs / 2, cd.cs, cd.cs, 0.045, { add: true, alpha: cd.alpha });
           }
           // b1fire wave & b2sword giant sword cue ring on Player
           if (typeof Ult !== "undefined" && Config.parryCueLevel > 0 && fxReady("cue")) {
@@ -2380,7 +2381,7 @@
               const pr = 1 - best.tl / 0.35, dia = 240 - 180 * pr;
               const col = best.tl <= 0.05 ? 3 : (pr < 0.35 ? 0 : pr < 0.7 ? 1 : 2);
               const fr = [0.9, 0.7, 0.35, 0.9][col], cs = col === 3 ? 260 : dia / fr;
-              drawSprite2DIn3D(fxSheet("cue").img, col * 256, (best.big ? 1 : 0) * 256, 256, 256, a2d.trans(a2d.id(), Player.x, Player.y - 105), -cs / 2, -cs / 2, cs, cs, 0.048, s2Mix > 0.5 ? { contrastFx: true, alpha: 0.5 + 0.5 * pr } : { add: true, alpha: 0.5 + 0.5 * pr });
+              drawSprite2DIn3D(fxSheet("cue").img, col * 256, (best.big ? 1 : 0) * 256, 256, 256, a2d.trans(a2d.id(), Player.x, Player.y - 105), -cs / 2, -cs / 2, cs, cs, 0.048, { add: true, alpha: 0.5 + 0.5 * pr });
             }
           }
 
@@ -2410,7 +2411,7 @@
 
           // Front fxList
           for (const f of Game.fxList) {
-            if (!f.back) drawSheetFxItem(f, 0.045);
+            if (!isBackFx(f)) drawSheetFxItem(f, 0.045);
           }
 
           // 13) GPU Ribbon Blade Trails
@@ -2459,8 +2460,8 @@
             gl.uniformMatrix4fv(uMist.uVP, false, vp);
             gl.uniform1f(uMist.uTime, fx.time * 0.85);
             gl.uniform1f(uMist.uSeed, 7.1);
-            gl.uniform1f(uMist.uAlpha, 0.22 * s2Mix);
-            gl.uniform3f(uMist.uColor, lerp(0.62, 0.24, mTint) * ambMul, lerp(0.66, 0.22, mTint) * ambMul, lerp(0.76, 0.44, mTint) * ambMul);
+            gl.uniform1f(uMist.uAlpha, 0.36 * s2Mix);
+            gl.uniform3f(uMist.uColor, lerp(0.88, 0.28, mTint) * ambMul, lerp(0.92, 0.26, mTint) * ambMul, lerp(0.98, 0.50, mTint) * ambMul);
             setWorldLights(uMist, lastLightPos, lastLightCol);
             useAttribs([aMist.aPos, aMist.aUv]);
             gl.bindBuffer(gl.ARRAY_BUFFER, quadVbo);
