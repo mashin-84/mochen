@@ -115,6 +115,7 @@
           uniform float uRimStr;
           uniform float uAddFx;
           uniform float uHueShift;
+          uniform float uCharShade;
           uniform vec3 uLightPos[4];
           uniform vec4 uLightCol[4];
 
@@ -169,6 +170,13 @@
             }
 
             if (uIsFloor < 0.5 && tex.a < 0.015) discard;
+            if (uIsReflect > 1.5) {
+              float fade = smoothstep(1.0, 0.05, vUv.y);
+              float sa = tex.a * uAlpha * (0.34 + 0.66 * fade);
+              if (sa < 0.006) discard;
+              gl_FragColor = vec4(0.03, 0.04, 0.09, sa);
+              return;
+            }
 
             vec3 col = tex.rgb * uAmbient;
             float alpha = tex.a * uAlpha;
@@ -182,28 +190,67 @@
               alpha = uAlpha;
             }
 
+            float charOn = abs(uCharShade);
+            float fSign = uCharShade < 0.0 ? -1.0 : 1.0;
+            float topRim = 0.0;
+            float leftRim = 0.0;
+            float rightRim = 0.0;
+            if (charOn > 0.5) {
+              // 1) Subtle midnight shadow-tint & contrast curve (keeps ink lines & readability crisp)
+              col = mix(col, col * col * 1.18 + vec3(0.02, 0.04, 0.09), 0.24);
+              // 2) Vertical moonlight gradient + real-height ground contact AO (fades automatically when jumping)
+              float hGrad = clamp(vWorld.y / 2.6, 0.0, 1.0);
+              float groundAO = mix(0.74, 1.0, smoothstep(0.0, 0.52, vWorld.y));
+              float moonTop = mix(0.92, 1.08, hGrad);
+              col *= groundAO * moonTop;
+              // 3) Directional silhouette masks in world space (+X right, -X left, +Y top)
+              float aU = texture2D(uTex, clamp(uv + vec2(0.0, 0.015), 0.0, 1.0)).a;
+              float aPosX = texture2D(uTex, clamp(uv + vec2(0.012 * fSign, 0.0), 0.0, 1.0)).a;
+              float aNegX = texture2D(uTex, clamp(uv + vec2(-0.012 * fSign, 0.0), 0.0, 1.0)).a;
+              float edgeGate = smoothstep(0.18, 0.68, tex.a);
+              topRim = clamp((1.0 - aU) * 1.45, 0.0, 1.0) * edgeGate;
+              rightRim = clamp((1.0 - aPosX) * 1.45, 0.0, 1.0) * edgeGate;
+              leftRim = clamp((1.0 - aNegX) * 1.45, 0.0, 1.0) * edgeGate;
+              // 4) Constant overhead full-moon top rim light
+              float moonRim = clamp(topRim * 0.95 + (leftRim + rightRim) * 0.22 * smoothstep(0.35, 1.6, vWorld.y), 0.0, 1.0);
+              col += vec3(0.46, 0.66, 0.96) * moonRim * (0.28 + 0.26 * hGrad);
+            }
+
             if (uLightOn > 0.5) {
               vec3 glow = vec3(0.0);
               float rimMask = 0.0;
-              if (uRimStr > 0.01) {
+              float rimX = rightRim - leftRim;
+              if (charOn < 0.5 && uRimStr > 0.01) {
                 float aL = texture2D(uTex, clamp(uv + vec2(-0.014, 0.0), 0.0, 1.0)).a;
                 float aR = texture2D(uTex, clamp(uv + vec2( 0.014, 0.0), 0.0, 1.0)).a;
-                float aU = texture2D(uTex, clamp(uv + vec2( 0.0,  0.018), 0.0, 1.0)).a;
-                rimMask = clamp((1.0 - min(aL, min(aR, aU))) * 1.45, 0.0, 1.0);
+                float aU2 = texture2D(uTex, clamp(uv + vec2( 0.0,  0.018), 0.0, 1.0)).a;
+                rimMask = clamp((1.0 - min(aL, min(aR, aU2))) * 1.45, 0.0, 1.0);
               }
               for (int i = 0; i < 4; i++) {
                 float rad = uLightCol[i].a;
                 if (rad <= 0.01) continue;
-                float dist = length(uLightPos[i] - vWorld);
+                vec3 toL = uLightPos[i] - vWorld;
+                float dist = length(toL);
                 float att = clamp(1.0 - dist / rad, 0.0, 1.0);
                 att = att * att;
-                if (uIsFloor > 0.5) glow += uLightCol[i].rgb * att * 0.54;
-                else glow += uLightCol[i].rgb * att * (0.36 + rimMask * uRimStr * 1.05);
+                if (uIsFloor > 0.5) {
+                  glow += uLightCol[i].rgb * att * 0.54;
+                } else if (charOn > 0.5) {
+                  float lxDir = toL.x / (abs(toL.x) + 0.65);
+                  float lyDir = toL.y / (abs(toL.y) + 0.65);
+                  float sideMatch = clamp(lxDir * rimX, 0.0, 1.0);
+                  float topMatch = clamp(lyDir * topRim, 0.0, 1.0);
+                  float dirRim = clamp(sideMatch + topMatch * 0.85, 0.0, 1.0);
+                  float sideFill = clamp(0.5 + 0.5 * lxDir * rimX, 0.0, 1.0);
+                  glow += uLightCol[i].rgb * att * (0.26 + sideFill * 0.12 + dirRim * uRimStr * 1.18);
+                } else {
+                  glow += uLightCol[i].rgb * att * (0.36 + rimMask * uRimStr * 1.05);
+                }
               }
               col += (uIsFloor > 0.5 ? glow * (0.45 + 0.55 * tex.rgb) : glow * (0.40 + 0.60 * tex.rgb));
             }
 
-            if (uIsReflect > 0.5) {
+            if (uIsReflect > 0.5 && uIsReflect < 1.5) {
               float fade = smoothstep(0.88, 0.0, vUv.y);
               alpha *= fade * 0.34;
               col = mix(col, vec3(0.45, 0.58, 0.78), 0.22);
@@ -589,7 +636,7 @@
           uWorld = getULocs(pWorld, [
             "uVP", "uTex", "uAlpha", "uFlash", "uFlipX", "uMirrorX", "uUvScaleX", "uUvScaleY", "uUvOffX",
             "uTint", "uAmbient", "uFogAmt", "uFogCol", "uIsFloor", "uIsReflect", "uIsShadow", "uLightOn", "uRimStr",
-            "uAddFx", "uHueShift", "uLightPos[0]", "uLightCol[0]"
+            "uAddFx", "uHueShift", "uCharShade", "uLightPos[0]", "uLightCol[0]"
           ]);
           uMist = getULocs(pMist, ["uVP", "uTime", "uSeed", "uAlpha", "uColor", "uLightPos[0]", "uLightCol[0]"]);
           uRibbon = getULocs(pRibbon, ["uVP", "uTime"]);
@@ -1061,6 +1108,7 @@
           gl.uniform1f(uWorld.uRimStr, 0.0);
           gl.uniform1f(uWorld.uAddFx, 0.0);
           gl.uniform1f(uWorld.uHueShift, 0.0);
+          gl.uniform1f(uWorld.uCharShade, 0.0);
           gl.uniform1f(uWorld.uFogAmt, 0.0);
           gl.uniform1f(uWorld.uLightOn, 0.0);
           gl.uniform3f(uWorld.uAmbient, 1, 1, 1);
@@ -1094,27 +1142,39 @@
           gl.bindTexture(gl.TEXTURE_2D, rec.tex);
           gl.uniform1f(uWorld.uAddFx, opts.add ? 1.0 : 0.0);
           gl.uniform1f(uWorld.uHueShift, opts.hueShift ? 1.0 : 0.0);
+          gl.uniform1f(uWorld.uCharShade, opts.charShade || 0.0);
           gl.uniform1f(uWorld.uAlpha, opts.alpha == null ? 1.0 : opts.alpha);
           gl.uniform1f(uWorld.uFlash, opts.flash || 0.0);
-          gl.uniform1f(uWorld.uIsReflect, opts.reflect ? 1.0 : 0.0);
+          gl.uniform1f(uWorld.uIsReflect, opts.floorShadow ? 2.0 : (opts.reflect ? 1.0 : 0.0));
           gl.uniform1f(uWorld.uLightOn, opts.lightOn ? 1.0 : 0.0);
           gl.uniform1f(uWorld.uRimStr, opts.rimStr || 0.0);
           if (opts.ambient) gl.uniform3f(uWorld.uAmbient, opts.ambient[0], opts.ambient[1], opts.ambient[2]);
           else gl.uniform3f(uWorld.uAmbient, 1, 1, 1);
           if (opts.tint) gl.uniform4f(uWorld.uTint, opts.tint[0], opts.tint[1], opts.tint[2], opts.tint[3]);
           else gl.uniform4f(uWorld.uTint, 0, 0, 0, 0);
-          const rf = opts.reflectY;
-          const py = (p) => rf != null ? to3DY(2 * rf - p[1]) : to3DY(p[1]);
-          drawQuad(
-            to3DX(bl[0]), py(bl), z,
-            to3DX(br[0]), py(br), z,
-            to3DX(tl[0]), py(tl), z,
-            to3DX(tr[0]), py(tr), z,
-            u0, vBot, u1, vTop
-          );
+          if (opts.floorShadow) {
+            const fs = opts.floorShadow;
+            const projSh = (p) => {
+              const hA = Math.max(0, (fs.groundY - p[1]) / PPU);
+              return [to3DX(p[0]) + hA * (fs.skewX || 0), 0.015, z + hA * (fs.leanZ || 0.44)];
+            };
+            const q0 = projSh(bl), q1 = projSh(br), q2 = projSh(tl), q3 = projSh(tr);
+            drawQuad(q0[0], q0[1], q0[2], q1[0], q1[1], q1[2], q2[0], q2[1], q2[2], q3[0], q3[1], q3[2], u0, vBot, u1, vTop);
+          } else {
+            const rf = opts.reflectY;
+            const py = (p) => rf != null ? to3DY(2 * rf - p[1]) : to3DY(p[1]);
+            drawQuad(
+              to3DX(bl[0]), py(bl), z,
+              to3DX(br[0]), py(br), z,
+              to3DX(tl[0]), py(tl), z,
+              to3DX(tr[0]), py(tr), z,
+              u0, vBot, u1, vTop
+            );
+          }
           if (opts.add) gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
           gl.uniform1f(uWorld.uAddFx, 0.0);
           gl.uniform1f(uWorld.uHueShift, 0.0);
+          gl.uniform1f(uWorld.uCharShade, 0.0);
           gl.uniform1f(uWorld.uIsReflect, 0.0);
         }
 
@@ -1413,11 +1473,30 @@
             drawQuad(sx - rr, 0.01, rz, sx + rr, 0.01, rz, sx - rr, 0.01, -rz, sx + rr, 0.01, -rz, 0, 0, 1, 1);
             gl.uniform1f(uWorld.uIsShadow, 0.0);
           };
-          if (bd && !Boss._introHide && !Boss._ilDraw) drawShadow(Boss.x, Config.groundY - Boss.y, 1.48, 0.92, 0.68);
-          if (pd) drawShadow(Player.x, PG() - Player.y, 0.94, 0.68, 0.62);
+          if (bd && !Boss._introHide && !Boss._ilDraw) drawShadow(Boss.x, Config.groundY - Boss.y, 1.48, 0.92, useLights ? 0.46 : 0.68);
+          if (pd) drawShadow(Player.x, PG() - Player.y, 0.94, 0.68, useLights ? 0.42 : 0.62);
+          if (useLights && b25 > 0.08) {
+            if (bd && bd.img && !Boss._introHide && !Boss._ilDraw && !bd.deathRot) {
+              const hk = clamp(1 - Math.max(0, Config.groundY - Boss.y) / 360, 0.15, 1);
+              drawSprite2DIn3D(bd.img, 0, 0, bd.img.naturalWidth, bd.img.naturalHeight, fighterMatrix(bd), -450, -560, bd.img.naturalWidth, bd.img.naturalHeight, 0.0, {
+                alpha: 0.42 * bd.alpha * hk,
+                floorShadow: { groundY: Config.groundY + GROUND_SINK, skewX: clamp((Boss.x - 1600) * 0.00018, -0.22, 0.22), leanZ: 0.44 * b25 }
+              });
+            }
+            if (pd && pd.img) {
+              const hk = clamp(1 - Math.max(0, PG() - Player.y) / 360, 0.15, 1);
+              drawSprite2DIn3D(pd.img, 0, 0, pd.img.naturalWidth, pd.img.naturalHeight, fighterMatrix(pd), -pd.img.naturalWidth / 2, 31 - pd.img.naturalHeight, pd.img.naturalWidth, pd.img.naturalHeight, 0.0, {
+                alpha: 0.40 * pd.alpha * hk,
+                floorShadow: { groundY: PG() + GROUND_SINK, skewX: clamp((Player.x - 1600) * 0.00018, -0.22, 0.22), leanZ: 0.44 * b25 }
+              });
+            }
+          }
 
           // 6) 3D Wet-Stone Reflections
-          const fighterAmb = [0.86 * (0.35 + 0.65 * ambMul), 0.91 * (0.35 + 0.65 * ambMul), 0.99 * (0.35 + 0.65 * ambMul)];
+          const fMul = 0.35 + 0.65 * ambMul;
+          const fighterAmb = useLights
+            ? [0.76 * fMul, 0.82 * fMul, 0.94 * fMul]
+            : [0.86 * fMul, 0.91 * fMul, 0.99 * fMul];
           const reflAmb = [fighterAmb[0] * 0.72, fighterAmb[1] * 0.78, fighterAmb[2] * 0.88];
           if (useLights && b25 > 0.08) {
             if (bd && bd.img && !Boss._introHide && !bd.deathRot && (Config.groundY - Boss.y) < 220) {
@@ -1556,38 +1635,42 @@
           // 11) Upright Fighters (Boss behind, Mo Chen in front)
           if (bd && bd.img && !Boss._introHide) {
             const bm = fighterMatrix(bd);
+            const bossShade = useLights ? (bd.facing >= 0 ? 1.0 : -1.0) : 0.0;
             drawSprite2DIn3D(bd.img, 0, 0, bd.img.naturalWidth, bd.img.naturalHeight, bm, -450, -560, bd.img.naturalWidth, bd.img.naturalHeight, -0.01, {
               alpha: bd.alpha,
               flash: bd.flash ? 0.45 : 0,
               tint: bd.frozen ? [0.35, 0.65, 1.0, 0.45] : null,
               ambient: fighterAmb,
               lightOn: useLights,
-              rimStr: 1.0
+              rimStr: 1.0,
+              charShade: bossShade
             });
             if (bd.prevImg && bd.prevAlpha > 0.01) {
               drawSprite2DIn3D(bd.prevImg, 0, 0, bd.prevImg.naturalWidth, bd.prevImg.naturalHeight, bm, -450, -560, bd.prevImg.naturalWidth, bd.prevImg.naturalHeight, -0.008, {
-                alpha: bd.alpha * bd.prevAlpha, ambient: fighterAmb, lightOn: useLights, rimStr: 0.5
+                alpha: bd.alpha * bd.prevAlpha, ambient: fighterAmb, lightOn: useLights, rimStr: 0.5, charShade: bossShade
               });
             }
           }
           if (pd && pd.img) {
             const pm = fighterMatrix(pd);
+            const playerShade = useLights ? (pd.facing >= 0 ? 1.0 : -1.0) : 0.0;
             const iw = pd.img.naturalWidth, ih = pd.img.naturalHeight;
             drawSprite2DIn3D(pd.img, 0, 0, iw, ih, pm, -iw / 2, 31 - ih, iw, ih, 0.01, {
               alpha: pd.alpha,
               flash: pd.flash ? 0.45 : 0,
               ambient: fighterAmb,
               lightOn: useLights,
-              rimStr: 1.0
+              rimStr: 1.0,
+              charShade: playerShade
             });
             if (pd.prevImg && pd.prevAlpha > 0.01) {
               drawSprite2DIn3D(pd.prevImg, 0, 0, pd.prevImg.naturalWidth, pd.prevImg.naturalHeight, pm, -pd.prevImg.naturalWidth / 2, 31 - pd.prevImg.naturalHeight, pd.prevImg.naturalWidth, pd.prevImg.naturalHeight, 0.012, {
-                alpha: pd.alpha * pd.prevAlpha, ambient: fighterAmb, lightOn: useLights, rimStr: 0.4
+                alpha: pd.alpha * pd.prevAlpha, ambient: fighterAmb, lightOn: useLights, rimStr: 0.4, charShade: playerShade
               });
             }
             if (pd.idleNext && pd.idleMix > 0.02) {
               drawSprite2DIn3D(pd.idleNext, 0, 0, pd.idleNext.naturalWidth, pd.idleNext.naturalHeight, pm, -450, -529, pd.idleNext.naturalWidth, pd.idleNext.naturalHeight, 0.011, {
-                alpha: pd.alpha * pd.idleMix, ambient: fighterAmb, lightOn: useLights, rimStr: 0.4
+                alpha: pd.alpha * pd.idleMix, ambient: fighterAmb, lightOn: useLights, rimStr: 0.4, charShade: playerShade
               });
             }
           }
@@ -1792,6 +1875,7 @@
           gl.uniform1f(uWorld.uFogAmt, 0.0);
           gl.uniform1f(uWorld.uAddFx, 1.0);
           gl.uniform1f(uWorld.uHueShift, 0.0);
+          gl.uniform1f(uWorld.uCharShade, 0.0);
           gl.uniform3f(uWorld.uAmbient, 1, 1, 1);
           useAttribs([aWorld.aPos, aWorld.aUv]);
           gl.bindBuffer(gl.ARRAY_BUFFER, quadVbo);
