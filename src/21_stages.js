@@ -106,6 +106,7 @@
       /* ===== v0.7.4/0.7.5 第 3 關 莫寒川（雙姿態）：一階段 A＝青雲雙劍（快）、進二階段換 B＝玄鐵重劍（慢）===== */
       Stages[3].sprite = "boss3";
       Stages[3].bg = "arena3"; Stages[3].bgDim = 0.2;
+      Stages[3].art25d = { sky: "arena3_25d_sky", mid: "arena3_25d_mid", floor: "arena3_25d_floor", fg: "arena3_fg" };
       Stages[3].dialogue.post.forEach(l => { if (l.role === "boss") l.expr = "alt"; });
       (function () {
         const M = Stages[3].moves;

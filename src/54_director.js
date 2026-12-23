@@ -98,7 +98,7 @@
         if (c.pillar && fxReady(c.pillar.sheet)) spawnFx(c.pillar.sheet, c.pillar.row, Boss.x, G, { anchor: "b", w: c.pillar.w, h: c.pillar.w * 1.6, dur: c.pillar.dur || 0.8, alpha: c.pillar.alpha == null ? 1 : c.pillar.alpha });
         screenFlash("rgba(255,255,255,0.8)", (D.kind === "phase" ? 0.5 : 0.35) * (c.flashK == null ? 1 : c.flashK), 0.5); /* flashK：該關閃白強度倍率（亮背景的關卡調低） */
         addTrauma(D.kind === "phase" ? 0.8 : 0.45); triggerHitstopMs(D.kind === "phase" ? 100 : 60);
-        if (typeof Stage1GL !== "undefined" && (Boss.stageId === 1 || Boss.stageId === 2)) Stage1GL.onBossImpact(Boss.x, Config.groundY - 40, D.kind === "phase");
+        if (typeof Stage1GL !== "undefined" && (Boss.stageId >= 1 && Boss.stageId <= 3)) Stage1GL.onBossImpact(Boss.x, Config.groundY - 40, D.kind === "phase");
         hapticBuzz(D.kind === "phase" ? [60, 40, 120] : [30, 20, 60]);
         if (c.title) showBanner(c.title[0], c.title[1], 1500, c.title[2]);
         if (c.name) bossNameCard(st);
@@ -482,7 +482,7 @@
           D.landed = true; Boss.x = D.tx; Boss._cineImg = "01_idle1";
           if (fxReady("boss3intro")) { spawnFx("boss3intro", 3, Boss.x, G - 150, { w: 520, dur: 0.55 }); spawnFx("boss3intro", 2, Boss.x, G - 6, { anchor: "b", w: 900, h: 340, dur: 1.2 }); }
           emitDust(Boss.x, G, 1, 6, 1.6); emitDust(Boss.x, G, -1, 6, 1.6);
-          screenFlash("rgba(235,245,255,0.6)", 0.5, 0.3); addTrauma(0.75); triggerHitstopMs(90); hapticBuzz([50, 30, 80]);
+          screenFlash("rgba(235,245,255,0.6)", 0.5, 0.3); addTrauma(0.75); triggerHitstopMs(90); if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onBossImpact(Boss.x, G - 40, false); hapticBuzz([50, 30, 80]);
         }
         if (!D.zoomed && t >= tPlate) {
           D.zoomed = true; D.zoomT0 = t; D.camNow = { zoom: z0 + 0.6, y: -30, rate: 40 };
