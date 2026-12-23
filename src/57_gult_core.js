@@ -22,15 +22,19 @@
           const hp0 = Player.hp, wasParry = Player.state === "parry";
           if (h.noDodge && Player.invulnTimer > 0 && Player.state !== "parry") { Boss.x = sx; Boss.isPerilous = sp; Boss.perilType = st; Boss.vx = svx; takeDamage(bossDmg(h.dmg), dir, "【範圍太大】瞬步閃不開！"); return; } /* v0.8.249 六劍朝宗天劍：只能招架 */
           if (h.dodgePlain && Player.invulnTimer > 0) { Boss.x = sx; Boss.isPerilous = sp; Boss.perilType = st; Boss.vx = svx; spawnFloatingText(Player.x, Player.y - 95, "閃過", "#94a3b8", 0.8); return; } /* v0.8.235 瞬步可閃但沒獎勵 */
-          if (h.lethal && !wasParry) { /* v0.8.235 千鈞一擊沒擋：只剩 1 血＋擊飛 */
+          if ((h.hpPct || h.lethal) && !wasParry) { /* 千鈞一擊沒擋：比例重創＋基礎致死下限（可無視受擊無敵）＋擊飛 */
             Boss.x = sx; Boss.isPerilous = sp; Boss.perilType = st; Boss.vx = svx;
-            if (Player.hp > 1) takeDamage(Player.hp - 1, dir, "【千鈞壓頂】"); Player.vx = dir * 1000; triggerHitstopMs(120); addTrauma(0.8); return;
+            const dmg = h.hpPct
+              ? Math.max(bossDmg(h.minDmg || h.dmg || 400), Math.round(Player.hp * h.hpPct))
+              : Math.max(0, Player.hp - 1);
+            if (dmg > 0) takeDamage(dmg, dir, "【千鈞壓頂】", h.ignoreHurtInv ? { ignoreHurtInv: true } : null);
+            Player.vx = dir * 1050; triggerHitstopMs(150); addTrauma(0.95); return;
           }
           resolveBossStrike({ damage: h.dmg, parryPostureDmg: h.post });
           Boss.x = sx; Boss.isPerilous = sp; Boss.perilType = st; Boss.vx = svx;
           if (h.onParry && Progress.parryCount > pc) h.onParry(h);
           else if (h.blockDmg && wasParry && Player.hp === hp0 && !(Player.invulnTimer > 0)) { /* v0.8.231 千鈞一擊：普通格擋擋不住，被震飛扣血 */
-            takeDamage(bossDmg(h.blockDmg), dir, "【千鈞壓頂】普通格擋擋不住！"); Player.vx = dir * 820;
+            takeDamage(bossDmg(h.blockDmg), dir, "【千鈞壓頂】普通格擋擋不住！", h.ignoreHurtInv ? { ignoreHurtInv: true } : null); Player.vx = dir * 820;
           }
           return;
         }

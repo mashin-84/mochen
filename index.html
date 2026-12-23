@@ -5290,8 +5290,8 @@ const Config = {
         Sound.play("hit", 0.35, 0.7); hurtFlash(0.3); hapticBuzz(25);
         spawnFloatingText(Player.x, Player.y - 100, `${tag} -${dmg}`, "#f87171", 0.8);
       }
-      function takeDamage(dmg, dir, tag) {
-        if (Player.hurtInv > 0 && !Game.defeated) return; /* v0.8.8 受擊無敵 0.7 秒 */
+      function takeDamage(dmg, dir, tag, opts) {
+        if (Player.hurtInv > 0 && !Game.defeated && !(opts && opts.ignoreHurtInv)) return; /* v0.8.8 受擊無敵 0.7 秒 */
         Boss.landedHit = true;
         Progress.hitCount = (Progress.hitCount || 0) + 1;
         Progress.damageTaken += dmg;
@@ -9547,15 +9547,19 @@ const Config = {
           const hp0 = Player.hp, wasParry = Player.state === "parry";
           if (h.noDodge && Player.invulnTimer > 0 && Player.state !== "parry") { Boss.x = sx; Boss.isPerilous = sp; Boss.perilType = st; Boss.vx = svx; takeDamage(bossDmg(h.dmg), dir, "【範圍太大】瞬步閃不開！"); return; } /* v0.8.249 六劍朝宗天劍：只能招架 */
           if (h.dodgePlain && Player.invulnTimer > 0) { Boss.x = sx; Boss.isPerilous = sp; Boss.perilType = st; Boss.vx = svx; spawnFloatingText(Player.x, Player.y - 95, "閃過", "#94a3b8", 0.8); return; } /* v0.8.235 瞬步可閃但沒獎勵 */
-          if (h.lethal && !wasParry) { /* v0.8.235 千鈞一擊沒擋：只剩 1 血＋擊飛 */
+          if ((h.hpPct || h.lethal) && !wasParry) { /* 千鈞一擊沒擋：比例重創＋基礎致死下限（可無視受擊無敵）＋擊飛 */
             Boss.x = sx; Boss.isPerilous = sp; Boss.perilType = st; Boss.vx = svx;
-            if (Player.hp > 1) takeDamage(Player.hp - 1, dir, "【千鈞壓頂】"); Player.vx = dir * 1000; triggerHitstopMs(120); addTrauma(0.8); return;
+            const dmg = h.hpPct
+              ? Math.max(bossDmg(h.minDmg || h.dmg || 400), Math.round(Player.hp * h.hpPct))
+              : Math.max(0, Player.hp - 1);
+            if (dmg > 0) takeDamage(dmg, dir, "【千鈞壓頂】", h.ignoreHurtInv ? { ignoreHurtInv: true } : null);
+            Player.vx = dir * 1050; triggerHitstopMs(150); addTrauma(0.95); return;
           }
           resolveBossStrike({ damage: h.dmg, parryPostureDmg: h.post });
           Boss.x = sx; Boss.isPerilous = sp; Boss.perilType = st; Boss.vx = svx;
           if (h.onParry && Progress.parryCount > pc) h.onParry(h);
           else if (h.blockDmg && wasParry && Player.hp === hp0 && !(Player.invulnTimer > 0)) { /* v0.8.231 千鈞一擊：普通格擋擋不住，被震飛扣血 */
-            takeDamage(bossDmg(h.blockDmg), dir, "【千鈞壓頂】普通格擋擋不住！"); Player.vx = dir * 820;
+            takeDamage(bossDmg(h.blockDmg), dir, "【千鈞壓頂】普通格擋擋不住！", h.ignoreHurtInv ? { ignoreHurtInv: true } : null); Player.vx = dir * 820;
           }
           return;
         }
@@ -9883,7 +9887,7 @@ const Config = {
         /* 二階段重劍「千鈞鎖脈」（v0.8.235 使用者定案，拿掉光壁與蓄力斬破陣）：
            ① 不論距離，空洞騎士式衝刺到主角背後斬 ×2（0.55／0.50 秒，要轉身招架）；
            ② 舉重劍過頭 0.4 秒＋集氣 1.2 秒，期間腰間兩把輕劍輪流飛向主角（腰高、招架或瞬步；離他 >450px 飛更快更密＝不能跑遠）；
-           ③ 頂點劍閃 0.25 秒 → 下揮（人在遠處先衝刺貼上）：完美招架＝踉蹌 3 秒＋架勢 +20；瞬步＝閃過無獎勵；普通格擋＝扣 150 擊飛；沒擋＝只剩 1 血＋擊飛。
+           ③ 頂點劍閃 0.25 秒 → 下揮（人在遠處先衝刺貼上）：完美招架＝踉蹌 3 秒＋架勢 +20；瞬步＝閃過無獎勵；普通格擋＝扣 150 擊飛；沒擋＝max(400, 當前血量×75%)（無視受擊無敵、低於 400 致死）＋擊飛。
            大招期間架勢最多 95%（capPost）。飛劍是程式畫的佔位（待生圖）。 */
       GULT.g_s3b = (U) => {
           const ev = [], G = Config.groundY;
@@ -9931,18 +9935,20 @@ const Config = {
             g.camZ = 0.22; g.camF = 0.72; Game.gDimOn = true; Game.ultDimRGB = "175, 215, 255"; Game.ultDimY = Boss.y - 330;
             if (Tune.v("gifFx") && fxReady("gathergif")) { const p0 = tip(); spawnFx("gathergif", 0, p0.x, p0.y, { w: 600, dur: CH - FL, loop: true, fps: 12, seq: true, alpha: 0.9, follow: tip }); } /* v0.8.243 GIF 轉的 16 格無縫循環集氣 */
             else if (fxReady(CF)) { const p0 = tip(); spawnFx(CF, 0, p0.x, p0.y, { w: 560, dur: CH - FL, loop: true, fps: 9, c0: 0, nf: 3, alpha: 0.9, follow: tip }); }
-            strike(CH, 1, 40, "qj5_cleave", () => { U.capPost = false; impact(60, 120, 30, 0.1); hapticBuzz([60, 20, 90]);
-              Sound.play("c_slam_huge", 1.0, 1.0);
-              Game.gDimOn = false; Game.ultDim *= 0.25; g.camZ = 0.12; screenFlash("rgba(235,245,255,0.75)", 0.7, 0.35); addTrauma(0.35); /* 暗場瞬間放開＋亮暗閃 */
+            strike(CH, 320, 40, "qj5_cleave", () => { U.capPost = false; impact(65, 160, 42, 0.16); hapticBuzz([80, 25, 120]);
+              Sound.play("c_slam_huge", 1.0, 0.92); Sound.play("execution", 0.55, 0.62);
+              Game.gDimOn = false; Game.ultDim = U.won ? Game.ultDim * 0.25 : Math.max(Game.ultDim, 0.72); g.camZ = 0.16; screenFlash("rgba(235,245,255,0.88)", 0.82, 0.42); addTrauma(0.75); /* 暗場短暫停留再放開＋強閃白 */
+              if (!U.won && !Game.defeated) { Game.slowT = Math.max(Game.slowT, 0.26); Game.slowScale = Math.min(Game.slowScale || 1, 0.42); }
               const ix = Boss.x + Boss.facing * 150; inkBurst(ix, G - 140, 300, 0.45, 1);
-              if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onBossImpact(ix, G - 60, true);
-              if (fxReady("ink2")) spawnFx("ink2", 3, ix, groundFxY("ink2", 3, 620), { anchor: "b", w: 620, dur: 0.6, add: false, alpha: 0.75, back: true, facing: Boss.facing });
-              if (CF === "boss3charge" && fxReady(CF)) spawnFx(CF, 3, ix, groundFxY(CF, 3, 640), { anchor: "b", w: 640, dur: 0.5, facing: Boss.facing });
-              if (fxReady("heavyhit")) spawnFx("heavyhit", 3, ix, groundFxY("heavyhit", 3, 520), { anchor: "b", w: 520, dur: 0.55, facing: Boss.facing }); /* v0.8.242 重劍砸地光塵 */
-              if (CF === "boss3charge" && fxReady(CF)) spawnFx(CF, 2, ix, G - 330, { w: 760, dur: 0.45, facing: Boss.facing, alpha: 1 }); /* 縱劈光柱（生圖到了才有） */
+              emitDust(ix, G, 1, 8, 1.9); emitDust(ix, G, -1, 8, 1.9);
+              if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onQianJunCleave(ix, G, Boss.facing, !!U.won);
+              if (fxReady("ink2")) spawnFx("ink2", 3, ix, groundFxY("ink2", 3, 740), { anchor: "b", w: 740, dur: 0.72, add: false, alpha: 0.75, back: true, facing: Boss.facing });
+              if (CF === "boss3charge" && fxReady(CF)) spawnFx(CF, 3, ix, groundFxY(CF, 3, 820), { anchor: "b", w: 820, dur: 0.72, facing: Boss.facing });
+              if (fxReady("heavyhit")) spawnFx("heavyhit", 3, ix, groundFxY("heavyhit", 3, 640), { anchor: "b", w: 640, dur: 0.65, facing: Boss.facing }); /* v0.8.242 重劍砸地光塵 */
+              if (CF === "boss3charge" && fxReady(CF)) spawnFx(CF, 2, ix, groundFxY(CF, 2, 1120), { anchor: "b", w: 920, h: 1120, dur: 0.60, facing: Boss.facing, alpha: 1 }); /* 縱劈光柱 */
               else if (fxReady("spark")) spawnFx("spark", 3, ix, G - 200, { w: 620, dur: 0.45, alpha: 0.9 });
               if (fxReady("boss3shadow")) spawnFx("boss3shadow", 3, Boss.x + Boss.facing * 120, groundFxY("boss3shadow", 3, 560), { anchor: "b", w: 560, dur: 0.5, facing: Boss.facing }); },
-              { w: 300, lock: 0.25, blockDmg: 150, lethal: true, dodgePlain: true, label: "【千鈞一擊】",
+              { w: 300, lock: 0.25, blockDmg: 150, hpPct: 0.75, minDmg: 320 /* 乘 BOSS_DMG_K(1.25)＝實傷 400 */, ignoreHurtInv: true, dodgePlain: true, label: "【千鈞一擊】",
               onParry: () => { U.won = true; U.capPost = false; Game.gDimOn = false; fr("22_slam_rec"); damageBossPosture(20, "【以小博大】架勢 +"); triggerHitstopMs(120); addTrauma(0.6); Game.slowT = 0.45; Game.slowScale = 0.3; Sound.play("c_clang_big", 1.0, 1.0);
                 spawnFloatingText(Boss.x, Boss.y - 260, "〔千鈞被頂回〕", "#fde047", 1.2); Boss.x = gClampX(Boss.x - gSide() * 120); g.rest = [U.t + 0.05, 3.0]; g.restText = "〔千鈞被頂回・莫寒川踉蹌〕"; fr("16_stagger"); } });
           }]);
@@ -9957,7 +9963,9 @@ const Config = {
             if (i < 1) { ev.push([U.t + (far ? SG * 0.78 : SG), () => swordOut(i + 1)]); ev.sort((p, q) => p[0] - q[0]); }
           };
           ev.push([T3 + CH - FL, () => { /* 停頓劍閃：這一閃之後 FL 秒落刀 */ Sound.play("c_shing", 0.9, 1.0); if (fxReady("spark")) spawnFx("spark", 2, Boss.x + Boss.facing * 40, Boss.y - 330, { w: 300, dur: 0.25 });
-            if (fxReady(CF)) { const p0 = tip(); spawnFx(CF, 1, p0.x, p0.y, { w: 440, dur: Math.max(0.2, FL), alpha: 0.95, follow: tip }); } g.camZ = 0.28; hapticBuzz(30); }]);
+            if (fxReady(CF)) { const p0 = tip(); spawnFx(CF, 1, p0.x, p0.y, { w: 440, dur: Math.max(0.2, FL), alpha: 0.95, follow: tip }); }
+            if (typeof Stage1GL !== "undefined" && Stage1GL.isActive() && Stage1GL.onQianJunFlash) { const p0 = tip(); Stage1GL.onQianJunFlash(p0.x, p0.y); }
+            g.camZ = 0.28; hapticBuzz(30); }]);
           ev.push([T3 + CH - Math.min(FL, 0.15), () => { /* 落刀前：人在遠處就衝刺貼上（逃不掉，只能招架或瞬步） */ const s = gSide(); if (Math.abs(Player.x - Boss.x) > 260) dashTo(Player.x - s * 180, 0.12); }]);
           ev.push([T3 + CH + 0.15, () => { if (U.won) return; fr("qj6_after"); g.rest = [U.t + 0.3, 1.5]; }]);
           g.tick = (dt) => {
@@ -14452,6 +14460,40 @@ const Config = {
           fx.flashWhite = Math.max(fx.flashWhite, isPhase ? 0.52 : 0.24);
           fx.pitchKick = isPhase ? -0.05 : -0.03;
         }
+        function onQianJunFlash(wx, wy) {
+          if (!isActive()) return;
+          spawnStarburst(wx, wy, 0.28, 1.15, [0.82, 0.96, 1.0, 1.0], 0.24);
+          addLight(wx, wy, 0.65, 1.05, 1.18, 1.45, 8.8, 0.26);
+          fx.zoomBoost = Math.max(fx.zoomBoost, 0.06);
+          fx.chroma = Math.max(fx.chroma, 0.35);
+        }
+        function onQianJunCleave(wx, gy, facing, parried) {
+          if (!isActive()) return;
+          const cx3 = to3DX(wx);
+          spawnShock(wx, gy - 50, 1.55, 1.15, 0.72);
+          spawnShock(wx, gy - 165, 1.15, 0.52, 0.42);
+          if (Tune.v("s1_ribbon") >= 0.5) {
+            spawnLineRibbon(cx3, 6.8, 0.24, cx3, 0.05, 0.24, parried ? [1.0, 0.90, 0.45, 1.0] : [0.84, 0.95, 1.0, 1.0], 0.85, 0.55);
+            spawnArcRibbon(to3DX(Boss.x) + facing * 0.45, 1.65, 0.26, 3.35, 2.65, 1.65, -0.52, facing, [1.0, 0.36, 0.16, 1.0], 0.78, 0.48, 1.15);
+            spawnLineRibbon(cx3, 0.16, 0.22, cx3 + 4.4, 0.18, 0.22, [1.0, 0.56, 0.22, 0.98], 0.42, 0.44);
+            spawnLineRibbon(cx3, 0.16, 0.22, cx3 - 4.4, 0.18, 0.22, [1.0, 0.56, 0.22, 0.98], 0.42, 0.44);
+          }
+          spawnStarburst(wx, gy - 110, 0.30, 1.65, parried ? [1.0, 0.92, 0.50, 1.0] : [0.92, 0.98, 1.0, 1.0], 0.34);
+          spawnSparks3D(wx, gy - 40, 0.18, 36, [1.0, 0.46, 0.18, 1.0], 5, 15, 0);
+          spawnSparks3D(wx, gy - 120, 0.20, 20, [0.84, 0.95, 1.0, 1.0], 4, 13, 0);
+          spawnSparks3D(wx, gy - 25, 0.16, 18, [0.58, 0.64, 0.62, 0.96], 3.5, 11.5, 3);
+          spawnSparks3D(wx, gy - 45, 0.12, 14, [0.06, 0.05, 0.08, 0.90], 2.5, 9.5, 1);
+          addLight(wx, gy - 220, 0.75, 1.15, 1.28, 1.55, 11.0, 0.55);
+          addLight(wx, gy - 30, 0.65, 1.25, 0.38, 0.14, 9.2, 0.72);
+          if (!parried) addImpact(0.11, 1);
+          else addImpact(0.07, 0);
+          fx.chroma = 1.0;
+          fx.zoomBlur = 0.85;
+          fx.flashWhite = 0.65;
+          fx.zoomBoost = Math.max(fx.zoomBoost, 0.16);
+          fx.pitchKick = -0.075;
+          fx.yawKick = -facing * 0.06;
+        }
         function onMirrorShatter(wx, wy, heavy) {
           if (!isActive() || Tune.v("s1_ribbon") < 0.5) return;
           const cnt = heavy ? 20 : 11;
@@ -14751,6 +14793,8 @@ const Config = {
               fxOpts = { add: true, alpha: a * 0.85 };
             } else if (lastS3 > 0.5 && f.sheet === "boss3fly" && f.row === 0) {
               fxOpts = { contrastFx: true, add: false, alpha: a, tint: [0.32, 0.80, 1.0, 0.45] };
+            } else if (lastS3 > 0.5 && f.sheet === "boss3charge" && (f.row === 2 || f.row === 3)) {
+              fxOpts = { contrastFx: true, add: false, alpha: a, tint: f.row === 2 ? [0.78, 0.90, 1.0, 0.35] : [0.72, 0.88, 1.0, 0.42] };
             } else {
               fxOpts = { add: true, alpha: a };
             }
@@ -16513,6 +16557,8 @@ const Config = {
           onExecution,
           onPlayerHurt,
           onBossImpact,
+          onQianJunFlash,
+          onQianJunCleave,
           onMirrorShatter,
           onSparks,
           onDust,

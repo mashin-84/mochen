@@ -1137,6 +1137,40 @@
           fx.flashWhite = Math.max(fx.flashWhite, isPhase ? 0.52 : 0.24);
           fx.pitchKick = isPhase ? -0.05 : -0.03;
         }
+        function onQianJunFlash(wx, wy) {
+          if (!isActive()) return;
+          spawnStarburst(wx, wy, 0.28, 1.15, [0.82, 0.96, 1.0, 1.0], 0.24);
+          addLight(wx, wy, 0.65, 1.05, 1.18, 1.45, 8.8, 0.26);
+          fx.zoomBoost = Math.max(fx.zoomBoost, 0.06);
+          fx.chroma = Math.max(fx.chroma, 0.35);
+        }
+        function onQianJunCleave(wx, gy, facing, parried) {
+          if (!isActive()) return;
+          const cx3 = to3DX(wx);
+          spawnShock(wx, gy - 50, 1.55, 1.15, 0.72);
+          spawnShock(wx, gy - 165, 1.15, 0.52, 0.42);
+          if (Tune.v("s1_ribbon") >= 0.5) {
+            spawnLineRibbon(cx3, 6.8, 0.24, cx3, 0.05, 0.24, parried ? [1.0, 0.90, 0.45, 1.0] : [0.84, 0.95, 1.0, 1.0], 0.85, 0.55);
+            spawnArcRibbon(to3DX(Boss.x) + facing * 0.45, 1.65, 0.26, 3.35, 2.65, 1.65, -0.52, facing, [1.0, 0.36, 0.16, 1.0], 0.78, 0.48, 1.15);
+            spawnLineRibbon(cx3, 0.16, 0.22, cx3 + 4.4, 0.18, 0.22, [1.0, 0.56, 0.22, 0.98], 0.42, 0.44);
+            spawnLineRibbon(cx3, 0.16, 0.22, cx3 - 4.4, 0.18, 0.22, [1.0, 0.56, 0.22, 0.98], 0.42, 0.44);
+          }
+          spawnStarburst(wx, gy - 110, 0.30, 1.65, parried ? [1.0, 0.92, 0.50, 1.0] : [0.92, 0.98, 1.0, 1.0], 0.34);
+          spawnSparks3D(wx, gy - 40, 0.18, 36, [1.0, 0.46, 0.18, 1.0], 5, 15, 0);
+          spawnSparks3D(wx, gy - 120, 0.20, 20, [0.84, 0.95, 1.0, 1.0], 4, 13, 0);
+          spawnSparks3D(wx, gy - 25, 0.16, 18, [0.58, 0.64, 0.62, 0.96], 3.5, 11.5, 3);
+          spawnSparks3D(wx, gy - 45, 0.12, 14, [0.06, 0.05, 0.08, 0.90], 2.5, 9.5, 1);
+          addLight(wx, gy - 220, 0.75, 1.15, 1.28, 1.55, 11.0, 0.55);
+          addLight(wx, gy - 30, 0.65, 1.25, 0.38, 0.14, 9.2, 0.72);
+          if (!parried) addImpact(0.11, 1);
+          else addImpact(0.07, 0);
+          fx.chroma = 1.0;
+          fx.zoomBlur = 0.85;
+          fx.flashWhite = 0.65;
+          fx.zoomBoost = Math.max(fx.zoomBoost, 0.16);
+          fx.pitchKick = -0.075;
+          fx.yawKick = -facing * 0.06;
+        }
         function onMirrorShatter(wx, wy, heavy) {
           if (!isActive() || Tune.v("s1_ribbon") < 0.5) return;
           const cnt = heavy ? 20 : 11;
@@ -1436,6 +1470,8 @@
               fxOpts = { add: true, alpha: a * 0.85 };
             } else if (lastS3 > 0.5 && f.sheet === "boss3fly" && f.row === 0) {
               fxOpts = { contrastFx: true, add: false, alpha: a, tint: [0.32, 0.80, 1.0, 0.45] };
+            } else if (lastS3 > 0.5 && f.sheet === "boss3charge" && (f.row === 2 || f.row === 3)) {
+              fxOpts = { contrastFx: true, add: false, alpha: a, tint: f.row === 2 ? [0.78, 0.90, 1.0, 0.35] : [0.72, 0.88, 1.0, 0.42] };
             } else {
               fxOpts = { add: true, alpha: a };
             }
@@ -3198,6 +3234,8 @@
           onExecution,
           onPlayerHurt,
           onBossImpact,
+          onQianJunFlash,
+          onQianJunCleave,
           onMirrorShatter,
           onSparks,
           onDust,

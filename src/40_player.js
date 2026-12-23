@@ -968,8 +968,8 @@
         Sound.play("hit", 0.35, 0.7); hurtFlash(0.3); hapticBuzz(25);
         spawnFloatingText(Player.x, Player.y - 100, `${tag} -${dmg}`, "#f87171", 0.8);
       }
-      function takeDamage(dmg, dir, tag) {
-        if (Player.hurtInv > 0 && !Game.defeated) return; /* v0.8.8 受擊無敵 0.7 秒 */
+      function takeDamage(dmg, dir, tag, opts) {
+        if (Player.hurtInv > 0 && !Game.defeated && !(opts && opts.ignoreHurtInv)) return; /* v0.8.8 受擊無敵 0.7 秒 */
         Boss.landedHit = true;
         Progress.hitCount = (Progress.hitCount || 0) + 1;
         Progress.damageTaken += dmg;
