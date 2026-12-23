@@ -98,7 +98,7 @@
         if (c.pillar && fxReady(c.pillar.sheet)) spawnFx(c.pillar.sheet, c.pillar.row, Boss.x, G, { anchor: "b", w: c.pillar.w, h: c.pillar.w * 1.6, dur: c.pillar.dur || 0.8, alpha: c.pillar.alpha == null ? 1 : c.pillar.alpha });
         screenFlash("rgba(255,255,255,0.8)", (D.kind === "phase" ? 0.5 : 0.35) * (c.flashK == null ? 1 : c.flashK), 0.5); /* flashK：該關閃白強度倍率（亮背景的關卡調低） */
         addTrauma(D.kind === "phase" ? 0.8 : 0.45); triggerHitstopMs(D.kind === "phase" ? 100 : 60);
-        if (typeof Stage1GL !== "undefined" && (Boss.stageId >= 1 && Boss.stageId <= 3)) Stage1GL.onBossImpact(Boss.x, Config.groundY - 40, D.kind === "phase");
+        if (typeof Stage1GL !== "undefined" && (Boss.stageId >= 1 && Boss.stageId <= 4)) Stage1GL.onBossImpact(Boss.x, Config.groundY - 40, D.kind === "phase");
         hapticBuzz(D.kind === "phase" ? [60, 40, 120] : [30, 20, 60]);
         if (c.title) showBanner(c.title[0], c.title[1], 1500, c.title[2]);
         if (c.name) bossNameCard(st);
@@ -611,7 +611,7 @@
         const c = D.c, t = D.t, G = Config.groundY, P = Boss._pp, cam = Game.camera, sx = P.spiritX, Pl = c.plate;
         dirSfxT(D); const tPlate = c.pullAt + 0.55, tHold = tPlate + Pl.tin + Pl.hold, tEnd = tHold + Pl.tout;
         D.sx = D.sx == null ? sx : D.sx; const x = D.sx + 280;
-        if (!D.crack && t >= c.crackAt && fxReady("boss4intro")) { D.crack = true; spawnFx("boss4intro", 0, x, G + 10, { anchor: "b", w: 520, h: 520, dur: 1.2, col: -1, nf: 4 }); addTrauma(0.6); hapticBuzz([40, 25, 60]); }
+        if (!D.crack && t >= c.crackAt && fxReady("boss4intro")) { D.crack = true; spawnFx("boss4intro", 0, x, G + 10, { anchor: "b", w: 520, h: 520, dur: 1.2, col: -1, nf: 4 }); addTrauma(0.6); if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onBossImpact(x, G - 40, false); hapticBuzz([40, 25, 60]); }
         const ru = t < c.riseAt ? 0 : Math.min(1, (t - c.riseAt) / 1.1), e = 1 - Math.pow(1 - ru, 3);
         D.tip = (G + 256) + (-376) * e;                                  // 升到 G-120（hover 位）
         if (ru > 0) drawJadeSwordDeferred(D, x, ru);
@@ -620,7 +620,7 @@
         const lift = t < c.pullAt ? 0 : Math.min(1, (t - c.pullAt) / 0.5); D.tip -= lift * 150; // 拔劍高舉
         if (!D.hand && t >= c.handAt && fxReady("boss4intro")) { D.hand = true; D.handT0 = t; }
         if (!D.pulled && t >= c.pullAt) {
-          D.pulled = true; addTrauma(0.9); triggerHitstopMs(110); screenFlash("rgba(230,255,245,0.55)", 0.4, 0.4); hapticBuzz([70, 40, 110]);
+          D.pulled = true; addTrauma(0.9); triggerHitstopMs(110); screenFlash("rgba(230,255,245,0.55)", 0.4, 0.4); if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onBossImpact(x, G - 140, true); hapticBuzz([70, 40, 110]);
           if (fxReady("boss4intro")) spawnFx("boss4intro", 3, x, G - 6, { anchor: "b", w: 1100, h: 440, dur: 1.1, alpha: 0.85 });
         }
         if (!D.zoomed && t >= tPlate) {
@@ -659,7 +659,7 @@
         const c = D.c, t = D.t, G = Config.groundY, P = Boss._pp, cam = Game.camera; dirSfxT(D);
         const x = P.sword.x;
         if (!D.glow) { D.glow = true; D.tip0 = P.sword.tip; }
-        if (!D.burst && t >= 0.02) { D.burst = true; screenFlash("rgba(230,250,255,0.7)", 0.45, 0.4); addTrauma(0.8); triggerHitstopMs(100); hapticBuzz([60, 30, 100]); if (fxReady("boss4fx2")) { spawnFx("boss4fx2", 3, x, G - 260, { w: 760, dur: 0.7, col: 1 }); } if (fxReady("spark")) spawnFx("spark", 3, x, G - 220, { w: 640, dur: 0.6, alpha: 0.8 }); }
+        if (!D.burst && t >= 0.02) { D.burst = true; screenFlash("rgba(230,250,255,0.7)", 0.45, 0.4); addTrauma(0.8); triggerHitstopMs(100); if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) { Stage1GL.onBossImpact(x, G - 220, true); Stage1GL.onMirrorShatter(x, G - 220, true); } hapticBuzz([60, 30, 100]); if (fxReady("boss4fx2")) { spawnFx("boss4fx2", 3, x, G - 260, { w: 760, dur: 0.7, col: 1 }); } if (fxReady("spark")) spawnFx("spark", 3, x, G - 220, { w: 640, dur: 0.6, alpha: 0.8 }); }
         const up = Math.min(1, t / 0.8), down = t > c.dur - 0.6 ? Math.max(0, (c.dur - t) / 0.6) : 1;
         D.a = (c.tintA || 0.35) * up * down; D.dim = 0.3 * up * down; D.focusX = x;
       }
@@ -668,7 +668,7 @@
         const c = D.c, t = D.t, G = Config.groundY, P = Boss._pp, cam = Game.camera; dirSfxT(D);
         const cx = P ? P.coreX || Boss.x : Boss.x;
         if (!D.gather && t >= 0.1 && fxReady("dir4")) { D.gather = true; spawnFx("dir4", 3, cx, G - 150, { w: 620, dur: 1.5, alpha: 0.8 }); }
-        if (!D.pillar && t >= 1.4 && fxReady("dir4")) { D.pillar = true; spawnFx("dir4", 2, cx, G, { anchor: "b", w: 460, h: 740, dur: 1.5, alpha: 0.7 }); spawnFx("dir4", 1, cx, G - 8, { anchor: "b", w: 1000, h: 400, dur: 1.4, alpha: 0.7 }); screenFlash("rgba(225,240,255,0.5)", 0.3, 0.4); addTrauma(0.6); }
+        if (!D.pillar && t >= 1.4 && fxReady("dir4")) { D.pillar = true; spawnFx("dir4", 2, cx, G, { anchor: "b", w: 460, h: 740, dur: 1.5, alpha: 0.7 }); spawnFx("dir4", 1, cx, G - 8, { anchor: "b", w: 1000, h: 400, dur: 1.4, alpha: 0.7 }); screenFlash("rgba(225,240,255,0.5)", 0.3, 0.4); addTrauma(0.6); if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onBossImpact(cx, G - 100, true); }
         const up = Math.min(1, t / 0.8), down = t > c.dur - 0.6 ? Math.max(0, (c.dur - t) / 0.6) : 1;
         D.a = (c.tintA || 0.35) * up * down; D.dim = 0.35 * up * down; D.focusX = cx;
       }

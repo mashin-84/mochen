@@ -407,6 +407,7 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
           { img: "arena4_fg", fg: true, par: 1.35, y: 560, h: 250, alpha: 0.9, dim: 0.5 }
         ];
         S4.flySwordArt = { sheet: "boss4fx", row: 3, frames: [2, 3], fps: 10, w: 150, tipX: 222, tipY: 128 }; /* 指劍劍氣與核心飛劍 */
+        S4.art25d = { sky: "arena4_25d_sky", spirit: "arena4_25d_spirit", mid: "arena4_25d_mid", floor: "arena4_25d_floor", fg: "arena4_fg" };
       }
 
       /* ===== v0.8.179 M4 第 6 關 魅月仙子＋化血老祖（灰盒）：雙 Boss 同場（同伴引擎 56_partner.js） =====

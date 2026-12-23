@@ -103,7 +103,7 @@
       const ULT_SMEAR = new Set(["63_u_stab", "65_u_cross", "65_u_launch", "us1_strike1", "us2_strike2", "us3_strike3", "us4_strike4", "us6_back", "us7_dive", "us8_land", "77_ua_x", "hs3_hit", "qj1_dash", "qj5_cleave"]);
                 function drawBossEntity() {
         if (Boss._introHide) return; /* v0.8.112 從天而降登場前，Boss 不先站在右邊 */
-        if (Boss._pp && Game.mode === "battle") { drawPartsFront(); if (Boss._pp.phase !== 2 || !Stages[Boss.stageId].sprite) return; } /* v0.8.83 部位 Boss；v0.8.90 二階段有人形 sprite 照一般 Boss 畫 */
+        if (Boss._pp && Game.mode === "battle") { if (!(typeof Stage1GL !== "undefined" && Stage1GL.isActive())) drawPartsFront(); if (Boss._pp.phase !== 2 || !Stages[Boss.stageId].sprite) return; } /* v0.8.83 部位 Boss；v0.8.90 二階段有人形 sprite 照一般 Boss 畫 */
         ctx.save();
         const bx = Boss.x - Boss.w * 0.5;
         const by = Boss.y - Boss.h;

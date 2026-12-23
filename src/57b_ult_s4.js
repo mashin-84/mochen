@@ -76,6 +76,7 @@
               if (fxReady("gathergif") && Tune.v("gifFx")) spawnFx("gathergif", 0, sky.pv.x, sky.pv.y, { w: 560, dur: FIN, loop: true, fps: 12, seq: true, alpha: 0.85, follow: mid });
               at(FIN, () => { Game.ultLock = true; Player.vx = 0; sky.flash = 1; g.camZ = 0.1; hapticBuzz(30); }); /* 時停：主角不能動，天劍高舉懸停 */
               at(FIN + FRZ, () => { Game.ultLock = false; Sound.play("c_shing", 1.0, 0.9); screenFlash("rgba(240,249,255,0.6)", 0.5, 0.18); /* 閃光＝出手訊號 */
+                if (typeof Stage1GL !== "undefined" && Stage1GL.isActive() && Stage1GL.onQianJunFlash) { const p0 = tip(); Stage1GL.onQianJunFlash(p0.x, p0.y); }
                 if (fxReady("spark")) { const p0 = tip(); spawnFx("spark", 2, p0.x, p0.y, { w: 420, dur: 0.3 }); } startCut(); fr("u6_swing"); Sound.play("s4_sky_swing", 1.0, 0.85); });
             } else at(wind - TS, () => { startCut(); fr("u6_swing"); Sound.play("s4_sky_swing", 0.9, 1.12 - sky.lv * 0.04); }); /* v0.8.261 天劍揮擊音在開始下劈時播（由遠到近），越凝實越低沉 */
             guStrike({ x: Player.x, track: true, lock: TS + 0.02, w: 900, delay: wind, kind: "parry", dmg: last ? 110 : 70, src: sky.pv.x, quiet: true, noDraw: true, noDodge: true, blockDmg: 25, label: "【天劍】",
@@ -83,13 +84,14 @@
               onFire: () => {
                 const d = -gSide();
                 if (fxReady("boss4ult2")) spawnFx("boss4ult2", 3, Player.x - d * 30, Player.y - 105, { w: last ? 520 : 380, dur: 0.4, facing: -d }); /* 命中閃 */
+                if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onBossImpact(Player.x - d * 30, Player.y - 105, last);
                 triggerShake(-d, 0.3, 12 + sky.lv * 3, 0.2); /* 揮擊音改在下劈開始（s4_sky_swing），命中由招架／受擊音負責 */ hapticBuzz(20 + sky.lv * 6);
                 if (!last) { swing(i + 1, cnt); return; }
                 U.fin = false; Game.gDimOn = false; Game.ultDim *= 0.25; g.camZ = 0.08; g.camF = 0; screenFlash("rgba(235,245,255,0.75)", 0.7, 0.35); addTrauma(0.45); triggerHitstopMs(100); /* 暗場瞬間放開＋亮暗閃 */
                 if (U.swOk === cnt) { /* 天劍每一下都完美＝以小博大：架勢直接打滿 */
                   U.noPost = false; Game.slowT = 0.5; Game.slowScale = 0.3; Sound.play("c_clang_big", 1.0, 0.9); Sound.play("s4_sky_shatter", 1.0, 0.95); triggerHitstopMs(120); addTrauma(0.6);
                   showBanner("六劍歸一", "天　劍　崩　碎", 1300, "#7dd3fc"); sky.broken = 1;
-                  { const m0 = mid(); if (fxReady("boss4ult2")) spawnFx("boss4ult2", 2, m0.x, m0.y, { w: 620, dur: 0.7 }); } /* 天劍崩碎（生圖） */
+                  { const m0 = mid(); if (fxReady("boss4ult2")) spawnFx("boss4ult2", 2, m0.x, m0.y, { w: 620, dur: 0.7 }); if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onMirrorShatter(m0.x, m0.y, true); } /* 天劍崩碎（生圖） */
                   damageBossPosture(Boss.maxPosture, "【天劍崩碎】架勢打滿！", null, true, false, true);
                 } else if (U.lastOk) { /* v0.8.258 方案 A：最後一下完美＝一定有大回饋（慢動作、天劍當場彈碎、重擊音），架勢依「天劍完美幾下／共幾下」給比例 */
                   const pct = U.swOk / cnt, m0 = mid();
@@ -97,6 +99,7 @@
                   sky.broken = 1; sky.gh.length = 0;
                   if (fxReady("boss4ult2")) spawnFx("boss4ult2", 2, m0.x, m0.y, { w: 600 * Math.max(0.8, sky.z), dur: 0.7 });
                   if (fxReady("boss4ult")) spawnFx("boss4ult", 2, sky.pv.x, sky.pv.y, { w: 340 * Math.max(0.8, sky.z), dur: 0.45 });
+                  if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onMirrorShatter(m0.x, m0.y, true);
                   showBanner("天劍彈碎", `完　美　${U.swOk}／${cnt}`, 1100, "#7dd3fc");
                   damageBossPosture(Boss.maxPosture * pct, `【天劍彈碎】架勢 +${Math.round(pct * 100)}%`, null, true);
                 } else {
@@ -105,6 +108,7 @@
                     if (sky.broken) return; const m0 = mid(); sky.broken = 1; sky.gh.length = 0;
                     if (fxReady("boss4ult2")) spawnFx("boss4ult2", 2, m0.x, m0.y, { w: 560 * Math.max(0.8, sky.z), dur: 0.7 });
                     if (fxReady("boss4ult")) spawnFx("boss4ult", 2, sky.pv.x, sky.pv.y, { w: 320 * Math.max(0.8, sky.z), dur: 0.45 });
+                    if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onMirrorShatter(m0.x, m0.y, true);
                     Sound.play("s4_sky_shatter", 0.85, 1.05); triggerShake(0, 0.2, 8, 0.15);
                   }]); g.ev.sort((p2, q) => p2[0] - q[0]);
                 }
@@ -150,7 +154,7 @@
             } else if (U.ph === "merge" && t >= U.mergeEnd) {
               U.ph = "swing"; fr("14_cast");
               if (U.n >= N && fxReady("b4burstgif")) { const m0 = mid(); spawnFx("b4burstgif", 0, m0.x, m0.y, { w: 1000, dur: 1.0, fps: 16, seq: true }); } /* 六劍全歸爆發 GIF */
-              if (U.n >= N) { screenFlash("rgba(186,230,253,0.85)", 0.7, 0.4); triggerShake(0, 0.6, 34, 0.5); addTrauma(0.6); hapticBuzz([50, 30, 80]); Sound.play("c_slam_huge", 0.9, 1.1); showBanner("天劍凝實", "六　劍　歸　宗", 1200, "#fca5a5"); }
+              if (U.n >= N) { screenFlash("rgba(186,230,253,0.85)", 0.7, 0.4); triggerShake(0, 0.6, 34, 0.5); addTrauma(0.6); if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onBossImpact(sky.pv.x, sky.pv.y, true); hapticBuzz([50, 30, 80]); Sound.play("c_slam_huge", 0.9, 1.1); showBanner("天劍凝實", "六　劍　歸　宗", 1200, "#fca5a5"); }
               else if (U.n >= 3) { triggerShake(0, 0.35, 16, 0.3); Sound.play("c_shing", 0.9, 0.9); }
               hintOnce("gu4sw", "天劍 " + (U.n + 1) + " 下｜瞬步閃不開　全部完美＝破架勢");
               swing(0, U.n + 1);

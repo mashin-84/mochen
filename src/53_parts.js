@@ -184,6 +184,7 @@
         sw.flash = 6;
         Sound.play("s4_seal_break", 1.0, 1.0); Sound.play("parry", 0.8, 0.8); /* v0.8.261 專屬封印碎裂音 */
         triggerHitstopMs(115); addTrauma(0.55); hapticBuzz([40, 30, 70]);
+        if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onArmorBreak(sw.x, G - 220, Player.facing);
         Game.camera.zoom = Math.max(Game.camera.zoom, Game.camera.targetZoom + 0.08);
         const gifS = Tune.v("gifFx") && fxReady("b4sealgif"); /* v0.8.261 有封印碎裂 GIF 時不再疊大火花（會整團過白） */
         if (!gifS) { spawnSparks(sw.x, G - 190, "execution", Player.facing); if (fxReady("spark")) spawnFx("spark", 3, sw.x, G - 190, { w: 520, dur: 0.6 }); }
@@ -214,6 +215,7 @@
         Player.invulnTimer = Math.max(Player.invulnTimer, 1.6);
         Sound.play("s4_form_split", 1.0, 1.0); /* v0.8.261 專屬：巨劍崩成六劍 */
         triggerHitstopMs(110); addTrauma(0.7); hapticBuzz([50, 30, 90]);
+        if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onBossImpact(x0, G - 180, true);
         screenFlash("rgba(224,242,254,0.8)", 0.5, 0.5);
         showBanner("劍陣・六合", "主　劍　崩　分", 1500, "#7dd3fc");
         setTelemetry("★ 三道封印盡斷！主劍分作六劍——等劍插地，以蓄力斬一一擊落！");
@@ -230,6 +232,7 @@
         P.facts = P.facts.filter(a => { if (a.hand === h) { return false; } return true; });
         Sound.play("execution", 0.85, 1.3); Sound.play("parry", 1.0, 0.9);
         triggerHitstopMs(100); addTrauma(0.5); hapticBuzz([40, 30, 70]);
+        if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onArmorBreak(h.x, G - 120, Player.facing);
         Game.camera.zoom = Math.max(Game.camera.zoom, Game.camera.targetZoom + 0.06);
         const gifD = Tune.v("gifFx") && fxReady("b4shattergif"); if (!gifD) spawnSparks(h.x, G - 120, "execution", Player.facing); /* v0.8.261 有劍碎 GIF 時不再疊大火花 */
         if (gifD) spawnFx("b4shattergif", 0, h.x, G - 140, { w: 440, dur: 0.85, fps: 19, seq: true, facing: Player.facing, alpha: 0.85 }); /* v0.8.261 劍碎 GIF */
@@ -334,6 +337,7 @@
             if (a.t >= m.active) {
               sw.tip = G + 256; sw.mode = "stuck";
               addTrauma(k === "sky" ? 0.5 : 0.35); hapticBuzz(30);
+              if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onBossImpact(a.x, G - 40, false);
               Sound.play("b3_plunge", 1.0, 0.8); Sound.play("hit", 0.6, 0.45); /* 插地 */
               emitDust(a.x, G, 1, 6, 1.5); emitDust(a.x, G, -1, 6, 1.5);
               if (fxReady("spark")) spawnFx("spark", 2, a.x, G - 14, { w: 340, h: 170, dur: 0.45 }); else Game.shockwaves.push({ x: a.x, y: G - 10, r: 10, maxR: 170, alpha: 0.9, color: "#bae6fd" }); /* v0.8.124 衝擊環改生圖（壓扁成地面橢圓） */
@@ -392,6 +396,7 @@
             if (a.t >= m.active) {
               h.y = h.ty = G + 60;
               addTrauma(0.42); hapticBuzz(25);
+              if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onBossImpact(a.x, G - 40, false);
               if (fxReady("boss4fx2")) spawnFx("boss4fx2", 0, a.x, G - 80, { w: 380, dur: 0.6, col: -1 });
               Sound.play("hit", 1.0, 0.5);
               emitDust(a.x, G, 1, 6, 1.4); emitDust(a.x, G, -1, 6, 1.4);
@@ -589,6 +594,7 @@
         P.coreX = Math.abs(P.spiritX - Player.x) < 320 ? clampX(Player.x + (Player.x < 1600 ? 480 : -480)) : P.spiritX;
         Sound.play("execution", 1.0, 0.8);
         triggerHitstopMs(120); addTrauma(0.85); hapticBuzz([60, 40, 120]);
+        if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onBossImpact(P.coreX, G - 140, true);
         Game.slowT = 0.8; Game.slowScale = 0.3;
         const st4 = Stages[Boss.stageId];
         if (st4.dirMode && st4.dir && st4.dir.phase3) { afterRun(0.1, () => { if (Boss._pp && Boss._pp.phase === "t" && !Game.dir) dirStart("phase3", st4); }); }
@@ -604,6 +610,7 @@
           P._shattered = true; const sw = P.sword; sw.mode = "gone";
           if (P._hadSword) for (let i = 0; i < 26; i++) P.shards.push({ x: sw.x + (Math.random() - 0.5) * 60, y: G - 120 - Math.random() * 260, vx: (Math.random() - 0.5) * 900, vy: -300 - Math.random() * 500, t: 1.2 + Math.random() * 0.5, fly: true });
           Sound.play("hit", 1.0, 0.6); addTrauma(0.5);
+          if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onMirrorShatter(sw.x, G - 220, true);
           if (STAGE_BGM_P2[Boss.stageId]) Music.play(STAGE_BGM_P2[Boss.stageId]); /* v0.8.88 巨劍崩碎＝換二階段曲 */
           if (P._hadSword && fxReady("boss4fx2")) spawnFx("boss4fx2", 3, sw.x, G - 260, { w: 760, dur: 0.7, col: 1 });
           if (fxReady("spark")) spawnFx("spark", 3, P.coreX, G - 200, { w: 600, dur: 0.6 });
