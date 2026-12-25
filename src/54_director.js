@@ -98,7 +98,7 @@
         if (c.pillar && fxReady(c.pillar.sheet)) spawnFx(c.pillar.sheet, c.pillar.row, Boss.x, G, { anchor: "b", w: c.pillar.w, h: c.pillar.w * 1.6, dur: c.pillar.dur || 0.8, alpha: c.pillar.alpha == null ? 1 : c.pillar.alpha });
         screenFlash("rgba(255,255,255,0.8)", (D.kind === "phase" ? 0.5 : 0.35) * (c.flashK == null ? 1 : c.flashK), 0.5); /* flashK：該關閃白強度倍率（亮背景的關卡調低） */
         addTrauma(D.kind === "phase" ? 0.8 : 0.45); triggerHitstopMs(D.kind === "phase" ? 100 : 60);
-        if (typeof Stage1GL !== "undefined" && (Boss.stageId >= 1 && Boss.stageId <= 4)) Stage1GL.onBossImpact(Boss.x, Config.groundY - 40, D.kind === "phase");
+        if (typeof Stage1GL !== "undefined" && (Boss.stageId >= 1 && Boss.stageId <= 5)) Stage1GL.onBossImpact(Boss.x, Config.groundY - 40, D.kind === "phase");
         hapticBuzz(D.kind === "phase" ? [60, 40, 120] : [30, 20, 60]);
         if (c.title) showBanner(c.title[0], c.title[1], 1500, c.title[2]);
         if (c.name) bossNameCard(st);
@@ -509,6 +509,7 @@
         if (!D.slash && t >= c.slashAt && fxReady("boss5intro")) {
           D.slash = true; spawnFx("boss5intro", 1, camX, G - 220, { w: 1300, dur: 0.6, alpha: 0.95 });
           screenFlash("rgba(255,60,60,0.5)", 0.3, 0.3); addTrauma(0.5); hapticBuzz([25, 15, 50]);
+          if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onBossImpact(camX, G - 220, false);
         }
         const tD = c.landAt - c.dashAt;
         if (t >= c.dashAt && t < c.landAt + 0.01) { /* 小狼由畫面外疾衝，ease-out 煞停；沿途留殘影與揚塵 */
@@ -523,6 +524,10 @@
           if (fxReady("land")) { spawnFx("land", 0, Boss.x, groundFxY("land", 0, 320, G), { anchor: "b", w: 800, h: 320, dur: 0.7, alpha: 0.9 }); spawnFx("land", 1, Boss.x - D.dir * -60, groundFxY("land", 1, 520, G), { anchor: "b", w: 520, dur: 0.8, facing: -Boss.facing }); }
           emitDust(Boss.x, G, 1, 6, 1.6); emitDust(Boss.x, G, -1, 6, 1.6);
           screenFlash("rgba(255,120,120,0.5)", 0.45, 0.3); addTrauma(0.75); triggerHitstopMs(90); hapticBuzz([50, 30, 80]);
+          if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) {
+            Stage1GL.onBossImpact(Boss.x, G - 40, false);
+            if (Stage1GL.spawnFissure) Stage1GL.spawnFissure(Boss.x, G, 2.8, { col: [0.96, 0.22, 0.26] });
+          }
         }
         if (D.landed && t >= c.landAt + 0.35) Boss._cineImg = "01_idle1";
         if (!D.zoomed && t >= tPlate) {
@@ -561,6 +566,7 @@
         if (!D.burst && t >= c.burstAt) {
           Boss._scaleMul = 1; Boss.stance = (st.stanceByPhase && st.stanceByPhase[2]) || "B"; Boss.stanceCount = 0; Boss.flashFrames = 5; applyBossBody(st); Boss._cineImg = "01_idle1";
           dirBurst(D); wolfBackFlame();
+          if (typeof Stage1GL !== "undefined" && Stage1GL.isActive() && Stage1GL.spawnFissure) Stage1GL.spawnFissure(Boss.x, G, 4.6, { col: [0.85, 0.22, 0.96], dur: 2.2 });
           if (fxReady("b5rebirthgif")) spawnFx("b5rebirthgif", 0, Boss.x, groundFxY("b5rebirthgif", 0, 844) + 14, { anchor: "b", w: 1500, h: 844, dur: 1.6, seq: true, alpha: 1 }); /* v0.8.287 GIF 爆焰重生（prompts/5/21） */
           else if (fxReady("boss5morph")) spawnFx("boss5morph", 3, Boss.x, G + 14, { anchor: "b", w: 1050, dur: 1.4, alpha: 0.95 });
         }

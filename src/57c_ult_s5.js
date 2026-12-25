@@ -11,6 +11,10 @@
           const mv = (x1, y1, dur, ease, trail) => { U.mv = { x0: Boss.x, y0: Boss.y, x1, y1, t: 0, dur, ease, trail }; };
           const landFx = (x, big) => { Boss.y = G; emitDust(x, G, -1, 3, big ? 1.6 : 1.1); emitDust(x, G, 1, 3, big ? 1.6 : 1.1);
             if (fxReady("wolf2")) spawnFx("wolf2", 3, x, groundFxY("wolf2", 3, big ? 520 : 400), { anchor: "b", w: big ? 520 : 400, dur: 0.45 }); triggerShake(0, 0.3, big ? 18 : 10, 0.2);
+            if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) {
+              Stage1GL.onBossImpact(x, G - 35, !!big);
+              if (big && Stage1GL.spawnFissure) Stage1GL.spawnFissure(x, G, 2.8, { col: [0.76, 0.30, 0.98], dur: 1.8 });
+            }
             s5fx(2, x, big ? 560 : 440, { dur: 0.5, alpha: 0.85 }); }; /* 撲落衝擊 */
           const coil = () => { fr("48_sp_coil"); Boss.y = G; Boss.facing = gSide(); Sound.play("w_snarl", 0.7, 1.15); };
           const rise = (x1, y1, dur) => { fr("49_sp_rise"); Boss._ultAir = true; s5fx(3, Boss.x, 380, { dur: 0.55, alpha: 0.8 }); /* 化影竄起 */ mv(x1, y1, dur, y1 < G - 600 ? "in" : "out", true); Sound.play("w_claw", 0.8, 0.9); emitDust(Boss.x, G, -Boss.facing, 3, 1.0); };
@@ -42,6 +46,10 @@
                 U.mv = null; U.dive = false; U.fin = false; Game.gDimOn = false; Game.ultDim *= 0.25; g.camZ = 0.06; g.camF = 0; screenFlash("rgba(245,235,255,0.75)", 0.7, 0.35); addTrauma(0.45); triggerHitstopMs(100); /* 暗場瞬間放開＋亮暗閃 */
                 if (U.won) { /* 完美招架：小狼被彈飛、摔地破綻 */
                   const d = -Boss.facing; gFrOr("u5_knock", "15_hurt"); Boss._ultAir = true; mv(gClampX(Boss.x + d * 320), G, 0.45, "arc", true); /* 往俯衝的反方向彈開 */
+                  if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) {
+                    Stage1GL.onParry(Player.x, Player.y - 105, Player.facing);
+                    if (Stage1GL.spawnRendSlash) Stage1GL.spawnRendSlash(Player.x - d * 140, Player.y - 150, Player.x + d * 180, Player.y - 70, 0.24, [0.85, 0.56, 1.0, 1.0], 0.46, 0.38);
+                  }
                   damageBossPosture(35, "【彈飛幽影】架勢 +"); Sound.play("c_clang_big", 1.0, 1.1); Sound.play("w_yelp", 1.0, 0.95); Game.slowT = 0.35; Game.slowScale = 0.35; triggerHitstopMs(120); addTrauma(0.6);
                   spawnFloatingText(Player.x, Player.y - 150, "〔看破幽影〕", "#fde047", 1.2);
                   at(U.t + 0.45, () => { Boss._ultAir = false; landFx(Boss.x, true); gFrOr("u5_crash", "16_stagger"); });
@@ -62,6 +70,7 @@
             at(U.t + 0.32, () => { gFrOr("u5_hover", "23_pounce_fly"); U.hover = h; });
             at(U.t + 0.32 + FIN, () => { U.hover = null; U.mv = null; Game.ultLock = true; Player.vx = 0; g.camZ = 0.12; hapticBuzz(30); }); /* 時停：懸在空中 */
             at(U.t + 0.32 + FIN + FRZ, () => { Game.ultLock = false; Sound.play("c_shing", 1.0, 1.05); screenFlash("rgba(245,235,255,0.6)", 0.5, 0.18); /* 閃光＝出手訊號 */
+              if (typeof Stage1GL !== "undefined" && Stage1GL.isActive() && Stage1GL.onQianJunFlash) Stage1GL.onQianJunFlash(Boss.x, Boss.y - 60);
               if (fxReady("spark")) spawnFx("spark", 2, Boss.x, Boss.y - 60, { w: 340, dur: 0.3 });
               Boss.facing = h.x >= Boss.x ? 1 : -1; gFrOr("u5_dive", "50_sp_dive"); mv(gClampX(h.x - Boss.facing * 40), G, DV, "in", true); U.dive = true; Sound.play("w_bark", 1.0, 0.9); });
           });
@@ -114,6 +123,7 @@
             U.bm = { f, dir: Boss.facing, L: L0, Lt: 1500, rot: 0, dmg: !white, bt: 0, hb: false, H: H0 };
             if (white && fxReady("boss5white")) { const gl = () => { const q = wfo(), B = U.bm; return B ? { x: q.x + B.dir * Math.cos(B.rot) * 45, y: q.y + Math.sin(B.rot) * 45 } : q; }; U.wglow = fxH("boss5white", 0, gl().x, gl().y, { w: 125, dur: 99, loop: true, fps: 10, c0: 2, nf: 2, alpha: 1, follow: gl }); } /* v0.8.291 白光球蓋住熱線接嘴的垂直線 */
             if (!white && U.orb && fxReady("b5gathergif")) { U.orb.dur = U.orb.age; U.orb.loop = false; const ob = () => { const q = orbAt(), d = U.bm ? U.bm.dir : Boss.facing; return { x: q.x + d * 30, y: q.y }; }; U.orb = fxH("b5gathergif", 0, ob().x, ob().y, { w: 300, dur: 99, loop: true, fps: 10, c0: 12, nf: 4, alpha: 1, follow: ob }); } /* v0.8.289 魔焰球重新放到火柱上層（原本先產生、被不透明火柱蓋住），蓋住火柱接嘴處 */
+            if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onBossImpact(m.x, m.y, !!white);
             screenFlash(white ? "rgba(240,245,255,0.7)" : "rgba(210,160,255,0.55)", 0.4, 0.3); addTrauma(0.6); triggerHitstopMs(70); hapticBuzz([40, 20, 60]);
             Sound.play("execution", 0.8, white ? 0.7 : 0.5); Sound.play("m_roar", 1.0, white ? 0.72 : 0.85);
           };
@@ -199,6 +209,11 @@
             else if (fxReady("heavyhit")) spawnFx("heavyhit", big ? 3 : 2, x, groundFxY("heavyhit", big ? 3 : 2, big ? 520 : 380), { anchor: "b", w: big ? 520 : 380, dur: 0.55, facing: U.f1 || 1 });
             if (big && fxReady("boss5white")) spawnFx("boss5white", 2, x, groundFxY("boss5white", 2, 520), { anchor: "b", w: 520, dur: 0.5 }); /* 打地爆光 */
             else if (fxReady("wolf2") && !fxReady("b5rockgif")) spawnFx("wolf2", 3, x, groundFxY("wolf2", 3, big ? 460 : 320), { anchor: "b", w: big ? 460 : 320, dur: 0.45 });
+            if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) {
+              if (Stage1GL.spawnFissure) Stage1GL.spawnFissure(x, G, big ? 3.2 : 1.9, { col: [0.72, 0.90, 1.0], dur: big ? 2.0 : 1.4 });
+              if (big) Stage1GL.onBossImpact(x, G - 30, false);
+              else Stage1GL.onSparks(x, G - 25, "block", U.f1 || 1);
+            }
             triggerShake(0, 0.25, big ? 20 : 9, 0.18);
           };
           function finish() { U.fin = false; Game.gDimOn = false; Game.ultDim *= 0.25; g.camZ = 0.06; g.camF = 0; screenFlash("rgba(245,250,255,0.75)", 0.7, 0.35); addTrauma(0.45); triggerHitstopMs(100); }
@@ -274,6 +289,7 @@
                 if (U.split.t >= 0.6) { /* 劈開到底：光柱崩散、狼王破防 */
                   U.split = null; U.dn = null; U.mo = null; Game.ultLock = false; beamOff(); (U.fxs || []).forEach(f => { if (f.anchor === "l") f.dur = f.age + 0.2; });
                   const m = bmo(); if (fxReady("boss5charge")) spawnFx("boss5charge", 1, m.x, m.y, { w: 640, dur: 0.4 }); if (fxReady("spark")) spawnFx("spark", 3, Player.x, Player.y - 110, { w: 520, dur: 0.45 });
+                  if (typeof Stage1GL !== "undefined" && Stage1GL.isActive() && Stage1GL.onBeamSplit) Stage1GL.onBeamSplit(Player.x, Player.y - 110, U.f1 || Player.facing);
                   Sound.play("execution", 1.0, 0.65); Sound.play("m_roar", 1.0, 1.3); addTrauma(0.6); triggerHitstopMs(110);
                   Boss.hp = Math.max(1, Boss.hp - 100); damageBossPosture(60, "【劍劈熱線】架勢 +"); showBanner("劍劈熱線", "以　小　博　大", 1200, "#e0f2fe");
                   gFrOr("u5_recoil", "16_stagger"); at(U.t + 0.7, () => fr("16_stagger")); g.rest = [U.t + 0.1, 3.2]; g.restText = "〔熱線被劈散・狼王破防〕";

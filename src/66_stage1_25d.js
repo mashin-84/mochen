@@ -1,8 +1,10 @@
       /* =========================================================================
-       * v0.8.304 營地與第 1–4 關 2.5D 景深＋全 GPU 特效（WebGL1 + GLSL ES 1.00）
-       * - 營地、第 1 關「子時月夜・青雲山門」、第 2 關「雲海迷蹤陣台・冷玉紫嵐」、第 3 關「寒川竹林・臨水石台」與第 4 關「古劍塚・萬劍古靈」於 Tune.v("s1_25d") >= 0.5 時啟用
+       * v0.8.304 營地與第 1–5 關 2.5D 景深＋全 GPU 特效（WebGL1 + GLSL ES 1.00）
+       * - 營地、第 1 關「子時月夜・青雲山門」、第 2 關「雲海迷蹤陣台・冷玉紫嵐」、第 3 關「寒川竹林・臨水石台」、第 4 關「古劍塚・萬劍古靈」與第 5 關「荒原殘陽・九幽魔狼」於 Tune.v("s1_25d") >= 0.5 時啟用
        * - 五大獨立特效預設全開（衝擊波空間折射、水墨衝擊幀＋色差＋動態模糊、GPU 劍氣絲帶＋3D 物理火花、
        *   動態點光源＋邊緣光＋地面倒影、2.5D 景深模糊＋GPU 輝光），可於「天機閣 → 手感調參」即時開關
+       * - Procedural VFX shader techniques (ink arcs, cel-fissure slashes, comic impact frame, interactive ground mist, molten fissures)
+       *   adapted from 00GameDevs-VFX-Library (MIT, © 2026 00GameDevs @00vchannel).
        * - WebGL1 不可用或 context lost 時自動退回 2D 渲染，絕不報錯
        * ========================================================================= */
       const Stage1GL = (function () {
@@ -18,9 +20,13 @@
         const S3_PAV_X = S3_MID_X0 + S3_MID_W * 0.6453;
         const S4_MID_W = 16.8, S4_MID_H = 5.50, S4_MID_X0 = -8.4, S4_MID_Z = -3.6;
         const S4_RAIL_V = 99 / 515;
+        const S5_MID_W = 20.6, S5_MID_H = S5_MID_W * (515 / 1280), S5_MID_X0 = -10.3, S5_MID_Z = -3.6;
+        const S5_RAIL_V = 94 / 515;
 
         let glCvs = null, gl = null, ready = false, initTried = false, isShown = false;
         let fbo = null, fboTex = null, fboW = 0, fboH = 0;
+        let morphCvs = null, morphTex = null, morphThr = null, morphDirRef = null;
+        let s5WashTex = null;
         let pWorld = null, pMist = null, pRibbon = null, pPart = null, pPost = null;
         let uWorld = null, uMist = null, uRibbon = null, uPart = null, uPost = null;
         let aWorld = null, aMist = null, aRibbon = null, aPart = null, aPost = null;
@@ -127,6 +133,8 @@
           uniform float uTheme;
           uniform float uS3;
           uniform float uS4;
+          uniform float uS5;
+          uniform vec4 uHole;
           uniform float uClipY;
           uniform float uTime;
           uniform vec3 uLightPos[4];
@@ -143,6 +151,45 @@
 
           void main() {
             if (vWorld.y < uClipY) discard;
+            if (uIsShadow > 5.5) {
+              vec2 p = vUv * 2.0 - 1.0;
+              float env = smoothstep(1.0, 0.22, abs(p.x)) * smoothstep(1.0, 0.12, abs(p.y));
+              float z1 = abs(fract(p.x * 2.6 + 0.17) - 0.5) * 2.0 - 0.5;
+              float z2 = abs(fract(p.x * 6.3 + 0.63) - 0.5) * 2.0 - 0.5;
+              float z3 = abs(fract(p.x * 13.7 + 0.29) - 0.5) * 2.0 - 0.5;
+              float jag = z1 * 0.42 + z2 * 0.20 + z3 * 0.09;
+              float mainD = abs(p.y - jag);
+              float b1Mask = smoothstep(-0.05, 0.15, p.x);
+              float b2Mask = smoothstep(0.05, -0.15, p.x);
+              float branch1 = abs((p.y - jag) - max(0.0, p.x - 0.08) * 0.72 + z2 * 0.14) + (1.0 - b1Mask) * 0.8;
+              float branch2 = abs((p.y - jag) + max(0.0, -p.x - 0.10) * 0.68 - z2 * 0.14) + (1.0 - b2Mask) * 0.8;
+              float d = min(mainD, min(branch1 + 0.06, branch2 + 0.07));
+              float charBed = smoothstep(0.50, 0.08, d) * env;
+              float vein = smoothstep(0.15, 0.022, d) * env;
+              float hotCore = smoothstep(0.058, 0.008, mainD) * env;
+              float pulse = 0.84 + 0.16 * sin(uTime * 5.2 + p.x * 9.0);
+              float cool = clamp(uFlash, 0.0, 1.0);
+              vec3 charCol = vec3(0.05, 0.02, 0.04);
+              vec3 magmaCol = mix(uTint.rgb * 0.42, uTint.rgb * 1.45 * pulse, cool);
+              vec3 col = mix(charCol, magmaCol, vein * (0.28 + 0.72 * cool));
+              col = mix(col, vec3(1.0, 0.96, 0.88), hotCore * cool * pulse * 0.92);
+              float a = clamp((charBed * 0.84 + vein * 0.95) * uAlpha, 0.0, 1.0);
+              if (a < 0.01) discard;
+              gl_FragColor = vec4(col, a);
+              return;
+            }
+            if (uIsShadow > 4.5) {
+              vec2 p = vUv * 2.0 - 1.0;
+              float r = length(p);
+              float horiz = smoothstep(-0.28, 0.14, p.y);
+              float disc = smoothstep(0.36, 0.295, r) * horiz;
+              float halo = (exp(-r * r * 4.2) * 0.52 + exp(-r * r * 14.0) * 0.32) * smoothstep(-0.48, 0.06, p.y);
+              vec3 col = mix(uAmbient, uTint.rgb, disc);
+              float a = clamp((disc * 0.94 + halo) * uAlpha, 0.0, 1.0);
+              if (a < 0.006) discard;
+              gl_FragColor = vec4(col, a);
+              return;
+            }
             if (uIsShadow > 3.5) {
               vec2 p = vUv * 2.0 - 1.0;
               float r = length(p);
@@ -200,7 +247,7 @@
               vec2 p = vUv * 2.0 - 1.0;
               float a = smoothstep(1.0, 0.12, dot(p, p)) * uAlpha;
               if (a < 0.005) discard;
-              vec3 shCol = mix(mix(mix(vec3(0.03, 0.02, 0.04), vec3(0.20, 0.24, 0.36), uTheme), vec3(0.15, 0.22, 0.24), uS3), vec3(0.11, 0.16, 0.21), uS4);
+              vec3 shCol = mix(mix(mix(mix(vec3(0.03, 0.02, 0.04), vec3(0.20, 0.24, 0.36), uTheme), vec3(0.15, 0.22, 0.24), uS3), vec3(0.11, 0.16, 0.21), uS4), vec3(0.15, 0.09, 0.11), uS5);
               gl_FragColor = vec4(shCol, a);
               return;
             }
@@ -221,6 +268,11 @@
               vec3 darkRim = uTint.a > 0.001 ? uTint.rgb * 0.28 : vec3(0.06, 0.20, 0.30);
               vec3 outCol = mix(darkRim, coreCol, coreT);
               float outA = clamp(haloA * uAlpha, 0.0, 1.0);
+              if (uHole.z > 0.001) {
+                float hD = length(vWorld.xy - uHole.xy);
+                float hC = 1.0 - smoothstep(uHole.z * 0.45, uHole.z, hD);
+                outA *= clamp(1.0 - hC * uHole.w, 0.0, 1.0);
+              }
               if (outA < 0.01) discard;
               gl_FragColor = vec4(clamp(outCol, 0.0, 1.0), outA);
               return;
@@ -232,6 +284,11 @@
               }
               if (uTint.a > 0.001) c = mix(c, uTint.rgb * max(max(c.r, c.g), c.b) * 1.35, uTint.a);
               c *= uAlpha;
+              if (uHole.z > 0.001) {
+                float hD = length(vWorld.xy - uHole.xy);
+                float hC = 1.0 - smoothstep(uHole.z * 0.45, uHole.z, hD);
+                c *= clamp(1.0 - hC * uHole.w, 0.0, 1.0);
+              }
               if (c.r + c.g + c.b < 0.006) discard;
               gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
               return;
@@ -242,7 +299,7 @@
               float fade = smoothstep(1.0, 0.05, vUv.y);
               float sa = tex.a * uAlpha * (0.34 + 0.66 * fade);
               if (sa < 0.006) discard;
-              vec3 silSh = mix(mix(mix(vec3(0.03, 0.04, 0.09), vec3(0.22, 0.26, 0.38), uTheme), vec3(0.15, 0.22, 0.24), uS3), vec3(0.11, 0.16, 0.21), uS4);
+              vec3 silSh = mix(mix(mix(mix(vec3(0.03, 0.04, 0.09), vec3(0.22, 0.26, 0.38), uTheme), vec3(0.15, 0.22, 0.24), uS3), vec3(0.11, 0.16, 0.21), uS4), vec3(0.14, 0.08, 0.10), uS5);
               gl_FragColor = vec4(silSh, sa);
               return;
             }
@@ -258,7 +315,8 @@
               vec3 colS1 = tex.rgb * uAmbient * stoneWet * (0.62 + 0.38 * ao) * (0.86 + 0.14 * frontFade);
               float jadeSheen = 0.94 + 0.06 * sin(vWorld.x * 1.1) * cos(vWorld.z * 1.5);
               vec3 colS2 = tex.rgb * uAmbient * jadeSheen * (0.78 + 0.22 * ao);
-              colS2 = mix(colS2, uFogCol * 1.06, smoothstep(2.6, 5.4, vWorld.z) * 0.72);
+              float fogEnd = mix(smoothstep(2.6, 5.4, vWorld.z) * 0.72, smoothstep(3.2, 5.8, vWorld.z) * 0.45, uS5);
+              colS2 = mix(colS2, uFogCol * 1.06, fogEnd);
               col = mix(colS1, colS2, uTheme);
               alpha = uAlpha;
             }
@@ -278,7 +336,7 @@
               float moonTop = mix(mix(0.92, 0.97, uTheme), mix(1.08, 1.04, uTheme), hGrad);
               col *= groundAO * moonTop;
               // 2b) Subtle upward jade-cyan bounce from Stage 2 Bagua floor array
-              float jadeBounce = uTheme * clamp(1.0 - uS3 - uS4, 0.0, 1.0) * (1.0 - smoothstep(0.0, 0.85, vWorld.y)) * smoothstep(0.0, 0.12, vWorld.y);
+              float jadeBounce = uTheme * clamp(1.0 - uS3 - uS4 - uS5, 0.0, 1.0) * (1.0 - smoothstep(0.0, 0.85, vWorld.y)) * smoothstep(0.0, 0.12, vWorld.y);
               col += vec3(0.18, 0.48, 0.44) * jadeBounce * 0.06;
               // 3) Directional silhouette masks in world space (+X right, -X left, +Y top)
               float aU = texture2D(uTex, clamp(uv + vec2(0.0, 0.015), 0.0, 1.0)).a;
@@ -288,9 +346,9 @@
               topRim = clamp((1.0 - aU) * 1.45, 0.0, 1.0) * edgeGate;
               rightRim = clamp((1.0 - aPosX) * 1.45, 0.0, 1.0) * edgeGate;
               leftRim = clamp((1.0 - aNegX) * 1.45, 0.0, 1.0) * edgeGate;
-              // 4) Constant overhead rim light (silver-blue moonlight in S1, pale mist-white in S2 with highlight protection)
+              // 4) Constant overhead rim light (silver-blue S1, pale mist S2-4, warm dusk S5)
               float moonRim = clamp(topRim * 0.95 + (leftRim + rightRim) * 0.22 * smoothstep(0.35, 1.6, vWorld.y), 0.0, 1.0);
-              vec3 rimCol = mix(vec3(0.46, 0.66, 0.96), vec3(0.78, 0.86, 0.98), uTheme);
+              vec3 rimCol = mix(mix(vec3(0.46, 0.66, 0.96), vec3(0.78, 0.86, 0.98), uTheme), vec3(0.96, 0.68, 0.54), uS5);
               float rimK = mix(0.28 + 0.26 * hGrad, 0.14 + 0.10 * hGrad, uTheme);
               col += rimCol * moonRim * rimK * mix(vec3(1.0), clamp(1.0 - col * 0.55, 0.25, 1.0), uTheme);
             }
@@ -344,13 +402,19 @@
 
             if (uIsReflect > 0.5 && uIsReflect < 1.5) {
               float fade = smoothstep(0.88, 0.0, vUv.y);
-              alpha *= fade * mix(0.34, 0.28, uTheme);
-              col = mix(col, mix(mix(mix(vec3(0.45, 0.58, 0.78), vec3(0.66, 0.86, 0.84), uTheme), vec3(0.58, 0.72, 0.74), uS3), vec3(0.55, 0.68, 0.76), uS4), mix(0.22, 0.30, uTheme));
+              alpha *= fade * mix(mix(0.34, 0.28, uTheme), 0.11, uS5);
+              col = mix(col, mix(mix(mix(mix(vec3(0.45, 0.58, 0.78), vec3(0.66, 0.86, 0.84), uTheme), vec3(0.58, 0.72, 0.74), uS3), vec3(0.55, 0.68, 0.76), uS4), vec3(0.56, 0.42, 0.38), uS5), mix(0.22, 0.30, uTheme));
             }
 
             if (uTint.a > 0.001) col = mix(col, uTint.rgb, uTint.a);
             if (uFlash > 0.001) col = mix(col, vec3(1.0, 0.99, 0.96), clamp(uFlash, 0.0, 1.0));
             if (uFogAmt > 0.001) col = mix(col, uFogCol, clamp(uFogAmt, 0.0, 1.0));
+            if (uHole.z > 0.001) {
+              float hDist = length(vWorld.xy - uHole.xy);
+              float hCut = 1.0 - smoothstep(uHole.z * 0.45, uHole.z, hDist);
+              alpha *= clamp(1.0 - hCut * uHole.w, 0.0, 1.0);
+              if (alpha < 0.01) discard;
+            }
             gl_FragColor = vec4(col, alpha);
           }
         `;
@@ -365,6 +429,9 @@
           uniform vec3 uColor;
           uniform vec3 uLightPos[4];
           uniform vec4 uLightCol[4];
+          uniform vec4 uActor0;
+          uniform vec4 uActor1;
+          uniform vec4 uBurst;
 
           float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           float noise(vec2 p) {
@@ -386,10 +453,38 @@
             return v;
           }
           void main() {
-            vec2 p = vec2(vUv.x * 5.5 + uTime * 0.055 + uSeed, vUv.y * 2.4 - uSeed * 0.4);
+            vec2 flow = vec2(0.0);
+            float part = 0.0;
+            if (uActor0.w > 0.01) {
+              vec2 d0 = vWorld.xy - uActor0.xy;
+              float r0 = max(0.4, uActor0.w);
+              float g0 = exp(-dot(d0, d0) / (r0 * r0));
+              float sp0 = clamp(abs(uActor0.z) * 0.25, 0.0, 1.2);
+              vec2 vDir0 = vec2(-d0.y, d0.x) * (uActor0.z >= 0.0 ? 1.0 : -1.0);
+              flow += (vec2(uActor0.z * 0.06, 0.0) + vDir0 * 0.14 * sp0) * g0;
+              part += g0 * (0.30 + 0.34 * sp0);
+            }
+            if (uActor1.w > 0.01) {
+              vec2 d1 = vWorld.xy - uActor1.xy;
+              float r1 = max(0.4, uActor1.w);
+              float g1 = exp(-dot(d1, d1) / (r1 * r1));
+              float sp1 = clamp(abs(uActor1.z) * 0.22, 0.0, 1.2);
+              vec2 vDir1 = vec2(-d1.y, d1.x) * (uActor1.z >= 0.0 ? 1.0 : -1.0);
+              flow += (vec2(uActor1.z * 0.05, 0.0) + vDir1 * 0.14 * sp1) * g1;
+              part += g1 * (0.28 + 0.34 * sp1);
+            }
+            if (uBurst.w > 0.01) {
+              vec2 db = vWorld.xy - uBurst.xy;
+              float lb = max(0.05, length(db));
+              float rb = max(0.5, uBurst.z);
+              float ring = exp(-pow((lb - rb) / 1.35, 2.0)) * uBurst.w;
+              flow -= (db / lb) * ring * 0.42;
+              part += ring * 0.55;
+            }
+            vec2 p = vec2(vUv.x * 5.5 + uTime * 0.055 + uSeed, vUv.y * 2.4 - uSeed * 0.4) + flow;
             float n = fbm(p);
             float band = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.15, vUv.y);
-            float a = smoothstep(0.32, 0.85, n) * band * uAlpha;
+            float a = smoothstep(0.32, 0.85, n) * band * uAlpha * (1.0 - clamp(part, 0.0, 0.72));
             if (a < 0.005) discard;
             vec3 col = uColor;
             for (int i = 0; i < 4; i++) {
@@ -421,9 +516,35 @@
           varying vec2 vUv;
           varying vec4 vCol;
           uniform float uTime;
+          uniform float uInkMode;
+          uniform float uSeed;
           void main() {
             float u = vUv.x;
             float v = abs(vUv.y - 0.5) * 2.0;
+            if (uInkMode > 0.5 && uInkMode < 1.5) {
+              float taper = clamp(min(u / 0.28, (1.0 - u) / 0.38), 0.0, 1.0) * mix(1.25, 0.35, u);
+              float grain = 1.0 + 0.24 * sin(u * 28.0 + uSeed * 31.0);
+              float stripe = abs(sin(vUv.y * 25.13274 + 0.4 * sin(u * 7.0 + uSeed)));
+              float dry = mix(1.0, smoothstep(0.16, 0.44, stripe), 0.72);
+              float body = smoothstep(1.0, 0.40, v / max(0.35, grain));
+              float a = clamp(body * dry * clamp(taper, 0.0, 1.0) * vCol.a, 0.0, 1.0);
+              if (a < 0.01) discard;
+              gl_FragColor = vec4(vCol.rgb, a);
+              return;
+            }
+            if (uInkMode > 1.5) {
+              float taper = pow(clamp(u, 0.0, 1.0), 0.38) * smoothstep(1.0, 0.78, u);
+              float field = 0.5 + 0.32 * sin(u * 18.0 - uTime * 26.0 + uSeed) * cos(v * 6.5 + u * 9.0);
+              float fissure = 1.0 - smoothstep(0.03, 0.14, abs(field - 0.52));
+              float core = exp(-pow((vUv.y - 0.32) * 5.2, 2.0)) * 1.55;
+              float celBody = smoothstep(0.95, 0.35, v) * 0.85;
+              float fStreak = fissure * 0.65 * smoothstep(0.95, 0.15, v);
+              vec3 col = mix(vCol.rgb, vec3(1.0, 0.99, 0.95), clamp(core * 0.85 + fissure * 0.35, 0.0, 1.0));
+              float a = clamp((core + celBody + fStreak) * taper * vCol.a, 0.0, 1.0);
+              if (a < 0.008) discard;
+              gl_FragColor = vec4(clamp(col * a, 0.0, 1.0), 1.0);
+              return;
+            }
             float taper = pow(clamp(u, 0.0, 1.0), 0.45) * smoothstep(1.0, 0.82, u);
             float streak = 0.72 + 0.28 * sin(u * 30.0 - uTime * 22.0 + v * 5.0);
             float inkSplit = 0.8 + 0.2 * cos(v * 9.0 + u * 18.0);
@@ -620,12 +741,28 @@
 
             if (uEnableImpact > 0.5 && uImpact > 0.01) {
               float lum = dot(col, vec3(0.299, 0.587, 0.114));
-              float ink = smoothstep(0.24, 0.38, lum);
+              vec2 ePx = uTexel * 1.6;
+              float lR = dot(texture2D(uScene, clamp(uv + vec2( ePx.x, 0.0), 0.001, 0.999)).rgb, vec3(0.299, 0.587, 0.114));
+              float lL = dot(texture2D(uScene, clamp(uv + vec2(-ePx.x, 0.0), 0.001, 0.999)).rgb, vec3(0.299, 0.587, 0.114));
+              float lU = dot(texture2D(uScene, clamp(uv + vec2(0.0,  ePx.y), 0.001, 0.999)).rgb, vec3(0.299, 0.587, 0.114));
+              float lD = dot(texture2D(uScene, clamp(uv + vec2(0.0, -ePx.y), 0.001, 0.999)).rgb, vec3(0.299, 0.587, 0.114));
+              float edgeInk = smoothstep(0.10, 0.34, length(vec2(lR - lL, lU - lD)));
+              float ink = clamp(smoothstep(0.26, 0.42, lum) - edgeInk * 0.75, 0.0, 1.0);
               if (uImpactInv > 0.5) ink = 1.0 - ink;
-              vec2 dc = uv - uFocusUV;
+              vec2 dc = (uv - uFocusUV) * vec2(uAspect, 1.0);
+              float dist = length(dc);
               float ang = atan(dc.y, dc.x);
-              float ray = smoothstep(0.65, 1.0, abs(sin(ang * 19.0))) * smoothstep(0.14, 0.55, length(dc));
-              float bw = clamp(ink + (uImpactInv > 0.5 ? ray * 0.55 : -ray * 0.25), 0.0, 1.0);
+              float lane = floor((ang + 3.14159265) * 24.0);
+              float h0 = fract(sin(lane * 127.1 + uImpactInv * 19.3) * 43758.5453);
+              float h1 = fract(sin(lane * 269.5 + 7.1) * 43758.5453);
+              float laneU = abs(fract((ang + 3.14159265) * 24.0) - 0.5) * 2.0;
+              float strokeW = mix(0.22, 0.72, h0) * smoothstep(0.08, 0.48, dist);
+              float speedLine = (1.0 - smoothstep(strokeW * 0.5, strokeW, laneU)) * smoothstep(0.14 + h1 * 0.14, 0.42 + h1 * 0.18, dist) * step(0.32, h0);
+              float starX = exp(-abs(dc.y) * 42.0) * exp(-abs(dc.x) * 3.8);
+              float starY = exp(-abs(dc.x) * 42.0) * exp(-abs(dc.y) * 5.2);
+              float starCore = exp(-dist * dist * 65.0);
+              float hitStar = clamp(starX + starY + starCore, 0.0, 1.0);
+              float bw = clamp(ink + (uImpactInv > 0.5 ? (speedLine * 0.65 + hitStar * 0.95) : (-speedLine * 0.55 + hitStar * 0.85)), 0.0, 1.0);
               col = mix(col, vec3(bw * 0.98, bw * 0.96, bw * 0.92), uImpact);
             }
 
@@ -739,10 +876,10 @@
           uWorld = getULocs(pWorld, [
             "uVP", "uTex", "uAlpha", "uFlash", "uFlipX", "uMirrorX", "uUvScaleX", "uUvScaleY", "uUvOffX",
             "uTint", "uAmbient", "uFogAmt", "uFogCol", "uIsFloor", "uIsReflect", "uIsShadow", "uLightOn", "uRimStr",
-            "uAddFx", "uHueShift", "uCharShade", "uTheme", "uS3", "uS4", "uClipY", "uTime", "uLightPos[0]", "uLightCol[0]"
+            "uAddFx", "uHueShift", "uCharShade", "uTheme", "uS3", "uS4", "uS5", "uHole", "uClipY", "uTime", "uLightPos[0]", "uLightCol[0]"
           ]);
-          uMist = getULocs(pMist, ["uVP", "uTime", "uSeed", "uAlpha", "uColor", "uLightPos[0]", "uLightCol[0]"]);
-          uRibbon = getULocs(pRibbon, ["uVP", "uTime"]);
+          uMist = getULocs(pMist, ["uVP", "uTime", "uSeed", "uAlpha", "uColor", "uLightPos[0]", "uLightCol[0]", "uActor0", "uActor1", "uBurst"]);
+          uRibbon = getULocs(pRibbon, ["uVP", "uTime", "uInkMode", "uSeed"]);
           uPart = getULocs(pPart, ["uVP"]);
           uPost = getULocs(pPost, [
             "uScene", "uTexel", "uAspect", "uFocusUV", "uEnableShock", "uEnableImpact", "uEnableDof", "uBlend25d",
@@ -792,7 +929,46 @@
           return rec;
         }
 
+        function getS5WashTex() {
+          if (!ready || !gl) return null;
+          if (s5WashTex) return s5WashTex;
+          const W = 128, data = new Uint8Array(W * 4);
+          const stops = [
+            [0.00, 90, 10, 90, 0],
+            [0.22, 120, 20, 120, 217],
+            [0.50, 255, 140, 225, 242],
+            [0.78, 120, 20, 120, 217],
+            [1.00, 90, 10, 90, 0]
+          ];
+          for (let i = 0; i < W; i++) {
+            const t = i / (W - 1);
+            let s0 = stops[0], s1 = stops[stops.length - 1];
+            for (let k = 0; k < stops.length - 1; k++) {
+              if (t >= stops[k][0] && t <= stops[k + 1][0]) { s0 = stops[k]; s1 = stops[k + 1]; break; }
+            }
+            const u = s1[0] > s0[0] ? (t - s0[0]) / (s1[0] - s0[0]) : 0;
+            const o = i * 4;
+            data[o] = Math.round(lerp(s0[1], s1[1], u));
+            data[o + 1] = Math.round(lerp(s0[2], s1[2], u));
+            data[o + 2] = Math.round(lerp(s0[3], s1[3], u));
+            data[o + 3] = Math.round(lerp(s0[4], s1[4], u));
+          }
+          const tex = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          s5WashTex = tex;
+          return tex;
+        }
+
         function releaseStageTextures() {
+          if (morphTex && gl) { try { gl.deleteTexture(morphTex); } catch (e) { } }
+          morphTex = null; morphDirRef = null; morphThr = null;
+          if (s5WashTex && gl) { try { gl.deleteTexture(s5WashTex); } catch (e) { } }
+          s5WashTex = null;
           if (!ready) { texCache.clear(); return; }
           const mcImgs = new Set();
           if (typeof MC_IMGS !== "undefined") Object.values(MC_IMGS).forEach(im => { if (im) mcImgs.add(im); });
@@ -842,6 +1018,8 @@
           focusW: [0, 1.5, 0],
           shocks: [],
           ribbons: [],
+          inkArcs: [],
+          fissures: [],
           particles: [],
           lights: [],
           leaves: []
@@ -870,8 +1048,11 @@
         function reset(preload) {
           fx.shocks.length = 0;
           fx.ribbons.length = 0;
+          fx.inkArcs.length = 0;
+          fx.fissures.length = 0;
           fx.particles.length = 0;
           fx.lights.length = 0;
+          morphDirRef = null; morphThr = null;
           fx.blend25d = 1.0;
           fx.chroma = 0; fx.zoomBlur = 0; fx.impactT = 0; fx.flashWhite = 0;
           fx.zoomBoost = 0; fx.yawKick = 0; fx.pitchKick = 0;
@@ -895,6 +1076,9 @@
             if (stId === 4 || isH) {
               ["arena4_25d_sky", "arena4_25d_spirit", "arena4_25d_mid", "arena4_25d_floor", "arena4_fg"].forEach(getBgArt);
             }
+            if (stId === 5 || isH) {
+              ["arena5_25d_sky", "arena5_25d_mid", "arena5_25d_floor", "arena5_fg"].forEach(getBgArt);
+            }
           }
           if (preload && typeof fxSheet === "function") {
             fxSheet("campfire");
@@ -912,7 +1096,7 @@
 
         function isActive() {
           if (typeof Boss === "undefined" || typeof Game === "undefined" || typeof Tune === "undefined") return false;
-          const is25dStage = Boss.stageId >= 1 && Boss.stageId <= 4;
+          const is25dStage = Boss.stageId >= 1 && Boss.stageId <= 5;
           const okMode = Game.mode === "hub" || (is25dStage && (Game.mode === "battle" || Game.mode === "enter"));
           if (!okMode) return false;
           if (Tune.v("s1_25d") < 0.5) return false;
@@ -935,23 +1119,68 @@
           fx.impactMax = Math.max(0.03, dur || 0.065);
           fx.impactInv = inv ? 1 : 0;
         }
-        function spawnArcRibbon(cx, cy, cz, rx, ry, a0, a1, facing, color, width, dur, tiltZ) {
+        function spawnArcRibbon(cx, cy, cz, rx, ry, a0, a1, facing, color, width, dur, tiltZ, opts) {
           const segs = 22, pts = [];
           for (let i = 0; i <= segs; i++) {
             const u = i / segs, ang = lerp(a0, a1, u);
             pts.push([cx + Math.cos(ang) * rx * facing, cy + Math.sin(ang) * ry, cz + Math.sin(u * Math.PI) * 0.22 * (tiltZ || 0)]);
           }
-          fx.ribbons.push({ pts, color, life: dur || 0.28, maxLife: dur || 0.28, width: width || 0.44 });
-          if (fx.ribbons.length > 14) fx.ribbons.shift();
+          const o = opts || {};
+          fx.ribbons.push({
+            pts, color, life: dur || 0.28, maxLife: dur || 0.28, width: width || 0.44,
+            mode: o.mode || 0, add: o.add !== false, seed: o.seed != null ? o.seed : Math.random() * 12
+          });
+          if (fx.ribbons.length > 22) fx.ribbons.shift();
         }
-        function spawnLineRibbon(x0, y0, z0, x1, y1, z1, color, width, dur) {
+        function spawnLineRibbon(x0, y0, z0, x1, y1, z1, color, width, dur, opts) {
           const segs = 10, pts = [];
           for (let i = 0; i <= segs; i++) {
             const u = i / segs;
             pts.push([lerp(x0, x1, u), lerp(y0, y1, u), lerp(z0, z1, u)]);
           }
-          fx.ribbons.push({ pts, color, life: dur || 0.38, maxLife: dur || 0.38, width: width || 0.38 });
-          if (fx.ribbons.length > 14) fx.ribbons.shift();
+          const o = opts || {};
+          fx.ribbons.push({
+            pts, color, life: dur || 0.38, maxLife: dur || 0.38, width: width || 0.38,
+            mode: o.mode || 0, add: o.add !== false, seed: o.seed != null ? o.seed : Math.random() * 12
+          });
+          if (fx.ribbons.length > 22) fx.ribbons.shift();
+        }
+        function spawnInkArcs(wx, wy, wz, opts) {
+          if (!isActive() || Tune.v("s1_ribbon") < 0.5) return;
+          const o = opts || {};
+          fx.inkArcs.push({
+            cx: to3DX(wx), cy: to3DY(wy), cz: wz || 0.16,
+            radius: o.radius || 1.25,
+            speed: o.speed || 1.0,
+            dur: o.dur || 0.34,
+            age: 0,
+            count: o.count || 6,
+            seed: Math.random() * 31.4,
+            inkCol: o.inkCol || [0.04, 0.03, 0.07, 0.90],
+            accentCol: o.accentCol || null
+          });
+          if (fx.inkArcs.length > 16) fx.inkArcs.shift();
+        }
+        function spawnRendSlash(wx0, wy0, wx1, wy1, wz, col, width, dur) {
+          if (!isActive() || Tune.v("s1_ribbon") < 0.5) return;
+          const x0 = to3DX(wx0), y0 = to3DY(wy0), x1 = to3DX(wx1), y1 = to3DY(wy1);
+          const z = wz || 0.24, w = width || 0.44, d = dur || 0.38, sd = Math.random() * 16;
+          spawnLineRibbon(x0, y0, z - 0.01, x1, y1, z - 0.01, [0.04, 0.03, 0.07, 0.95], w * 1.22, d * 1.08, { mode: 1, add: false, seed: sd });
+          spawnLineRibbon(x0, y0, z, x1, y1, z, col || [0.76, 0.92, 1.0, 1.0], w, d, { mode: 2, add: true, seed: sd + 1.3 });
+        }
+        function spawnFissure(wx, gy, width3D, opts) {
+          if (!isActive() || Tune.v("s1_ribbon") < 0.5) return;
+          const o = opts || {};
+          fx.fissures.push({
+            x: to3DX(wx),
+            z: o.z != null ? o.z : 0.02,
+            w: width3D || 3.0,
+            d: (width3D || 3.0) * 0.38,
+            life: o.dur || 1.6,
+            maxLife: o.dur || 1.6,
+            col: o.col || [1.0, 0.34, 0.14]
+          });
+          if (fx.fissures.length > 8) fx.fissures.shift();
         }
         function spawnSparks3D(wx, wy, wz, count, col, spdMin, spdMax, kind) {
           const x = to3DX(wx), y = to3DY(wy);
@@ -987,15 +1216,17 @@
           const dir = Player.facing;
           const mx = to3DX(Player.x), my = to3DY(Player.y - 105);
           if (isCharged) {
-            spawnArcRibbon(mx + dir * 0.9, my + 0.12, 0.24, 2.55, 1.95, 1.4, -1.2, dir, [1.0, 0.82, 0.30, 1.0], 0.58, 0.36, 1.1);
-            spawnArcRibbon(mx + dir * 0.7, my + 0.12, 0.18, 2.15, 1.65, 1.2, -1.0, dir, [0.42, 0.90, 1.0, 0.95], 0.34, 0.32, -0.8);
+            spawnArcRibbon(mx + dir * 0.9, my + 0.12, 0.22, 2.58, 1.98, 1.4, -1.2, dir, [0.05, 0.05, 0.08, 0.88], 0.68, 0.38, 1.1, { mode: 1, add: false });
+            spawnArcRibbon(mx + dir * 0.9, my + 0.12, 0.24, 2.55, 1.95, 1.4, -1.2, dir, [1.0, 0.82, 0.30, 1.0], 0.58, 0.36, 1.1, { mode: 2, add: true });
+            spawnArcRibbon(mx + dir * 0.7, my + 0.12, 0.18, 2.15, 1.65, 1.2, -1.0, dir, [0.42, 0.90, 1.0, 0.95], 0.34, 0.32, -0.8, { mode: 2, add: true });
             addLight(Player.x + dir * 120, Player.y - 120, 0.55, 1.15, 0.85, 0.32, 6.2, 0.35);
             fx.zoomBoost = Math.max(fx.zoomBoost, 0.08);
           } else if (isDive) {
             spawnLineRibbon(mx, my + 0.8, 0.20, mx + dir * 0.35, 0.1, 0.20, [1.0, 0.88, 0.36, 0.98], 0.44, 0.30);
             addLight(Player.x, Player.y - 80, 0.5, 1.0, 0.82, 0.32, 5.0, 0.26);
           } else if (isRiposte || step === 3) {
-            spawnArcRibbon(mx + dir * 0.9, my + 0.05, 0.25, 2.35, 1.75, 1.35, -1.05, dir, [1.0, 0.88, 0.38, 1.0], 0.48, 0.30, 1.0);
+            spawnArcRibbon(mx + dir * 0.9, my + 0.05, 0.23, 2.38, 1.78, 1.35, -1.05, dir, [0.05, 0.05, 0.08, 0.84], 0.56, 0.32, 1.0, { mode: 1, add: false });
+            spawnArcRibbon(mx + dir * 0.9, my + 0.05, 0.25, 2.35, 1.75, 1.35, -1.05, dir, [1.0, 0.88, 0.38, 1.0], 0.48, 0.30, 1.0, { mode: 2, add: true });
             addLight(Player.x + dir * 110, Player.y - 110, 0.5, 1.05, 0.82, 0.35, 5.2, 0.24);
           } else if (step === 2) {
             spawnArcRibbon(mx + dir * 0.8, my + 0.02, 0.22, 2.05, 1.45, -1.05, 1.20, dir, [0.40, 0.88, 1.0, 0.95], 0.42, 0.26, -1.0);
@@ -1012,22 +1243,24 @@
           const isS2 = Boss.stageId === 2;
           const isS3 = Boss.stageId === 3;
           const isS4 = Boss.stageId === 4;
+          const isS5 = Boss.stageId === 5;
           const isS3B = isS3 && Boss.stance === "B";
-          const wMul = isS3B ? 1.25 : 1.0;
+          const isS5B = isS5 && Boss.stance === "B";
+          const wMul = isS5B ? 1.35 : (isS3B ? 1.25 : 1.0);
           if (perilType === "thrust") {
-            const col = isS4 ? [1.0, 0.28, 0.36, 0.96] : isS3 ? (isS3B ? [1.0, 0.44, 0.18, 0.96] : [1.0, 0.30, 0.44, 0.96]) : (isS2 ? [1.0, 0.28, 0.46, 0.96] : [1.0, 0.30, 0.22, 0.96]);
-            const lc = isS4 ? [0.82, 0.24, 0.30] : isS3 ? (isS3B ? [0.78, 0.32, 0.14] : [0.72, 0.24, 0.38]) : (isS2 ? [0.70, 0.20, 0.32] : [1.25, 0.28, 0.16]);
-            spawnLineRibbon(bx, by + 0.15, 0.22, bx + dir * 3.8, by + 0.1, 0.22, col, 0.46 * wMul, 0.28);
+            const col = isS5 ? (isS5B ? [1.0, 0.26, 0.42, 0.96] : [0.92, 0.24, 0.56, 0.96]) : isS4 ? [1.0, 0.28, 0.36, 0.96] : isS3 ? (isS3B ? [1.0, 0.44, 0.18, 0.96] : [1.0, 0.30, 0.44, 0.96]) : (isS2 ? [1.0, 0.28, 0.46, 0.96] : [1.0, 0.30, 0.22, 0.96]);
+            const lc = isS5 ? (isS5B ? [0.92, 0.22, 0.34] : [0.78, 0.20, 0.52]) : isS4 ? [0.82, 0.24, 0.30] : isS3 ? (isS3B ? [0.78, 0.32, 0.14] : [0.72, 0.24, 0.38]) : (isS2 ? [0.70, 0.20, 0.32] : [1.25, 0.28, 0.16]);
+            spawnLineRibbon(bx, by + 0.15, 0.22, bx + dir * (isS5B ? 4.4 : 3.8), by + 0.1, 0.22, col, 0.46 * wMul, 0.28, { mode: isS5B ? 2 : 0, add: true });
             addLight(Boss.x + dir * 180, Boss.y - 140, 0.5, lc[0], lc[1], lc[2], 5.8, 0.26);
           } else if (perilType === "sweep") {
-            const col = isS4 ? [1.0, 0.28, 0.36, 0.96] : isS3 ? (isS3B ? [1.0, 0.44, 0.18, 0.96] : [1.0, 0.30, 0.44, 0.96]) : (isS2 ? [1.0, 0.26, 0.48, 0.96] : [1.0, 0.24, 0.18, 0.96]);
-            const lc = isS4 ? [0.82, 0.24, 0.30] : isS3 ? (isS3B ? [0.78, 0.32, 0.14] : [0.70, 0.22, 0.38]) : (isS2 ? [0.68, 0.18, 0.34] : [1.20, 0.24, 0.14]);
-            spawnArcRibbon(bx + dir * 0.4, 0.55, 0.24, 3.0, 0.75, 1.2, -1.2, dir, col, 0.52 * wMul, 0.34, 1.0);
+            const col = isS5 ? (isS5B ? [1.0, 0.26, 0.42, 0.96] : [0.92, 0.24, 0.56, 0.96]) : isS4 ? [1.0, 0.28, 0.36, 0.96] : isS3 ? (isS3B ? [1.0, 0.44, 0.18, 0.96] : [1.0, 0.30, 0.44, 0.96]) : (isS2 ? [1.0, 0.26, 0.48, 0.96] : [1.0, 0.24, 0.18, 0.96]);
+            const lc = isS5 ? (isS5B ? [0.92, 0.22, 0.34] : [0.78, 0.20, 0.52]) : isS4 ? [0.82, 0.24, 0.30] : isS3 ? (isS3B ? [0.78, 0.32, 0.14] : [0.70, 0.22, 0.38]) : (isS2 ? [0.68, 0.18, 0.34] : [1.20, 0.24, 0.14]);
+            spawnArcRibbon(bx + dir * 0.4, 0.55, 0.24, isS5B ? 3.8 : 3.0, 0.75, 1.2, -1.2, dir, col, 0.52 * wMul, 0.34, 1.0, { mode: isS5B ? 2 : 0, add: true });
             addLight(Boss.x + dir * 120, Config.groundY - 70, 0.5, lc[0], lc[1], lc[2], 6.2, 0.30);
           } else {
-            const col = isS4 ? [0.66, 0.92, 1.0, 0.96] : isS3 ? (isS3B ? [1.0, 0.44, 0.18, 0.96] : [0.68, 0.78, 1.0, 0.94]) : (isS2 ? [0.36, 0.92, 0.86, 0.92] : [0.98, 0.36, 0.22, 0.92]);
-            const lc = isS4 ? [0.42, 0.72, 0.92] : isS3 ? (isS3B ? [0.78, 0.32, 0.14] : [0.38, 0.48, 0.78]) : (isS2 ? [0.22, 0.56, 0.50] : [1.05, 0.34, 0.18]);
-            spawnArcRibbon(bx + dir * 0.65, by + 0.1, 0.22, 2.45, 1.85, 1.35, -1.0, dir, col, 0.46 * wMul, 0.28, 1.0);
+            const col = isS5 ? (isS5B ? [1.0, 0.26, 0.42, 0.96] : [0.92, 0.24, 0.56, 0.96]) : isS4 ? [0.66, 0.92, 1.0, 0.96] : isS3 ? (isS3B ? [1.0, 0.44, 0.18, 0.96] : [0.68, 0.78, 1.0, 0.94]) : (isS2 ? [0.36, 0.92, 0.86, 0.92] : [0.98, 0.36, 0.22, 0.92]);
+            const lc = isS5 ? (isS5B ? [0.92, 0.22, 0.34] : [0.78, 0.20, 0.52]) : isS4 ? [0.42, 0.72, 0.92] : isS3 ? (isS3B ? [0.78, 0.32, 0.14] : [0.38, 0.48, 0.78]) : (isS2 ? [0.22, 0.56, 0.50] : [1.05, 0.34, 0.18]);
+            spawnArcRibbon(bx + dir * (isS5B ? 1.15 : 0.65), by + (isS5B ? 0.55 : 0.1), 0.22, isS5B ? 3.2 : 2.45, isS5B ? 2.2 : 1.85, 1.35, -1.0, dir, col, 0.46 * wMul, 0.28, 1.0, { mode: isS5B ? 2 : 0, add: true });
             addLight(Boss.x + dir * 130, Boss.y - 140, 0.45, lc[0], lc[1], lc[2], 5.2, 0.22);
           }
         }
@@ -1036,6 +1269,7 @@
           const heavy = kind === "heavy", guard = kind === "block";
           if (heavy) {
             spawnShock(wx, wy, 0.95, 0.55, 0.38);
+            spawnInkArcs(wx, wy, 0.16, { radius: 1.15, count: 6, dur: 0.30, accentCol: [1.0, 0.85, 0.40, 0.72] });
             spawnSparks3D(wx, wy, 0.15, 22, [1.0, 0.85, 0.40, 1.0], 4, 11, 0);
             spawnSparks3D(wx, wy, 0.12, 8, [0.06, 0.06, 0.08, 0.90], 2, 7, 1);
             spawnStarburst(wx, wy, 0.22, 0.62, [1.0, 0.92, 0.58, 1.0], 0.20);
@@ -1053,6 +1287,7 @@
         function onParry(wx, wy, dir) {
           if (!isActive()) return;
           spawnShock(wx, wy, 1.15, 0.66, 0.46);
+          spawnInkArcs(wx, wy, 0.19, { radius: 1.35, count: 6, dur: 0.34, accentCol: [1.0, 0.88, 0.38, 0.85] });
           spawnSparks3D(wx, wy, 0.18, 28, [1.0, 0.86, 0.34, 1.0], 5, 13, 0);
           spawnSparks3D(wx, wy, 0.12, 8, [0.05, 0.05, 0.08, 0.90], 2.5, 7, 1);
           spawnStarburst(wx, wy, 0.24, 0.85, [1.0, 0.92, 0.52, 1.0], 0.24);
@@ -1078,6 +1313,8 @@
         function onArmorBreak(wx, wy, dir) {
           if (!isActive()) return;
           spawnShock(wx, wy, 1.22, 0.70, 0.48);
+          spawnInkArcs(wx, wy, 0.20, { radius: 1.65, count: 9, dur: 0.38, accentCol: [1.0, 0.86, 0.35, 0.90] });
+          spawnRendSlash(wx - (dir || 1) * 180, wy + 70, wx + (dir || 1) * 180, wy - 70, 0.24, [1.0, 0.86, 0.38, 1.0], 0.48, 0.38);
           spawnSparks3D(wx, wy, 0.18, 28, [1.0, 0.84, 0.32, 1.0], 5, 12, 0);
           spawnStarburst(wx, wy, 0.25, 0.95, [1.0, 0.92, 0.56, 1.0], 0.26);
           addLight(wx, wy, 0.65, 0.98, 0.72, 0.28, 6.8, 0.38);
@@ -1089,17 +1326,17 @@
         }
         function onExecution(startWX, targetWX, facing, isJi) {
           if (!isActive()) return;
-          const x0 = to3DX(startWX), x1 = to3DX(targetWX);
-          const bx = to3DX(Boss.x), by = to3DY(Boss.y - 125);
-          spawnShock(Boss.x, Boss.y - 125, 1.25, 0.82, 0.58);
-          spawnLineRibbon(x0 - facing * 1.4, by + 0.65, 0.26, x1 + facing * 1.8, by - 0.55, 0.26, [0.38, 0.88, 1.0, 0.95], 0.40, 0.48);
-          spawnLineRibbon(x0 - facing * 1.2, by - 0.45, 0.26, x1 + facing * 1.8, by + 0.75, 0.26, [1.0, 0.86, 0.32, 0.92], 0.38, 0.48);
+          const by = Boss.y - 125;
+          spawnShock(Boss.x, by, 1.25, 0.82, 0.58);
+          spawnInkArcs(Boss.x, by, 0.22, { radius: 1.95, count: 9, dur: 0.44, accentCol: [0.52, 0.92, 1.0, 0.85] });
+          spawnRendSlash(startWX - facing * 140, by - 65, targetWX + facing * 180, by + 55, 0.26, [0.38, 0.88, 1.0, 0.95], 0.42, 0.48);
+          spawnRendSlash(startWX - facing * 120, by + 45, targetWX + facing * 180, by - 75, 0.27, [1.0, 0.86, 0.32, 0.92], 0.40, 0.48);
           if (isJi) {
-            spawnLineRibbon(bx - facing * 3.8, by + 0.05, 0.30, bx + facing * 3.8, by + 0.05, 0.30, [1.0, 0.96, 0.88, 0.95], 0.44, 0.52);
+            spawnRendSlash(Boss.x - facing * 380, by - 5, Boss.x + facing * 380, by - 5, 0.30, [1.0, 0.96, 0.88, 0.95], 0.48, 0.52);
           }
-          spawnSparks3D(Boss.x, Boss.y - 125, 0.22, 34, [1.0, 0.88, 0.42, 1.0], 5, 14, 0);
+          spawnSparks3D(Boss.x, by, 0.22, 34, [1.0, 0.88, 0.42, 1.0], 5, 14, 0);
           spawnSparks3D(Boss.x, Boss.y - 110, 0.18, 14, [0.04, 0.04, 0.06, 0.92], 3, 9, 1);
-          spawnStarburst(Boss.x, Boss.y - 125, 0.30, 1.05, [0.82, 0.95, 1.0, 0.95], 0.32);
+          spawnStarburst(Boss.x, by, 0.30, 1.05, [0.82, 0.95, 1.0, 0.95], 0.32);
           addLight(Boss.x, Boss.y - 120, 0.75, 0.88, 0.72, 0.40, 7.0, 0.46);
           addImpact(0.075, 1);
           fx.chroma = 0.92;
@@ -1122,8 +1359,14 @@
           const isS2 = Boss.stageId === 2;
           const isS3 = Boss.stageId === 3;
           const isS4 = Boss.stageId === 4;
+          const isS5 = Boss.stageId === 5;
           spawnShock(wx, wy, isPhase ? 1.32 : 1.05, isPhase ? 0.85 : 0.64, isPhase ? 0.56 : 0.44);
-          if (isS4) {
+          spawnInkArcs(wx, wy, 0.18, { radius: isPhase ? 2.0 : 1.35, count: isPhase ? 9 : 6, dur: isPhase ? 0.42 : 0.32 });
+          if (isS5) {
+            spawnSparks3D(wx, wy, 0.16, isPhase ? 30 : 18, isPhase ? [0.92, 0.38, 1.0, 1.0] : [1.0, 0.28, 0.44, 1.0], 4, 12.5, 0);
+            spawnSparks3D(wx, wy, 0.16, isPhase ? 18 : 10, [0.22, 0.16, 0.20, 0.94], 3, 10.5, 3);
+            addLight(wx, wy, 0.65, isPhase ? 0.85 : 0.96, isPhase ? 0.28 : 0.24, isPhase ? 1.0 : 0.36, isPhase ? 9.2 : 6.8, isPhase ? 0.58 : 0.38);
+          } else if (isS4) {
             spawnSparks3D(wx, wy, 0.16, isPhase ? 26 : 16, [0.66, 0.94, 1.0, 1.0], 4, 12, 0);
             spawnSparks3D(wx, wy, 0.18, isPhase ? 18 : 10, [0.80, 0.94, 1.0, 0.94], 3, 10.5, 3);
             addLight(wx, wy, 0.65, 0.48, 0.80, 1.0, isPhase ? 8.8 : 6.4, isPhase ? 0.55 : 0.36);
@@ -1151,6 +1394,25 @@
           fx.flashWhite = Math.max(fx.flashWhite, isPhase ? 0.52 : 0.24);
           fx.pitchKick = isPhase ? -0.05 : -0.03;
         }
+        function onBeamSplit(wx, wy, facing) {
+          if (!isActive()) return;
+          const f = facing || 1;
+          spawnShock(wx, wy, 1.48, 1.05, 0.64);
+          spawnInkArcs(wx, wy, 0.22, { radius: 2.15, count: 9, dur: 0.46, accentCol: [0.76, 0.94, 1.0, 0.92] });
+          spawnRendSlash(wx - f * 220, wy - 120, wx + f * 320, wy + 120, 0.26, [0.82, 0.96, 1.0, 1.0], 0.62, 0.52);
+          spawnRendSlash(wx - f * 180, wy + 110, wx + f * 280, wy - 110, 0.27, [1.0, 0.88, 0.44, 0.96], 0.48, 0.46);
+          spawnStarburst(wx, wy, 0.30, 1.55, [0.92, 0.98, 1.0, 1.0], 0.34);
+          spawnSparks3D(wx, wy, 0.18, 32, [0.82, 0.95, 1.0, 1.0], 5, 15, 0);
+          spawnSparks3D(wx, wy, 0.18, 18, [1.0, 0.72, 0.36, 1.0], 4, 12, 0);
+          spawnSparks3D(wx, wy, 0.16, 16, [0.24, 0.18, 0.22, 0.92], 3.5, 11.5, 3);
+          addLight(wx, wy, 0.72, 1.05, 1.18, 1.42, 10.5, 0.56);
+          addImpact(0.10, 1);
+          fx.chroma = 1.0;
+          fx.zoomBlur = 0.78;
+          fx.flashWhite = 0.58;
+          fx.zoomBoost = Math.max(fx.zoomBoost, 0.14);
+          fx.yawKick = -f * 0.06;
+        }
         function onQianJunFlash(wx, wy) {
           if (!isActive()) return;
           spawnStarburst(wx, wy, 0.28, 1.15, [0.82, 0.96, 1.0, 1.0], 0.24);
@@ -1163,9 +1425,11 @@
           const cx3 = to3DX(wx);
           spawnShock(wx, gy - 50, 1.55, 1.15, 0.72);
           spawnShock(wx, gy - 165, 1.15, 0.52, 0.42);
+          spawnInkArcs(wx, gy - 80, 0.22, { radius: 2.1, count: 9, dur: 0.46, accentCol: parried ? [1.0, 0.90, 0.45, 0.92] : [0.84, 0.96, 1.0, 0.92] });
+          spawnFissure(wx, gy, 3.6, { col: [1.0, 0.38, 0.14], dur: 2.0 });
           if (Tune.v("s1_ribbon") >= 0.5) {
-            spawnLineRibbon(cx3, 6.8, 0.24, cx3, 0.05, 0.24, parried ? [1.0, 0.90, 0.45, 1.0] : [0.84, 0.95, 1.0, 1.0], 0.85, 0.55);
-            spawnArcRibbon(to3DX(Boss.x) + facing * 0.45, 1.65, 0.26, 3.35, 2.65, 1.65, -0.52, facing, [1.0, 0.36, 0.16, 1.0], 0.78, 0.48, 1.15);
+            spawnLineRibbon(cx3, 6.8, 0.24, cx3, 0.05, 0.24, parried ? [1.0, 0.90, 0.45, 1.0] : [0.84, 0.95, 1.0, 1.0], 0.85, 0.55, { mode: 2, add: true });
+            spawnArcRibbon(to3DX(Boss.x) + facing * 0.45, 1.65, 0.26, 3.35, 2.65, 1.65, -0.52, facing, [1.0, 0.36, 0.16, 1.0], 0.78, 0.48, 1.15, { mode: 2, add: true });
             spawnLineRibbon(cx3, 0.16, 0.22, cx3 + 4.4, 0.18, 0.22, [1.0, 0.56, 0.22, 0.98], 0.42, 0.44);
             spawnLineRibbon(cx3, 0.16, 0.22, cx3 - 4.4, 0.18, 0.22, [1.0, 0.56, 0.22, 0.98], 0.42, 0.44);
           }
@@ -1234,7 +1498,7 @@
         function tick(dt, simDt) {
           if (!isActive()) return;
           fx.time += dt;
-          if (Game.mode === "hub" || (Game.mode === "enter" && (Boss.stageId >= 1 && Boss.stageId <= 4) && Player.x < 120)) {
+          if (Game.mode === "hub" || (Game.mode === "enter" && (Boss.stageId >= 1 && Boss.stageId <= 5) && Player.x < 120)) {
             hubEmberAcc += dt * 8.0;
             while (hubEmberAcc >= 1) {
               hubEmberAcc -= 1;
@@ -1317,6 +1581,14 @@
             fx.ribbons[i].life -= dt;
             if (fx.ribbons[i].life <= 0) fx.ribbons.splice(i, 1);
           }
+          for (let i = fx.inkArcs.length - 1; i >= 0; i--) {
+            fx.inkArcs[i].age += dt;
+            if (fx.inkArcs[i].age >= fx.inkArcs[i].dur) fx.inkArcs.splice(i, 1);
+          }
+          for (let i = fx.fissures.length - 1; i >= 0; i--) {
+            fx.fissures[i].life -= dt;
+            if (fx.fissures[i].life <= 0) fx.fissures.splice(i, 1);
+          }
           for (let i = fx.lights.length - 1; i >= 0; i--) {
             fx.lights[i].life -= dt;
             if (fx.lights[i].life <= 0) fx.lights.splice(i, 1);
@@ -1358,7 +1630,17 @@
           gl.uniform3fv(u["uLightPos[0]"], lp);
           gl.uniform4fv(u["uLightCol[0]"], lc);
         }
-        let lastTheme = 0.0, lastS3 = 0.0, lastS4 = 0.0;
+        function setMistInteractive() {
+          const pVx = (typeof Player !== "undefined" ? (Player.vx || 0) : 0) / PPU;
+          const bVx = (typeof Boss !== "undefined" ? (Boss.vx || 0) : 0) / PPU;
+          const bRad = (typeof Boss !== "undefined" && Boss.stageId === 5 && Boss.stance === "B") ? 2.45 : 1.75;
+          gl.uniform4f(uMist.uActor0, to3DX(Player.x), to3DY(Player.y - 75), pVx, 1.45);
+          gl.uniform4f(uMist.uActor1, to3DX(Boss.x), to3DY(Boss.y - 100), bVx, (Boss._introHide ? 0.0 : bRad));
+          const sh = fx.shocks[0];
+          if (sh) gl.uniform4f(uMist.uBurst, sh.wx, sh.wy, sh.r * 8.0, sh.strength * clamp(sh.life / sh.maxLife, 0, 1));
+          else gl.uniform4f(uMist.uBurst, 0, 0, 0, 0);
+        }
+        let lastTheme = 0.0, lastS3 = 0.0, lastS4 = 0.0, lastS5 = 0.0;
         function bindWorldBase(vp) {
           gl.useProgram(pWorld);
           gl.uniformMatrix4fv(uWorld.uVP, false, vp);
@@ -1382,6 +1664,8 @@
           gl.uniform1f(uWorld.uTheme, lastTheme);
           gl.uniform1f(uWorld.uS3, lastS3);
           gl.uniform1f(uWorld.uS4, lastS4);
+          gl.uniform1f(uWorld.uS5, lastS5);
+          gl.uniform4f(uWorld.uHole, 0.0, 0.0, 0.0, 0.0);
           gl.uniform1f(uWorld.uClipY, -999.0);
           gl.uniform1f(uWorld.uTime, fx.time);
           gl.uniform1f(uWorld.uFogAmt, 0.0);
@@ -1434,6 +1718,7 @@
           else gl.uniform3f(uWorld.uAmbient, 1, 1, 1);
           if (opts.tint) gl.uniform4f(uWorld.uTint, opts.tint[0], opts.tint[1], opts.tint[2], opts.tint[3]);
           else gl.uniform4f(uWorld.uTint, 0, 0, 0, 0);
+          if (opts.hole) gl.uniform4f(uWorld.uHole, opts.hole[0], opts.hole[1], opts.hole[2], opts.hole[3]);
           if (opts.clipY != null) gl.uniform1f(uWorld.uClipY, opts.clipY);
           if (opts.floorShadow) {
             const fs = opts.floorShadow;
@@ -1455,6 +1740,7 @@
             );
           }
           if (opts.add && !opts.contrastFx) gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          if (opts.hole) gl.uniform4f(uWorld.uHole, 0.0, 0.0, 0.0, 0.0);
           if (opts.clipY != null) gl.uniform1f(uWorld.uClipY, -999.0);
           gl.uniform1f(uWorld.uAddFx, 0.0);
           gl.uniform1f(uWorld.uHueShift, 0.0);
@@ -1495,6 +1781,14 @@
             }
           } else {
             fxOpts = { add: f.add !== false, alpha: a };
+          }
+          if (f.filter && (f.filter.indexOf("saturate(0.12)") >= 0 || f.filter.indexOf("saturate(0.1)") >= 0)) {
+            fxOpts.tint = [0.94, 0.97, 1.0, 0.72];
+            fxOpts.ambient = [1.35, 1.35, 1.35];
+          }
+          if (f.hole) {
+            const H = f.hole();
+            if (H) fxOpts.hole = [to3DX(H.x), to3DY(H.y), (H.r || 150) / PPU, H.a || 0.7];
           }
           drawSprite2DIn3D(sh.img, (col % 4) * 256, (f.row + Math.floor(col / 4)) * 256, 256, 256, m, dx, dy, w, h, z, fxOpts);
         }
@@ -1545,14 +1839,31 @@
         }
         function drawAmbientLeaves(vp, zMin, zMax) {
           const darkArr = [], glowArr = [];
+          const isS5 = lastS5 > 0.5;
           const isS4 = lastS4 > 0.5;
           const isS3 = lastS3 > 0.5;
-          const isS2 = lastTheme > 0.5 && !isS3 && !isS4;
+          const isS2 = lastTheme > 0.5 && !isS3 && !isS4 && !isS5;
           let i = 0;
           for (const l of fx.leaves) {
             i++;
             if (l.z < zMin || l.z >= zMax) continue;
-            if (isS4) {
+            if (isS5) {
+              const p2W = Boss.stance === "B";
+              if (l.z < -1.0 && i % 6 === 0) {
+                const s = l.size * 2.1 * (0.85 + 0.15 * Math.sin(fx.time * 3.2 + l.phase));
+                const wy = 0.72 + (i % 3) * 0.42 + Math.sin(fx.time * 1.4 + l.phase) * 0.22;
+                const gc = p2W ? [0.76, 0.34, 0.98, 0.68] : [0.38, 0.98, 0.86, 0.68];
+                pushQuadTris(glowArr, l.x, wy, l.z, s, 0, 0, s * 1.35, gc[0], gc[1], gc[2], gc[3], 0);
+              } else if (i % 3 === 0) {
+                const s = l.size * (p2W ? 1.25 : 0.95);
+                const ey = 0.2 + ((fx.time * (p2W ? 0.95 : 0.52) + l.phase) % 5.6);
+                const ec = p2W ? [1.0, 0.32, 0.56, 0.76] : [1.0, 0.56, 0.26, 0.62];
+                pushQuadTris(glowArr, l.x, ey, l.z, s, 0, 0, s, ec[0], ec[1], ec[2], ec[3], 0);
+              } else {
+                const s = l.size * 1.05;
+                pushQuadTris(darkArr, l.x, l.y, l.z, s * 1.2, s * 0.35, -s * 0.25, s * 0.45, 0.28, 0.22, 0.20, 0.42, 1);
+              }
+            } else if (isS4) {
               if (i % 5 === 0) {
                 const s = l.size * 0.95;
                 pushQuadTris(darkArr, l.x, l.y, l.z, s * 1.1, s * 0.35, -s * 0.3, s * 0.45, 0.24, 0.30, 0.36, 0.38, 1);
@@ -1653,15 +1964,17 @@
           const isS2Battle = Game.mode === "battle" && Boss.stageId === 2;
           const isS3Battle = Game.mode === "battle" && Boss.stageId === 3;
           const isS4Battle = Game.mode === "battle" && Boss.stageId === 4;
-          const inHub = Game.mode === "hub" || (Game.mode === "enter" && (Boss.stageId >= 1 && Boss.stageId <= 4));
+          const isS5Battle = Game.mode === "battle" && Boss.stageId === 5;
+          const inHub = Game.mode === "hub" || (Game.mode === "enter" && (Boss.stageId >= 1 && Boss.stageId <= 5));
           const isPureHub = Game.mode === "hub";
           const s2Mix = isS2Battle ? 1.0 : (Game.mode === "enter" && Boss.stageId === 2 ? clamp((Player.x - HUB_GATE_X) / Math.max(1, ARENA_ENTER_X - HUB_GATE_X), 0, 1) : 0.0);
           const s3Mix = isS3Battle ? 1.0 : (Game.mode === "enter" && Boss.stageId === 3 ? clamp((Player.x - HUB_GATE_X) / Math.max(1, ARENA_ENTER_X - HUB_GATE_X), 0, 1) : 0.0);
           const s4Mix = isS4Battle ? 1.0 : (Game.mode === "enter" && Boss.stageId === 4 ? clamp((Player.x - HUB_GATE_X) / Math.max(1, ARENA_ENTER_X - HUB_GATE_X), 0, 1) : 0.0);
-          const dayMix = clamp(s2Mix + s3Mix + s4Mix, 0, 1);
+          const s5Mix = isS5Battle ? 1.0 : (Game.mode === "enter" && Boss.stageId === 5 ? clamp((Player.x - HUB_GATE_X) / Math.max(1, ARENA_ENTER_X - HUB_GATE_X), 0, 1) : 0.0);
+          const dayMix = clamp(s2Mix + s3Mix + s4Mix + s5Mix, 0, 1);
           const s1Vis = clamp(1 - dayMix, 0, 1);
-          const isS2 = s2Mix > 0.5, isS3 = s3Mix > 0.5, isS4 = s4Mix > 0.5;
-          lastTheme = dayMix; lastS3 = s3Mix; lastS4 = s4Mix;
+          const isS2 = s2Mix > 0.5, isS3 = s3Mix > 0.5, isS4 = s4Mix > 0.5, isS5 = s5Mix > 0.5;
+          lastTheme = dayMix; lastS3 = s3Mix; lastS4 = s4Mix; lastS5 = s5Mix;
           const camCenterWX = cam.x + Config.baseWidth * 0.5;
           const hubW = inHub ? clamp((-camCenterWX + 100) / 740, 0, 1) : 0;
           const tgtX = to3DX(camCenterWX) - shX;
@@ -1746,6 +2059,24 @@
             const fz = Game.hazardZones.find(hz => !hz.noDraw && hz.type === "fire");
             if (fz) activeLights.push({ x: to3DX(fz.x), y: 0.45, z: 0.4, r: 0.88, g: 0.36, b: 0.16, rad: 6.2 });
           }
+          if (isS5 && Boss._ult && Boss._ult.kind === "g_s5b" && activeLights.length < 4) {
+            const U5 = Boss._ult, B5 = U5.bm;
+            const mx5 = (B5 && B5.f) ? B5.f.x : (Boss.x + Boss.facing * 200);
+            const my5 = (B5 && B5.f) ? B5.f.y : (Boss.y - 260);
+            const isW5 = !!U5.dn;
+            activeLights.push({
+              x: to3DX(mx5), y: to3DY(my5), z: 0.65,
+              r: isW5 ? 0.92 : 0.96, g: isW5 ? 0.98 : 0.36, b: isW5 ? 1.25 : 1.0,
+              rad: isW5 ? 10.2 : 9.4
+            });
+            if (U5.cp && U5.cpx != null && activeLights.length < 4) {
+              activeLights.push({ x: to3DX(U5.cpx), y: 0.35, z: 0.45, r: 0.95, g: 0.98, b: 1.22, rad: 6.8 });
+            }
+          }
+          if (isS5 && (Boss._cd || 0) > 0.05 && Boss._orbPos && activeLights.length < 4) {
+            const op = Boss._orbPos;
+            activeLights.push({ x: to3DX(op.x), y: to3DY(op.y), z: 0.55, r: 0.88, g: 0.32, b: 1.10, rad: 7.6 });
+          }
           if (inHub && useLights && camCenterWX < 120) {
             const fireFlk = 0.88 + 0.10 * Math.sin(fx.time * 7.5) + 0.05 * Math.sin(fx.time * 17.3);
             const gateVis = 1 - gateOpen;
@@ -1791,6 +2122,13 @@
             } else if (Boss.hp > 0 && !Boss._introHide && activeLights.length < 4) {
               activeLights.push({ x: to3DX(Boss.x), y: to3DY(Boss.y - 160), z: 0.45, r: 0.22, g: 0.44, b: 0.56, rad: 4.4 });
             }
+          } else if (isS5 && useLights) {
+            const gfFlk = 0.86 + 0.14 * Math.sin(fx.time * 4.7 + 0.8);
+            if (Boss.stance === "B" && Boss.hp > 0 && !Boss._introHide && activeLights.length < 4) {
+              activeLights.push({ x: to3DX(Boss.x), y: to3DY(Boss.y - 210), z: 0.45, r: 0.92, g: 0.30, b: 0.65, rad: 6.0 });
+            }
+            if (activeLights.length < 4) activeLights.push({ x: 0.0, y: 2.8, z: -4.2, r: 0.68, g: 0.36, b: 0.28, rad: 11.5 });
+            if (activeLights.length < 4) activeLights.push({ x: S5_MID_X0 + S5_MID_W * 0.26, y: 1.4, z: S5_MID_Z + 0.5, r: 0.20 * gfFlk, g: 0.74 * gfFlk, b: 0.68 * gfFlk, rad: 4.8 });
           } else if (useLights) {
             const flk1 = 0.90 + 0.10 * Math.sin(fx.time * 7.3 + 0.4) + 0.05 * Math.sin(fx.time * 13.7);
             const flk2 = 0.90 + 0.10 * Math.sin(fx.time * 6.5 + 2.1) + 0.05 * Math.sin(fx.time * 15.1);
@@ -1808,14 +2146,18 @@
           const mirrorDim = (Game.dir && Game.dir.c && Game.dir.c.kind === "mirror") ? (Game.dir.dim || 0) : 0;
           const dashDim = (Game.dir && Game.dir.c && Game.dir.c.kind === "dash") ? (Game.dir.a || 0) : 0;
           const s4DirDim = (Game.dir && Game.dir.c && (Game.dir.c.kind === "graveyard" || Game.dir.c.kind === "formtrans" || Game.dir.c.kind === "descend")) ? (Game.dir.dim || 0) : 0;
+          const s5DirKind = (Game.dir && Game.dir.c) ? Game.dir.c.kind : null;
+          const s5DirDim = (s5DirKind === "wolf" || s5DirKind === "morph") ? (Game.dir.dim || 0) : 0;
           const b2UltDim = (Boss._ult && Boss._ult.kind === "b2sword") ? 0.38 : 0;
           const darkAmt = clamp(Math.max(
             (Game.ultDim || 0) * 0.78,
             (Game.darkVignetteAlpha || 0) * 0.82,
             (Boss._ucd || 0) * 0.75,
+            (Boss._cd || 0) * 0.78,
             mirrorDim,
             dashDim,
             s4DirDim,
+            s5DirDim,
             b2UltDim,
             (Game.dir && Game.dir.kind === "assist" ? (Game.dir.dark || 0) * 0.78 : 0)
           ), 0, 0.85);
@@ -1823,9 +2165,15 @@
           const mTint = clamp(Math.max(mirrorDim * 1.15, b2UltDim * 1.4), 0, 1);
           const s3Dim = clamp(Math.max(dashDim * 1.5, isS3 ? (Game.ultDim || 0) * 0.95 : 0), 0, 1);
           const s4Dim = clamp(Math.max(s4DirDim * 1.4, isS4 ? (Game.ultDim || 0) * 0.95 : 0), 0, 1);
-          const baseFogR = 0.18 * s1Vis + lerp(0.76, 0.12, mTint) * s2Mix + lerp(0.74, 0.10, s3Dim) * s3Mix + lerp(0.50, 0.08, s4Dim) * s4Mix;
-          const baseFogG = 0.24 * s1Vis + lerp(0.81, 0.10, mTint) * s2Mix + lerp(0.83, 0.14, s3Dim) * s3Mix + lerp(0.58, 0.12, s4Dim) * s4Mix;
-          const baseFogB = 0.34 * s1Vis + lerp(0.89, 0.28, mTint) * s2Mix + lerp(0.84, 0.24, s3Dim) * s3Mix + lerp(0.65, 0.20, s4Dim) * s4Mix;
+          const s5Crimson = clamp(s5DirKind === "wolf" ? s5DirDim * 1.85 : 0, 0, 1);
+          const s5UltActive = isS5 && Boss._ult && (Boss._ult.kind === "g_s5a" || Boss._ult.kind === "g_s5b");
+          const s5Purple = clamp(Math.max(s5DirKind === "morph" ? s5DirDim * 1.9 : 0, isS5 ? (Boss._cd || 0) * 1.15 : 0, s5UltActive ? (Game.ultDim || 0) * 1.15 : 0, (s5UltActive && Boss._ult.ch) ? 0.75 : 0), 0, 1);
+          const s5FogR = lerp(lerp(0.64, 0.18, s5Crimson), 0.12, s5Purple);
+          const s5FogG = lerp(lerp(0.50, 0.04, s5Crimson), 0.05, s5Purple);
+          const s5FogB = lerp(lerp(0.48, 0.08, s5Crimson), 0.19, s5Purple);
+          const baseFogR = 0.18 * s1Vis + lerp(0.76, 0.12, mTint) * s2Mix + lerp(0.74, 0.10, s3Dim) * s3Mix + lerp(0.50, 0.08, s4Dim) * s4Mix + s5FogR * s5Mix;
+          const baseFogG = 0.24 * s1Vis + lerp(0.81, 0.10, mTint) * s2Mix + lerp(0.83, 0.14, s3Dim) * s3Mix + lerp(0.58, 0.12, s4Dim) * s4Mix + s5FogG * s5Mix;
+          const baseFogB = 0.34 * s1Vis + lerp(0.89, 0.28, mTint) * s2Mix + lerp(0.84, 0.24, s3Dim) * s3Mix + lerp(0.65, 0.20, s4Dim) * s4Mix + s5FogB * s5Mix;
           lastFogCol = [baseFogR * ambMul, baseFogG * ambMul, baseFogB * ambMul];
 
           const aSky = getBgArt("arena1_25d_sky");
@@ -1862,16 +2210,29 @@
           const tMid4 = aMid4 && aMid4.ok ? getTex(aMid4.img, false) : null;
           const tFlr4 = aFlr4 && aFlr4.ok ? getTex(aFlr4.img, true) : null;
           const tFg4 = aFg4 && aFg4.ok ? getTex(aFg4.img, false) : null;
+          const aSky5 = s5Mix > 0.001 ? getBgArt("arena5_25d_sky") : null;
+          const aMid5 = s5Mix > 0.001 ? getBgArt("arena5_25d_mid") : null;
+          const aFlr5 = s5Mix > 0.001 ? getBgArt("arena5_25d_floor") : null;
+          const aFg5 = s5Mix > 0.001 ? getBgArt("arena5_fg") : null;
+          const tSky5 = aSky5 && aSky5.ok ? getTex(aSky5.img, false) : null;
+          const tMid5 = aMid5 && aMid5.ok ? getTex(aMid5.img, false) : null;
+          const tFlr5 = aFlr5 && aFlr5.ok ? getTex(aFlr5.img, true) : null;
+          const tFg5 = aFg5 && aFg5.ok ? getTex(aFg5.img, false) : null;
 
           // ---- Pass 1: Render 2.5D scene into FBO ----
           gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, null);
           gl.viewport(0, 0, w, h);
           gl.disable(gl.DEPTH_TEST);
           gl.enable(gl.BLEND);
           gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-          const clrR = 0.08 * s1Vis + lerp(0.64, 0.08, mTint) * s2Mix + lerp(0.64, 0.07, s3Dim) * s3Mix + lerp(0.42, 0.06, s4Dim) * s4Mix;
-          const clrG = 0.11 * s1Vis + lerp(0.70, 0.06, mTint) * s2Mix + lerp(0.76, 0.10, s3Dim) * s3Mix + lerp(0.50, 0.09, s4Dim) * s4Mix;
-          const clrB = 0.18 * s1Vis + lerp(0.80, 0.22, mTint) * s2Mix + lerp(0.78, 0.18, s3Dim) * s3Mix + lerp(0.58, 0.16, s4Dim) * s4Mix;
+          const s5ClrR = lerp(lerp(0.52, 0.14, s5Crimson), 0.10, s5Purple);
+          const s5ClrG = lerp(lerp(0.39, 0.03, s5Crimson), 0.04, s5Purple);
+          const s5ClrB = lerp(lerp(0.39, 0.06, s5Crimson), 0.16, s5Purple);
+          const clrR = 0.08 * s1Vis + lerp(0.64, 0.08, mTint) * s2Mix + lerp(0.64, 0.07, s3Dim) * s3Mix + lerp(0.42, 0.06, s4Dim) * s4Mix + s5ClrR * s5Mix;
+          const clrG = 0.11 * s1Vis + lerp(0.70, 0.06, mTint) * s2Mix + lerp(0.76, 0.10, s3Dim) * s3Mix + lerp(0.50, 0.09, s4Dim) * s4Mix + s5ClrG * s5Mix;
+          const clrB = 0.18 * s1Vis + lerp(0.80, 0.22, mTint) * s2Mix + lerp(0.78, 0.18, s3Dim) * s3Mix + lerp(0.58, 0.16, s4Dim) * s4Mix + s5ClrB * s5Mix;
           gl.clearColor(clrR * ambMul, clrG * ambMul, clrB * ambMul, 1.0);
           gl.clear(gl.COLOR_BUFFER_BIT);
 
@@ -1961,6 +2322,34 @@
             drawQuad(spX - spW * 0.5, spY0, sz, spX + spW * 0.5, spY0, sz, spX - spW * 0.5, spY0 + spH, sz, spX + spW * 0.5, spY0 + spH, sz, 0, 0, 1, 1);
             gl.uniform1f(uWorld.uFogAmt, 0.0);
           }
+          if (tSky5 && s5Mix > 0.001) {
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, tSky5.tex);
+            gl.uniform1f(uWorld.uAlpha, s5Mix);
+            gl.uniform1f(uWorld.uMirrorX, 1.0);
+            gl.uniform1f(uWorld.uUvScaleX, 2.6);
+            gl.uniform1f(uWorld.uUvOffX, -0.8);
+            const skR = lerp(lerp(0.96, 0.72, s5Crimson), 0.56, s5Purple);
+            const skG = lerp(lerp(0.84, 0.24, s5Crimson), 0.30, s5Purple);
+            const skB = lerp(lerp(0.80, 0.28, s5Crimson), 0.62, s5Purple);
+            gl.uniform3f(uWorld.uAmbient, skR * ambMul, skG * ambMul, skB * ambMul);
+            gl.uniform1f(uWorld.uFogAmt, 0.04 * b25);
+            const bw = 42, bz = -11.45;
+            drawQuad(-bw, -4.2, bz, bw, -4.2, bz, -bw, 14.0, bz, bw, 14.0, bz, 0, 0, 1, 1);
+            gl.uniform1f(uWorld.uUvOffX, 0.0);
+            drawQuad(-bw, 13.95, bz, bw, 13.95, bz, -bw, 28.0, bz, bw, 28.0, bz, 0, 0.96, 1, 0.995);
+          }
+          if (s5Mix > 0.001) {
+            const bloodSun = clamp(s5Crimson + s5Purple * 0.85, 0, 1);
+            gl.uniform1f(uWorld.uIsShadow, 5.0);
+            gl.uniform1f(uWorld.uLightOn, 0.0);
+            gl.uniform1f(uWorld.uFogAmt, 0.0);
+            gl.uniform1f(uWorld.uAlpha, s5Mix * lerp(0.92, 0.75, darkAmt));
+            gl.uniform4f(uWorld.uTint, lerp(1.0, 0.98, bloodSun), lerp(0.78, 0.24, bloodSun), lerp(0.54, 0.22, bloodSun), 1.0);
+            gl.uniform3f(uWorld.uAmbient, lerp(0.96, 0.78, bloodSun), lerp(0.52, 0.14, bloodSun), lerp(0.38, 0.24, bloodSun));
+            drawQuad(-4.5, -0.8, -11.15, 4.5, -0.8, -11.15, -4.5, 8.2, -11.15, 4.5, 8.2, -11.15, 0, 0, 1, 1);
+            gl.uniform1f(uWorld.uIsShadow, 0.0);
+          }
 
           // 1b) Hub Camp Backdrop (cropped above dirt curb v=0.212, feathered edges into sky)
           if (inHub && BG_ART.camp && BG_ART.camp.ok && s1Vis > 0.02) {
@@ -1988,12 +2377,16 @@
           gl.uniformMatrix4fv(uMist.uVP, false, vp);
           gl.uniform1f(uMist.uTime, fx.time);
           gl.uniform1f(uMist.uSeed, 1.3);
-          gl.uniform1f(uMist.uAlpha, (0.30 + 0.12 * b25) * s1Vis + 0.34 * s2Mix + 0.30 * s3Mix + 0.34 * s4Mix);
-          const mistR = (0.34 * ambMul + 0.03) * s1Vis + lerp(0.84, 0.28, mTint) * ambMul * s2Mix + lerp(0.86, 0.22, s3Dim) * ambMul * s3Mix + lerp(0.68, 0.16, s4Dim) * ambMul * s4Mix;
-          const mistG = (0.44 * ambMul + 0.04) * s1Vis + lerp(0.88, 0.24, mTint) * ambMul * s2Mix + lerp(0.92, 0.28, s3Dim) * ambMul * s3Mix + lerp(0.76, 0.22, s4Dim) * ambMul * s4Mix;
-          const mistB = (0.58 * ambMul + 0.05) * s1Vis + lerp(0.96, 0.50, mTint) * ambMul * s2Mix + lerp(0.93, 0.42, s3Dim) * ambMul * s3Mix + lerp(0.82, 0.34, s4Dim) * ambMul * s4Mix;
+          gl.uniform1f(uMist.uAlpha, (0.30 + 0.12 * b25) * s1Vis + 0.34 * s2Mix + 0.30 * s3Mix + 0.34 * s4Mix + 0.28 * s5Mix);
+          const s5MistR = lerp(lerp(0.84, 0.38, s5Crimson), 0.28, s5Purple);
+          const s5MistG = lerp(lerp(0.60, 0.12, s5Crimson), 0.14, s5Purple);
+          const s5MistB = lerp(lerp(0.54, 0.16, s5Crimson), 0.40, s5Purple);
+          const mistR = (0.34 * ambMul + 0.03) * s1Vis + lerp(0.84, 0.28, mTint) * ambMul * s2Mix + lerp(0.86, 0.22, s3Dim) * ambMul * s3Mix + lerp(0.68, 0.16, s4Dim) * ambMul * s4Mix + s5MistR * ambMul * s5Mix;
+          const mistG = (0.44 * ambMul + 0.04) * s1Vis + lerp(0.88, 0.24, mTint) * ambMul * s2Mix + lerp(0.92, 0.28, s3Dim) * ambMul * s3Mix + lerp(0.76, 0.22, s4Dim) * ambMul * s4Mix + s5MistG * ambMul * s5Mix;
+          const mistB = (0.58 * ambMul + 0.05) * s1Vis + lerp(0.96, 0.50, mTint) * ambMul * s2Mix + lerp(0.93, 0.42, s3Dim) * ambMul * s3Mix + lerp(0.82, 0.34, s4Dim) * ambMul * s4Mix + s5MistB * ambMul * s5Mix;
           gl.uniform3f(uMist.uColor, mistR, mistG, mistB);
           setWorldLights(uMist, lastLightPos, lastLightCol);
+          setMistInteractive();
           useAttribs([aMist.aPos, aMist.aUv]);
           gl.bindBuffer(gl.ARRAY_BUFFER, quadVbo);
           gl.vertexAttribPointer(aMist.aPos, 3, gl.FLOAT, false, 20, 0);
@@ -2103,6 +2496,34 @@
             gl.uniform1f(uWorld.uRimStr, 0.0);
             gl.uniform1f(uWorld.uFogAmt, 0.0);
           }
+          if (tMid5 && s5Mix > 0.001) {
+            gl.bindTexture(gl.TEXTURE_2D, tMid5.tex);
+            gl.uniform1f(uWorld.uAlpha, s5Mix);
+            gl.uniform1f(uWorld.uLightOn, useLights ? 1.0 : 0.0);
+            gl.uniform1f(uWorld.uRimStr, 0.24);
+            const mR = lerp(lerp(0.92, 0.62, s5Crimson), 0.50, s5Purple);
+            const mG = lerp(lerp(0.84, 0.28, s5Crimson), 0.30, s5Purple);
+            const mB = lerp(lerp(0.82, 0.32, s5Crimson), 0.58, s5Purple);
+            gl.uniform3f(uWorld.uAmbient, mR * ambMul, mG * ambMul, mB * ambMul);
+            gl.uniform1f(uWorld.uFogAmt, 0.08 * b25);
+            const gz = lerp(-1.2, S5_MID_Z, b25);
+            const midY0 = -0.62;
+            const railV = S5_RAIL_V, railH = S5_MID_H * railV;
+            const wingU = 0.06, wingW = S5_MID_W * wingU;
+            let li = 0;
+            for (let wx = S5_MID_X0 + 0.01; wx > -40.0; wx -= wingW, li++) {
+              const uL = li % 2 === 0 ? wingU : 0.0, uR = li % 2 === 0 ? 0.0 : wingU;
+              drawQuad(wx - wingW, midY0, gz, wx, midY0, gz, wx - wingW, railH + midY0, gz, wx, railH + midY0, gz, uL, 0, uR, railV);
+            }
+            let ri = 0;
+            for (let wx = S5_MID_X0 + S5_MID_W - 0.01; wx < 40.0; wx += wingW, ri++) {
+              const uL = ri % 2 === 0 ? 1.0 : 1.0 - wingU, uR = ri % 2 === 0 ? 1.0 - wingU : 1.0;
+              drawQuad(wx, midY0, gz, wx + wingW, midY0, gz, wx, railH + midY0, gz, wx + wingW, railH + midY0, gz, uL, 0, uR, railV);
+            }
+            drawQuad(S5_MID_X0, midY0, gz, S5_MID_X0 + S5_MID_W, midY0, gz, S5_MID_X0, S5_MID_H + midY0, gz, S5_MID_X0 + S5_MID_W, S5_MID_H + midY0, gz, 0, 0, 1, 1);
+            gl.uniform1f(uWorld.uRimStr, 0.0);
+            gl.uniform1f(uWorld.uFogAmt, 0.0);
+          }
 
           // 4) Courtyard Floor (Stage 1 Bluestone / Stage 2 Jade Terrace + Bagua / Stage 3 Flagstone)
           if (tFlr && s1Vis > 0.001) {
@@ -2169,6 +2590,25 @@
             gl.uniform1f(uWorld.uUvScaleX, 1.0);
             gl.uniform1f(uWorld.uUvScaleY, 1.0);
           }
+          if (tFlr5 && s5Mix > 0.001) {
+            gl.bindTexture(gl.TEXTURE_2D, tFlr5.tex);
+            gl.uniform1f(uWorld.uMirrorX, 2.0);
+            gl.uniform1f(uWorld.uLightOn, useLights ? 1.0 : 0.0);
+            const fR = lerp(lerp(0.92, 0.62, s5Crimson), 0.50, s5Purple);
+            const fG = lerp(lerp(0.84, 0.28, s5Crimson), 0.30, s5Purple);
+            const fB = lerp(lerp(0.82, 0.32, s5Crimson), 0.58, s5Purple);
+            gl.uniform3f(uWorld.uAmbient, fR * ambMul, fG * ambMul, fB * ambMul);
+            gl.uniform1f(uWorld.uFogAmt, 0.0);
+            gl.uniform1f(uWorld.uIsFloor, 2.0);
+            gl.uniform1f(uWorld.uAlpha, s5Mix);
+            gl.uniform1f(uWorld.uUvScaleX, 80.0 / 4.4);
+            gl.uniform1f(uWorld.uUvScaleY, 10.05 / 4.4);
+            drawQuad(-40, 0.002, 6.2, 40, 0.002, 6.2, -40, 0.002, -3.85, 40, 0.002, -3.85, 0, 0, 1, 1);
+            gl.uniform1f(uWorld.uIsFloor, 0.0);
+            gl.uniform1f(uWorld.uMirrorX, 0.0);
+            gl.uniform1f(uWorld.uUvScaleX, 1.0);
+            gl.uniform1f(uWorld.uUvScaleY, 1.0);
+          }
           if (s2Mix > 0.05) {
             const p2B = Config.bossPhase === 2;
             const bGlow = s2Mix * (0.76 + 0.12 * Math.sin(fx.time * 1.8));
@@ -2208,7 +2648,16 @@
             drawShadow(HUB_FIRE_X, 0, 0.95, 0.42, 0.48);
             if (aShimei && aShimei.ok) drawShadow(HUB_NPC_X, 0, 0.65, 0.45, 0.36);
           }
-          if (bd && !Boss._introHide && !Boss._ilDraw) drawShadow(Boss.x, Config.groundY - Boss.y, 1.48, 0.92, useLights ? 0.46 : 0.68);
+          if (bd && !Boss._introHide && !Boss._ilDraw) {
+            let bRx = 1.48, bRz = 0.92;
+            if (isS5) {
+              const sm = Boss._scaleMul || 1;
+              const isGiant = Boss.stance === "B";
+              bRx = (isGiant ? 2.65 : 1.35) * sm;
+              bRz = (isGiant ? 1.15 : 0.78) * sm;
+            }
+            drawShadow(Boss.x, Config.groundY - Boss.y, bRx, bRz, useLights ? 0.46 : 0.68);
+          }
           if (pd) drawShadow(Player.x, PG() - Player.y, 0.94, 0.68, useLights ? 0.42 : 0.62);
           if (isS4 && Boss._pp && Game.mode === "battle" && !Boss._pp._hide) {
             const P4s = Boss._pp, Gs = Config.groundY;
@@ -2255,12 +2704,37 @@
             }
           }
 
+          // 5b) Molten Vein Ground Fissures (global Plan A VFX — 00GameDevs-VFX-Library)
+          if (fx.fissures.length > 0 && Tune.v("s1_ribbon") >= 0.5) {
+            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            gl.uniform1f(uWorld.uIsShadow, 6.0);
+            for (const fi of fx.fissures) {
+              const k = clamp(fi.life / fi.maxLife, 0, 1);
+              if (k <= 0.01) continue;
+              gl.uniform1f(uWorld.uFlash, k);
+              gl.uniform1f(uWorld.uAlpha, clamp(k * 1.4, 0, 1));
+              gl.uniform4f(uWorld.uTint, fi.col[0], fi.col[1], fi.col[2], 1.0);
+              drawQuad(fi.x - fi.w * 0.5, 0.018, fi.z + fi.d, fi.x + fi.w * 0.5, 0.018, fi.z + fi.d, fi.x - fi.w * 0.5, 0.018, fi.z - fi.d, fi.x + fi.w * 0.5, 0.018, fi.z - fi.d, 0, 0, 1, 1);
+            }
+            gl.uniform1f(uWorld.uIsShadow, 0.0);
+            gl.uniform1f(uWorld.uFlash, 0.0);
+            gl.uniform4f(uWorld.uTint, 0, 0, 0, 0);
+          }
+
           // 6) 3D Ground Reflections (Wet-Stone in S1 / Mirror-Jade in S2)
           const fMul = 0.35 + 0.65 * ambMul;
           const d23Mix = clamp(s2Mix + s3Mix, 0, 1);
           const fighterAmb = useLights
-            ? [lerp(lerp(0.76, 0.96, d23Mix), 0.82, s4Mix) * fMul, lerp(lerp(0.82, 0.97, d23Mix), 0.87, s4Mix) * fMul, lerp(lerp(0.94, 0.99, d23Mix), 0.92, s4Mix) * fMul]
-            : [lerp(lerp(0.86, 0.99, d23Mix), 0.90, s4Mix) * fMul, lerp(lerp(0.91, 1.00, d23Mix), 0.93, s4Mix) * fMul, lerp(lerp(0.99, 1.00, d23Mix), 0.97, s4Mix) * fMul];
+            ? [
+              lerp(lerp(lerp(0.76, 0.96, d23Mix), 0.82, s4Mix), 0.92, s5Mix) * fMul,
+              lerp(lerp(lerp(0.82, 0.97, d23Mix), 0.87, s4Mix), 0.86, s5Mix) * fMul,
+              lerp(lerp(lerp(0.94, 0.99, d23Mix), 0.92, s4Mix), 0.84, s5Mix) * fMul
+            ]
+            : [
+              lerp(lerp(lerp(0.86, 0.99, d23Mix), 0.90, s4Mix), 0.97, s5Mix) * fMul,
+              lerp(lerp(lerp(0.91, 1.00, d23Mix), 0.93, s4Mix), 0.93, s5Mix) * fMul,
+              lerp(lerp(lerp(0.99, 1.00, d23Mix), 0.97, s4Mix), 0.91, s5Mix) * fMul
+            ];
           const reflAmb = [fighterAmb[0] * lerp(0.72, 0.86, dayMix), fighterAmb[1] * lerp(0.78, 0.94, dayMix), fighterAmb[2] * lerp(0.88, 0.92, dayMix)];
           if (useLights && b25 > 0.08) {
             if (inHub && aShimei && aShimei.ok) {
@@ -2424,7 +2898,13 @@
               const hzA = clamp(hz.duration / (hz.maxDur || 1), 0, 1);
               const isWarn = hz.warningTimer > 0;
               const zA = stCur && stCur.zoneArt && stCur.zoneArt[hz.type];
-              if (zA && fxReady(zA[0])) {
+              if (zA && zA[2] === "flat" && fxReady(zA[0])) {
+                if (!isWarn) {
+                  const sh = fxSheet(zA[0]), dw = hz.w * 1.2;
+                  const col = Math.floor(performance.now() / 90) % 4;
+                  drawSprite2DIn3D(sh.img, col * 256, zA[1] * 256, 256, 256, a2d.trans(a2d.id(), hz.x, hz.y), -dw / 2, -dw * 0.89, dw, dw, -0.028, { add: true, alpha: Math.min(1, hzA * 2.2) });
+                }
+              } else if (zA && fxReady(zA[0])) {
                 const sh = fxSheet(zA[0]), up = zA[2] === "up";
                 const col = up ? (isWarn ? 0 : 1 + Math.floor(performance.now() / 130) % 3) : Math.floor(performance.now() / 110) % 4;
                 const zw = hz.w * (up ? 1.15 : 1.25), zh = up ? zw : zw * 0.5;
@@ -2924,6 +3404,131 @@
             }
           }
 
+          // 10h) Stage 5 Special Draws (morph dissolve/cracks/pillar, g_s5a shadows, g_s5b ground rubble)
+          if (isS5 && Game.dir && Game.dir.c && Game.dir.c.kind === "morph" && Game.dir.t < Game.dir.c.burstAt) {
+            const D5 = Game.dir, c5 = D5.c, t5 = D5.t, G5 = Config.groundY;
+            const F5 = fxReady("boss5morph") ? fxSheet("boss5morph") : null;
+            const W5 = 330 * (Boss._scaleMul || 1);
+            const m5 = clamp((t5 - c5.shardAt) / Math.max(0.01, c5.boneAt - c5.shardAt), 0, 1);
+            if (t5 >= c5.shardAt && stCur && stCur.sprite) {
+              const SP5 = getBossSprite(stCur.sprite);
+              const img5 = SP5 && SP5.imgs && SP5.imgs[t5 < 0.9 ? "07_windup" : "59_s_howl"];
+              if (img5 && img5.complete && img5.naturalWidth) {
+                const iw = img5.naturalWidth, ih = img5.naturalHeight, CS = 20;
+                const cols = Math.ceil(iw / CS), rows = Math.ceil(ih / CS);
+                if (!morphCvs) morphCvs = document.createElement("canvas");
+                if (morphCvs.width !== iw || morphCvs.height !== ih) { morphCvs.width = iw; morphCvs.height = ih; }
+                if (morphDirRef !== D5 || !morphThr || morphThr.length !== cols * rows) {
+                  morphDirRef = D5;
+                  morphThr = new Float32Array(cols * rows);
+                  for (let r = 0; r < rows; r++) {
+                    for (let q = 0; q < cols; q++) morphThr[r * cols + q] = 0.5 * Math.random() + 0.5 * (D5.fl ? 1 - q / cols : q / cols);
+                  }
+                }
+                const og = morphCvs.getContext("2d"), mm = m5 * 1.12 - 0.06;
+                og.globalCompositeOperation = "source-over"; og.clearRect(0, 0, iw, ih); og.drawImage(img5, 0, 0);
+                for (let r = 0; r < rows; r++) {
+                  for (let q = 0; q < cols; q++) {
+                    const th = morphThr[r * cols + q];
+                    if (th < mm) { og.globalCompositeOperation = "destination-out"; og.fillStyle = "#000"; og.fillRect(q * CS, r * CS, CS, CS); }
+                    else if (th < mm + 0.07) { og.globalCompositeOperation = "source-atop"; og.fillStyle = "rgba(255,120,40,0.85)"; og.fillRect(q * CS, r * CS, CS, CS); }
+                  }
+                }
+                og.globalCompositeOperation = "source-over";
+                if (!morphTex) morphTex = gl.createTexture();
+                gl.bindTexture(gl.TEXTURE_2D, morphTex);
+                gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, morphCvs);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                const k5 = bossVis(stCur).k;
+                const mM = a2d.scale(a2d.trans(a2d.id(), Boss.x, Boss.y + GROUND_SINK), Boss.facing * k5, k5);
+                const bl = a2d.pt(mM, -450, -560 + ih), br = a2d.pt(mM, -450 + iw, -560 + ih);
+                const tl = a2d.pt(mM, -450, -560), tr = a2d.pt(mM, -450 + iw, -560);
+                gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+                gl.uniform1f(uWorld.uAddFx, 0.0);
+                gl.uniform1f(uWorld.uIsReflect, 0.0);
+                gl.uniform1f(uWorld.uIsShadow, 0.0);
+                gl.uniform1f(uWorld.uMirrorX, 0.0);
+                gl.uniform1f(uWorld.uUvScaleX, 1.0);
+                gl.uniform1f(uWorld.uUvScaleY, 1.0);
+                gl.uniform1f(uWorld.uUvOffX, 0.0);
+                gl.uniform1f(uWorld.uFlipX, 1.0);
+                gl.uniform1f(uWorld.uFlash, 0.0);
+                gl.uniform4f(uWorld.uTint, 0, 0, 0, 0);
+                gl.uniform1f(uWorld.uAlpha, 1.0);
+                gl.uniform3f(uWorld.uAmbient, fighterAmb[0], fighterAmb[1], fighterAmb[2]);
+                gl.uniform1f(uWorld.uLightOn, useLights ? 1.0 : 0.0);
+                gl.uniform1f(uWorld.uRimStr, 0.9);
+                gl.uniform1f(uWorld.uCharShade, useLights ? (Boss.facing >= 0 ? 1.0 : -1.0) : 0.0);
+                drawQuad(to3DX(bl[0]), to3DY(bl[1]), -0.01, to3DX(br[0]), to3DY(br[1]), -0.01, to3DX(tl[0]), to3DY(tl[1]), -0.01, to3DX(tr[0]), to3DY(tr[1]), -0.01, 0, 0, 1, 1);
+                gl.uniform1f(uWorld.uCharShade, 0.0);
+                gl.uniform1f(uWorld.uLightOn, 0.0);
+                gl.uniform1f(uWorld.uRimStr, 0.0);
+              }
+            }
+            if (F5 && t5 >= c5.crackAt && t5 < c5.boneAt) {
+              const col = Math.min(3, Math.floor((t5 - c5.crackAt) / Math.max(0.01, (c5.shardAt - c5.crackAt) / 4)));
+              const fade = 0.75 * Math.max(0, 1 - m5 * 1.7);
+              if (fade > 0.01) {
+                drawSprite2DIn3D(F5.img, col * 256, 0, 256, 256, a2d.scale(a2d.trans(a2d.id(), Boss.x, G5), Boss.facing, 1), -W5 / 2, -W5 * 0.9, W5, W5, -0.004, { add: true, alpha: 0.95 * fade });
+              }
+            }
+            if (F5 && t5 >= c5.boneAt - 1.2) {
+              const u = Math.min(1, (t5 - (c5.boneAt - 1.2)) / Math.max(0.01, c5.burstAt - c5.boneAt + 1.2));
+              const ws = 360 + 380 * u;
+              drawSprite2DIn3D(F5.img, 256, 768, 256, 256, a2d.trans(a2d.id(), Boss.x, G5 + 20), -ws / 2, -ws * 0.95, ws, ws, -0.002, { add: true, alpha: 0.9 * u });
+            }
+          }
+          if (isS5 && Boss._ult && Boss._ult.kind === "g_s5a" && typeof GU !== "undefined" && GU.hz) {
+            const G5 = Config.groundY, now5 = performance.now();
+            const S5Sh = typeof s5sh === "function" ? s5sh() : null;
+            for (const h of GU.hz) {
+              if (!h.shadow || h.done || h.type !== "strike") continue;
+              const pr = clamp(h.t / Math.max(0.01, h.delay), 0, 1);
+              if (S5Sh && fxReady(S5Sh[0])) {
+                const imgS = fxSheet(S5Sh[0]).img;
+                const zSz = h.w * 1.9 * (0.75 + 0.25 * pr);
+                const row = pr < 0.4 ? 0 : 1;
+                const col = row === 0 ? Math.min(3, Math.floor(pr / 0.4 * 4)) : Math.floor(now5 / 110) % 4;
+                const dy = -zSz * (S5Sh[1] ? 0.6 : 0.55);
+                drawSprite2DIn3D(imgS, col * 256, row * 256, 256, 256, a2d.trans(a2d.id(), h.x, G5 + 4), -zSz / 2, dy, zSz, zSz, -0.022, {
+                  add: !!S5Sh[1], alpha: S5Sh[1] ? 0.75 + 0.25 * pr : 0.6 + 0.4 * pr
+                });
+              } else {
+                const wEll = h.w * (0.55 + 0.45 * pr) * 0.6 / PPU;
+                const hEll = (22 + 10 * pr) / PPU;
+                const sx = to3DX(h.x);
+                gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+                gl.uniform1f(uWorld.uIsShadow, 2.0);
+                gl.uniform4f(uWorld.uTint, 0.14, 0.04, 0.28, 1.0);
+                gl.uniform1f(uWorld.uAlpha, 0.55 + 0.35 * pr);
+                drawQuad(sx - wEll, 0.014, hEll, sx + wEll, 0.014, hEll, sx - wEll, 0.014, -hEll, sx + wEll, 0.014, -hEll, 0, 0, 1, 1);
+                gl.uniform1f(uWorld.uIsShadow, 0.0);
+                gl.uniform4f(uWorld.uTint, 0, 0, 0, 0);
+              }
+            }
+          }
+          if (isS5 && Boss._ult && Boss._ult.kind === "g_s5b" && Boss._ult.rub && Boss._ult.rub.length) {
+            const U5 = Boss._ult, G5 = Config.groundY;
+            const rest0 = (U5.g && U5.g.rest) ? U5.g.rest[0] : 99;
+            const aRub = U5.t < rest0 ? 1 : Math.max(0, 1 - (U5.t - rest0) / 0.6);
+            const real = fxReady("boss5rubble"), ph = !real && fxReady("b5rockgif");
+            if (aRub > 0.01 && (real || ph)) {
+              const imgR = fxSheet(real ? "boss5rubble" : "b5rockgif").img;
+              for (const r of U5.rub) {
+                const wr = 270 * r.s, k = real ? r.i : 10 + (r.i % 2);
+                const hr = real ? wr : wr * 0.5625, foot = real ? 250 / 256 : 228 / 256;
+                const ry = G5 + (real ? 0.25 * wr : 6);
+                drawSprite2DIn3D(imgR, (k % 4) * 256, Math.floor(k / 4) * 256, 256, 256, a2d.scale(a2d.trans(a2d.id(), r.x, ry), r.f, 1), -wr / 2, -hr * foot, wr, hr, -0.024, {
+                  add: !real, alpha: aRub * (real ? 1.0 : 0.16)
+                });
+              }
+            }
+          }
+
           // 11) Upright Fighters (Boss behind, Mo Chen in front)
           if (bd && bd.img && !Boss._introHide) {
             const bm = fighterMatrix(bd);
@@ -3038,6 +3643,74 @@
               drawSprite2DIn3D(fxSheet("cue").img, col * 256, (best.big ? 1 : 0) * 256, 256, 256, a2d.trans(a2d.id(), Player.x, Player.y - 105), -cs / 2, -cs / 2, cs, cs, 0.048, { add: true, alpha: 0.5 + 0.5 * pr });
             }
           }
+          // Stage 5 g_s5b full-screen sweeping fire wall (with radial Player uHole cutout, BELOW guCue!)
+          if (isS5 && Boss._ult && Boss._ult.kind === "g_s5b" && Boss._ult.ov && Boss._ult.ov.k >= 0.01 && Boss._ult.sw) {
+            const U5 = Boss._ult, O = U5.ov;
+            const scrVP = new Float32Array([2 / w, 0, 0, 0, 0, 2 / h, 0, 0, 0, 0, 1, 0, -1, -1, 0, 1]);
+            const pcH = project(Player.x, Player.y - 80, 0.04);
+            const washOk = fxReady("b5washgif");
+            const cx = w * 0.5 + (U5.f0 || 1) * O.s * w * 2.2, ww = w * 1.7, x0 = cx - ww * 0.5;
+            gl.uniformMatrix4fv(uWorld.uVP, false, scrVP);
+            gl.uniform1f(uWorld.uMirrorX, 0.0);
+            gl.uniform1f(uWorld.uUvScaleX, 1.0);
+            gl.uniform1f(uWorld.uUvScaleY, 1.0);
+            gl.uniform1f(uWorld.uUvOffX, 0.0);
+            gl.uniform1f(uWorld.uFlipX, 1.0);
+            gl.uniform1f(uWorld.uFlash, 0.0);
+            gl.uniform4f(uWorld.uTint, 0, 0, 0, 0);
+            gl.uniform1f(uWorld.uIsShadow, 0.0);
+            gl.uniform1f(uWorld.uIsReflect, 0.0);
+            gl.uniform1f(uWorld.uIsFloor, 0.0);
+            gl.uniform1f(uWorld.uLightOn, 0.0);
+            gl.uniform1f(uWorld.uRimStr, 0.0);
+            gl.uniform1f(uWorld.uFogAmt, 0.0);
+            gl.uniform1f(uWorld.uHueShift, 0.0);
+            gl.uniform1f(uWorld.uCharShade, 0.0);
+            gl.uniform1f(uWorld.uClipY, -999.0);
+            gl.uniform3f(uWorld.uAmbient, 1, 1, 1);
+            gl.uniform4f(uWorld.uHole, pcH.x, h - pcH.y, 170 * pcH.scale, 0.72);
+            const wTex = getS5WashTex();
+            if (wTex) {
+              gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+              gl.bindTexture(gl.TEXTURE_2D, wTex);
+              gl.uniform1f(uWorld.uAddFx, 0.0);
+              gl.uniform1f(uWorld.uAlpha, clamp(O.k * (washOk ? 0.55 : 1.0), 0, 1));
+              drawQuad(x0, 0, 0, x0 + ww, 0, 0, x0, h, 0, x0 + ww, h, 0, 0, 0, 1, 1);
+            }
+            if (washOk) {
+              const recW = getTex(fxSheet("b5washgif").img, false);
+              if (recW) {
+                const idx = clamp(Math.floor((0.6 - O.s) / 1.2 * 16), 0, 15);
+                const col = idx % 4, row = Math.floor(idx / 4);
+                const u0 = col / 4, u1 = (col + 1) / 4;
+                const uL = (U5.f0 || 1) > 0 ? u1 : u0, uR = (U5.f0 || 1) > 0 ? u0 : u1;
+                const vTop = 1 - row / 4, vBot = 1 - (row + 1) / 4;
+                gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_COLOR, gl.ZERO, gl.ONE);
+                gl.bindTexture(gl.TEXTURE_2D, recW.tex);
+                gl.uniform1f(uWorld.uAddFx, 1.0);
+                gl.uniform1f(uWorld.uAlpha, clamp(0.35 + O.k, 0, 1));
+                drawQuad(0, 0, 0, w, 0, 0, 0, h, 0, w, h, 0, uL, vBot, uR, vTop);
+              }
+            } else if (fxReady("boss5beam")) {
+              const recB = getTex(fxSheet("boss5beam").img, false);
+              if (recB) {
+                const c0 = Math.floor(performance.now() / 70);
+                gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_COLOR, gl.ZERO, gl.ONE);
+                gl.bindTexture(gl.TEXTURE_2D, recB.tex);
+                gl.uniform1f(uWorld.uAddFx, 1.0);
+                gl.uniform1f(uWorld.uAlpha, clamp(O.k * 0.85, 0, 1));
+                for (let i = 0; i < 3; i++) {
+                  const cc = (c0 + i) % 4, u0 = cc / 4, u1 = (cc + 1) / 4;
+                  const uL = (i % 2) ? u1 : u0, uR = (i % 2) ? u0 : u1;
+                  const cy = h - h * (0.2 + 0.32 * i);
+                  drawQuad(x0, cy - h * 0.9, 0, x0 + ww, cy - h * 0.9, 0, x0, cy + h * 0.9, 0, x0 + ww, cy + h * 0.9, 0, uL, 0.25, uR, 0.5);
+                }
+              }
+            }
+            gl.uniform4f(uWorld.uHole, 0.0, 0.0, 0.0, 0.0);
+            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            bindWorldBase(vp);
+          }
           // Stage 3+ GU.hz parry/red cue ring on Player (strictly pure-additive, identical game-wide)
           if (Game.mode === "battle" && typeof guCue === "function" && Config.parryCueLevel > 0 && fxReady("cue")) {
             const gc = guCue();
@@ -3078,10 +3751,10 @@
             if (!isBackFx(f)) drawSheetFxItem(f, 0.045);
           }
 
-          // 13) GPU Ribbon Blade Trails
-          if (useRibbon && fx.ribbons.length > 0) {
+          // 13) GPU Ribbon Blade Trails, Calligraphic Ink Arcs & g_s5b Volumetric Beam Sheath
+          const hasBeam5 = isS5 && Boss._ult && Boss._ult.kind === "g_s5b" && Boss._ult.bm;
+          if (useRibbon && (fx.ribbons.length > 0 || fx.inkArcs.length > 0 || hasBeam5)) {
             gl.useProgram(pRibbon);
-            gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_COLOR, gl.ZERO, gl.ONE);
             gl.uniformMatrix4fv(uRibbon.uVP, false, vp);
             gl.uniform1f(uRibbon.uTime, fx.time);
             gl.bindBuffer(gl.ARRAY_BUFFER, ribbonVbo);
@@ -3089,28 +3762,79 @@
             gl.vertexAttribPointer(aRibbon.aPos, 3, gl.FLOAT, false, 36, 0);
             gl.vertexAttribPointer(aRibbon.aUv, 2, gl.FLOAT, false, 36, 12);
             gl.vertexAttribPointer(aRibbon.aCol, 4, gl.FLOAT, false, 36, 20);
-            for (const rb of fx.ribbons) {
-              const k = clamp(rb.life / rb.maxLife, 0, 1), n = rb.pts.length;
+            const drawRibbonStrip = (pts, col, hwBase, alphaMul, mode, seed, add, flatEnds) => {
+              const n = pts.length;
+              if (n < 2) return;
+              if (add) gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_COLOR, gl.ZERO, gl.ONE);
+              else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+              gl.uniform1f(uRibbon.uInkMode, mode);
+              gl.uniform1f(uRibbon.uSeed, seed);
               const data = new Float32Array(n * 2 * 9);
               for (let i = 0; i < n; i++) {
-                const u = i / (n - 1), p = rb.pts[i];
-                const prev = rb.pts[Math.max(0, i - 1)], next = rb.pts[Math.min(n - 1, i + 1)];
+                const u = i / (n - 1), p = pts[i];
+                const prev = pts[Math.max(0, i - 1)], next = pts[Math.min(n - 1, i + 1)];
                 let tx = next[0] - prev[0], ty = next[1] - prev[1];
                 const tl = Math.hypot(tx, ty) || 1;
                 const nx = -ty / tl, ny = tx / tl;
-                const hw = rb.width * Math.sin(u * Math.PI) * (0.45 + 0.55 * k);
-                const colA = rb.color[3] * k;
+                const taperW = flatEnds ? (0.78 + 0.22 * Math.sin(u * Math.PI)) : Math.sin(u * Math.PI);
+                const hw = hwBase * taperW;
+                const colA = col[3] * alphaMul;
                 const i0 = i * 18, i1 = i0 + 9;
                 data[i0] = p[0] + nx * hw; data[i0 + 1] = p[1] + ny * hw; data[i0 + 2] = p[2];
                 data[i0 + 3] = u; data[i0 + 4] = 0;
-                data[i0 + 5] = rb.color[0]; data[i0 + 6] = rb.color[1]; data[i0 + 7] = rb.color[2]; data[i0 + 8] = colA;
+                data[i0 + 5] = col[0]; data[i0 + 6] = col[1]; data[i0 + 7] = col[2]; data[i0 + 8] = colA;
                 data[i1] = p[0] - nx * hw; data[i1 + 1] = p[1] - ny * hw; data[i1 + 2] = p[2];
                 data[i1 + 3] = u; data[i1 + 4] = 1;
-                data[i1 + 5] = rb.color[0]; data[i1 + 6] = rb.color[1]; data[i1 + 7] = rb.color[2]; data[i1 + 8] = colA;
+                data[i1 + 5] = col[0]; data[i1 + 6] = col[1]; data[i1 + 7] = col[2]; data[i1 + 8] = colA;
               }
               gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
               gl.drawArrays(gl.TRIANGLE_STRIP, 0, n * 2);
+            };
+            for (const ia of fx.inkArcs) {
+              const pr = clamp(ia.age / Math.max(0.01, ia.dur), 0, 1);
+              const eP = 1 - Math.pow(1 - pr, 3);
+              const fade = 1 - pr;
+              const segs = 8;
+              for (let k = 0; k < ia.count; k++) {
+                const band = k % 3;
+                const rad = ia.radius * (0.38 + band * 0.34 + eP * (0.55 + band * 0.28) * ia.speed);
+                const ang0 = ia.seed + k * (Math.PI * 2 / Math.max(1, ia.count)) + band * 0.52 + pr * 0.35 * (band % 2 === 0 ? 1 : -1);
+                const span = (0.75 + 0.42 * Math.sin(k * 2.1 + ia.seed)) * (1 - pr * 0.22);
+                const hw = (0.12 + band * 0.04) * (1 - pr * 0.68) * (ia.radius * 0.72);
+                const pts = [];
+                for (let i = 0; i <= segs; i++) {
+                  const a = ang0 + span * (i / segs);
+                  pts.push([ia.cx + Math.cos(a) * rad, ia.cy + Math.sin(a) * rad, ia.cz + band * 0.004]);
+                }
+                drawRibbonStrip(pts, ia.inkCol, hw, fade, 1.0, ia.seed + k * 1.7, false, false);
+                if (ia.accentCol && band === 2) {
+                  const aPts = pts.map(p => [p[0], p[1], p[2] + 0.015]);
+                  drawRibbonStrip(aPts, ia.accentCol, hw * 0.72, fade, 2.0, ia.seed + k * 2.3, true, false);
+                }
+              }
             }
+            for (const rb of fx.ribbons) {
+              const k = clamp(rb.life / rb.maxLife, 0, 1);
+              drawRibbonStrip(rb.pts, rb.color, rb.width * (0.45 + 0.55 * k), k, rb.mode || 0.0, rb.seed || 0.0, rb.add !== false, false);
+            }
+            if (hasBeam5) {
+              const U5 = Boss._ult, B5 = U5.bm;
+              const mx = (B5.f ? B5.f.x : (Boss.x + B5.dir * 200));
+              const my = (B5.f ? B5.f.y : (Boss.y - 280));
+              const ex = mx + B5.dir * Math.cos(B5.rot) * B5.L;
+              const ey = my + Math.sin(B5.rot) * B5.L;
+              const x0 = to3DX(mx), y0 = to3DY(my), x1 = to3DX(ex), y1 = to3DY(ey);
+              const pts = [];
+              for (let i = 0; i <= 10; i++) {
+                const u = i / 10;
+                pts.push([lerp(x0, x1, u), lerp(y0, y1, u), 0.048]);
+              }
+              const bStr = B5.str != null ? B5.str : 1;
+              const bHW = clamp(((B5.H || 1000) * 0.0012) * (U5.dn ? 0.55 : 0.85) * (0.35 + 0.65 * Math.sqrt(Math.max(0, bStr))), 0.25, 1.35);
+              const bCol = U5.dn ? [0.82, 0.94, 1.0, 0.52 * bStr] : [0.88, 0.34, 1.0, 0.42 * bStr];
+              drawRibbonStrip(pts, bCol, bHW, 1.0, 2.0, 4.2, true, true);
+            }
+            gl.uniform1f(uRibbon.uInkMode, 0.0);
             gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
           }
 
@@ -3118,7 +3842,7 @@
           drawAmbientLeaves(vp, -0.15, 4.0);
           drawDynamicParticles(vp);
 
-          // 14b) Low Front Mist for Stage 2 (cloud-sea) & Stage 3 (morning stream mist)
+          // 14b) Low Front Mist for Stage 2 (cloud-sea), Stage 3 (bamboo mist), Stage 4 (sword haze) & Stage 5 (dusk ash drift)
           if (s2Mix > 0.01) {
             gl.useProgram(pMist);
             gl.uniformMatrix4fv(uMist.uVP, false, vp);
@@ -3127,6 +3851,7 @@
             gl.uniform1f(uMist.uAlpha, 0.36 * s2Mix);
             gl.uniform3f(uMist.uColor, lerp(0.88, 0.28, mTint) * ambMul, lerp(0.92, 0.26, mTint) * ambMul, lerp(0.98, 0.50, mTint) * ambMul);
             setWorldLights(uMist, lastLightPos, lastLightCol);
+            setMistInteractive();
             useAttribs([aMist.aPos, aMist.aUv]);
             gl.bindBuffer(gl.ARRAY_BUFFER, quadVbo);
             gl.vertexAttribPointer(aMist.aPos, 3, gl.FLOAT, false, 20, 0);
@@ -3141,6 +3866,7 @@
             gl.uniform1f(uMist.uAlpha, 0.26 * s3Mix);
             gl.uniform3f(uMist.uColor, lerp(0.86, 0.24, s3Dim) * ambMul, lerp(0.93, 0.30, s3Dim) * ambMul, lerp(0.94, 0.44, s3Dim) * ambMul);
             setWorldLights(uMist, lastLightPos, lastLightCol);
+            setMistInteractive();
             useAttribs([aMist.aPos, aMist.aUv]);
             gl.bindBuffer(gl.ARRAY_BUFFER, quadVbo);
             gl.vertexAttribPointer(aMist.aPos, 3, gl.FLOAT, false, 20, 0);
@@ -3155,14 +3881,33 @@
             gl.uniform1f(uMist.uAlpha, 0.26 * s4Mix);
             gl.uniform3f(uMist.uColor, lerp(0.72, 0.18, s4Dim) * ambMul, lerp(0.80, 0.24, s4Dim) * ambMul, lerp(0.85, 0.36, s4Dim) * ambMul);
             setWorldLights(uMist, lastLightPos, lastLightCol);
+            setMistInteractive();
             useAttribs([aMist.aPos, aMist.aUv]);
             gl.bindBuffer(gl.ARRAY_BUFFER, quadVbo);
             gl.vertexAttribPointer(aMist.aPos, 3, gl.FLOAT, false, 20, 0);
             gl.vertexAttribPointer(aMist.aUv, 2, gl.FLOAT, false, 20, 12);
             drawQuad(tgt[0] - 22, -1.9, 2.85, tgt[0] + 22, -1.9, 2.85, tgt[0] - 22, 0.44, 2.85, tgt[0] + 22, 0.44, 2.85, 0, 0, 1, 1);
           }
+          if (s5Mix > 0.01) {
+            gl.useProgram(pMist);
+            gl.uniformMatrix4fv(uMist.uVP, false, vp);
+            gl.uniform1f(uMist.uTime, fx.time * 0.88);
+            gl.uniform1f(uMist.uSeed, 14.3);
+            gl.uniform1f(uMist.uAlpha, 0.24 * s5Mix);
+            const lmR = lerp(lerp(0.82, 0.40, s5Crimson), 0.30, s5Purple);
+            const lmG = lerp(lerp(0.58, 0.12, s5Crimson), 0.14, s5Purple);
+            const lmB = lerp(lerp(0.52, 0.16, s5Crimson), 0.40, s5Purple);
+            gl.uniform3f(uMist.uColor, lmR * ambMul, lmG * ambMul, lmB * ambMul);
+            setWorldLights(uMist, lastLightPos, lastLightCol);
+            setMistInteractive();
+            useAttribs([aMist.aPos, aMist.aUv]);
+            gl.bindBuffer(gl.ARRAY_BUFFER, quadVbo);
+            gl.vertexAttribPointer(aMist.aPos, 3, gl.FLOAT, false, 20, 0);
+            gl.vertexAttribPointer(aMist.aUv, 2, gl.FLOAT, false, 20, 12);
+            drawQuad(tgt[0] - 22, -1.9, 2.85, tgt[0] + 22, -1.9, 2.85, tgt[0] - 22, 0.42, 2.85, tgt[0] + 22, 0.42, 2.85, 0, 0, 1, 1);
+          }
 
-          // 15) Foreground Corner Silhouettes (S1 pines / S2 railing + shards / S3 bamboo shoots + rocks)
+          // 15) Foreground Corner Silhouettes (S1 pines / S2 railing + shards / S3 bamboo shoots + rocks / S4 stone swords / S5 wasteland fg)
           if (tFg && s1Vis > 0.001) {
             bindWorldBase(vp);
             gl.bindTexture(gl.TEXTURE_2D, tFg.tex);
@@ -3213,6 +3958,22 @@
             const fw = lerp(11.0, 10.8, b25);
             const fh = fw * 2.0 * (515 / 2576);
             const fy0 = lerp(-2.65, -2.55, b25);
+            drawQuad(fgX - fw, fy0, fz, fgX + fw, fy0, fz, fgX - fw, fy0 + fh, fz, fgX + fw, fy0 + fh, fz, 0, 0, 1, 1);
+          }
+          if (tFg5 && s5Mix > 0.001) {
+            bindWorldBase(vp);
+            gl.bindTexture(gl.TEXTURE_2D, tFg5.tex);
+            gl.uniform1f(uWorld.uAlpha, 0.92 * s5Mix);
+            gl.uniform4f(uWorld.uTint, 0.18, 0.10, 0.12, 0.22);
+            const fgR = lerp(lerp(0.74, 0.44, s5Crimson), 0.36, s5Purple);
+            const fgG = lerp(lerp(0.60, 0.18, s5Crimson), 0.20, s5Purple);
+            const fgB = lerp(lerp(0.56, 0.20, s5Crimson), 0.40, s5Purple);
+            gl.uniform3f(uWorld.uAmbient, fgR * ambMul, fgG * ambMul, fgB * ambMul);
+            const fz = lerp(0.35, 2.65, b25);
+            const fgX = tgt[0] - clamp(tgt[0] * 0.08, -1.2, 1.2);
+            const fw = lerp(9.4, 9.2, b25);
+            const fh = fw * 2.0 * (639 / 2576);
+            const fy0 = lerp(-2.35, -2.25, b25);
             drawQuad(fgX - fw, fy0, fz, fgX + fw, fy0, fz, fgX - fw, fy0 + fh, fz, fgX + fw, fy0 + fh, fz, 0, 0, 1, 1);
           }
 
@@ -3266,6 +4027,7 @@
           useAttribs([aPost.aPos]);
           gl.vertexAttribPointer(aPost.aPos, 2, gl.FLOAT, false, 0, 0);
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          gl.bindTexture(gl.TEXTURE_2D, null);
 
           // ---- Post-Screen Additive Calligraphy (crisp above DoF, zero black boxes) ----
           gl.enable(gl.BLEND);
@@ -3292,6 +4054,8 @@
           gl.uniform1f(uWorld.uTheme, 0.0);
           gl.uniform1f(uWorld.uS3, 0.0);
           gl.uniform1f(uWorld.uS4, 0.0);
+          gl.uniform1f(uWorld.uS5, 0.0);
+          gl.uniform4f(uWorld.uHole, 0.0, 0.0, 0.0, 0.0);
           gl.uniform1f(uWorld.uClipY, -999.0);
           gl.uniform1f(uWorld.uTime, fx.time);
           gl.uniform3f(uWorld.uAmbient, 1, 1, 1);
@@ -3489,6 +4253,24 @@
                   }
                 }
               }
+              c.restore();
+            }
+          }
+
+          // 0c) Stage 5 g_s5b early pulsing red warning ring (before final 0.35s standard cue countdown)
+          if (inBattle && Boss.stageId === 5 && Boss._ult && Boss._ult.kind === "g_s5b" && Boss._ult.wh && typeof GU !== "undefined") {
+            const w5 = Boss._ult.wh;
+            if (!w5.done && GU.hz.includes(w5) && w5.delay - w5.t > 0.35) {
+              const pu = 0.5 + 0.5 * Math.sin(performance.now() / 90);
+              const pc = project(Player.x, Player.y - 70, 0.06);
+              c.save();
+              c.strokeStyle = `rgba(248, 113, 113, ${0.55 + 0.35 * pu})`;
+              c.lineWidth = 5;
+              c.shadowColor = "#ef4444";
+              c.shadowBlur = 14;
+              c.beginPath();
+              c.arc(pc.x, pc.y, (78 + 6 * pu) * pc.scale, 0, Math.PI * 2);
+              c.stroke();
               c.restore();
             }
           }
@@ -3738,7 +4520,11 @@
           onBossImpact,
           onQianJunFlash,
           onQianJunCleave,
+          onBeamSplit,
           onMirrorShatter,
+          spawnInkArcs,
+          spawnRendSlash,
+          spawnFissure,
           onSparks,
           onDust,
           get ready() { return ready; },
@@ -3748,6 +4534,8 @@
               texCount: texCache.size,
               shocks: fx.shocks.length,
               ribbons: fx.ribbons.length,
+              inkArcs: fx.inkArcs.length,
+              fissures: fx.fissures.length,
               particles: fx.particles.length,
               lights: fx.lights.length
             };

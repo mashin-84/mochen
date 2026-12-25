@@ -606,7 +606,7 @@
                 const anim = move.anim || "slash";
                 const aType = bType === "beast" ? "claw" : bType === "eye" ? "beam" : anim;
                 const bArt = Boss.stageId === 1 && fxReady("boss1");
-                if (typeof Stage1GL !== "undefined" && (Boss.stageId >= 1 && Boss.stageId <= 4)) Stage1GL.onBossSlash(Boss.moveType, Boss.perilType);
+                if (typeof Stage1GL !== "undefined" && (Boss.stageId >= 1 && Boss.stageId <= 5)) Stage1GL.onBossSlash(Boss.moveType, Boss.perilType);
                 if (bArt) {
                   const bf = Boss.facing, rg = move.range;
                   if (Boss.perilType === "thrust") {
@@ -725,7 +725,12 @@
               }
 
               const cArt = Boss.stageId === 1 && fxReady("boss1");
-              if (typeof Stage1GL !== "undefined" && (Boss.stageId >= 1 && Boss.stageId <= 4)) Stage1GL.onBossSlash(Boss.moveType, Boss.perilType);
+              if (typeof Stage1GL !== "undefined" && (Boss.stageId >= 1 && Boss.stageId <= 5)) {
+                Stage1GL.onBossSlash(Boss.moveType, Boss.perilType);
+                if (Boss.stageId === 5 && Boss.moveType === "b_stomp" && Stage1GL.spawnFissure) {
+                  Stage1GL.spawnFissure(Boss.x + Boss.facing * 220, Config.groundY, 3.0, { col: [0.95, 0.24, 0.42] });
+                }
+              }
               if (cArt) {
                 const cw = move.range * 2.1;
                 spawnFx("boss1", Boss.perilType === "thrust" ? 1 : 0, Boss.x + Boss.facing * move.range * 0.35, Boss.y - 150,
@@ -787,7 +792,12 @@
               if (move.sfx && move.sfx.land && Sound.buffers[move.sfx.land]) Sound.play(move.sfx.land, 0.9, move.sfx.p || 1); /* v0.8.122 躍斬落地音 */
               for (let k = -1; k <= 1; k++) emitDust(Boss.x + k * 70, Config.groundY, k || 1, 3, 1.0);
               if (Boss.stageId === 1 && fxReady("boss1")) { const lw = move.range * 2.8; spawnFx("boss1", 3, Boss.x, Config.groundY - lw * 0.26, { w: lw, dur: 0.5 }); landingFx(Boss.x, 1.7, 5); }
-              if (typeof Stage1GL !== "undefined" && (Boss.stageId >= 1 && Boss.stageId <= 4)) Stage1GL.onBossImpact(Boss.x, Config.groundY - 40, false);
+              if (typeof Stage1GL !== "undefined" && (Boss.stageId >= 1 && Boss.stageId <= 5)) {
+                Stage1GL.onBossImpact(Boss.x, Config.groundY - 40, false);
+                if (Boss.stageId === 5 && Boss.moveType === "b_leap" && Stage1GL.spawnFissure) {
+                  Stage1GL.spawnFissure(Boss.x, Config.groundY, 3.2, { col: [0.95, 0.24, 0.42] });
+                }
+              }
               const LA = Stages[Boss.stageId] && Stages[Boss.stageId].landArt; /* v0.8.82 關卡專屬落地衝擊圖 [sheet, row] */
               if (move.fxLand && LA && fxReady(LA[0])) {
                 const fl = move.fxLand === true ? 1 : move.fxLand;

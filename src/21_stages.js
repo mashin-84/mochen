@@ -247,6 +247,7 @@
           { img: "arena5_ground", ground: true, par: 1, y: 455, h: 330, dim: 0.08 },
           { img: "arena5_fg", fg: true, par: 1.35, y: 560, h: 250, alpha: 0.95, dim: 0.15 }
         ];
+        S5.art25d = { sky: "arena5_25d_sky", mid: "arena5_25d_mid", floor: "arena5_25d_floor", fg: "arena5_fg" };
         S5.stances = {
           A: { sprite: "boss5", extras: ["20_bite_crouch", "23_pounce_fly", "43_sb_rec", "48_sp_coil", "49_sp_rise", "50_sp_dive", "51_sp_land", "53_sr_dart", "54_sr_skid", "59_s_howl"], stride: 170, speed: 430, walkSeq: ["03_walk1", "04_walk2", "05_walk3", "06_walk4"], spriteScale: 0.72, hurtHalf: 45, bodyW: 165, bodyH: 70, rageMove: "s_rage",
             pool: [["s_bite", 16], ["s_bite2", 14], ["s_claw3", 13], ["s_bite+backstep", 6, "mobility"], ["s_pounce+backstep", 6, "mobility"], ["dash_in+s_bite", 7, "chase"], ["s_rush", 8], ["s_tail", 8], ["s_shadow+s_bite", 5, "chase"], ["s_decoy", 5]] /* v0.8.295 移動類（後跳、衝刺、化影、分身）46%→33%（HANDOFF：小狼閃身偏多） */,
