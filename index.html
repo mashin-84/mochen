@@ -2094,18 +2094,18 @@
       "use strict";
 
       /* v0.7.8 圖片快取：assets/ 圖片網址一律加 ?v=版本，更新美術後不會讀到手機瀏覽器的舊快取（每次改圖就遞增 ASSET_VER） */
-      const ASSET_VER = "97ea97b2"; /* v0.8.135 由 tools/build.py 依 assets/ 內容雜湊自動填入：只有圖片／音檔真的變了網址才換（原本每發一版全部換網址，手機要重載約 10 MB）。不必再手動遞增 */
+      const ASSET_VER = "878a9b2c"; /* v0.8.135 由 tools/build.py 依 assets/ 內容雜湊自動填入：只有圖片／音檔真的變了網址才換（原本每發一版全部換網址，手機要重載約 10 MB）。不必再手動遞增 */
       /* v0.8.156 共用圖片載入器 IMGQ：所有 assets/ 圖片（不論哪裡 new Image）都經過這裡。
        * - 先用隱藏的代理圖下載，成功才把網址交給真正的圖（此時從快取秒載、觸發原本的 onload）；
        *   下載中的圖沒有 src，畫出來不會丟錯（失敗狀態的圖 drawImage 會丟錯）。
        * - 同時最多 IMGQ_MAX 個下載；單次 20 秒沒回應視為失敗；失敗重試 3 次（0.6／1.2／1.8 秒後，網址加 &r=）；
        *   整輪都失敗就 6 秒後再來一輪；兩輪都失敗才對原圖發 error 事件（圖保持「沒有 src」，畫了也安全）。
        * - 同一網址只下載一次。IMGQ.pending() 給進場閘門用（v0.8.156 進戰場前等圖載完）。 */
-      const ASSET_IMGS = new Set("bg/arena1,bg/arena1_25d_fg,bg/arena1_25d_floor,bg/arena1_25d_mid,bg/arena1_25d_sky,bg/arena1_fg,bg/arena1_ground,bg/arena1_sky,bg/arena2,bg/arena2_25d_floor,bg/arena2_25d_mid,bg/arena2_25d_sky,bg/arena2_fg,bg/arena2_ground,bg/arena3,bg/arena3_25d_floor,bg/arena3_25d_mid,bg/arena3_25d_sky,bg/arena3_fg,bg/arena3_ground,bg/arena4,bg/arena4_25d_floor,bg/arena4_25d_mid,bg/arena4_25d_sky,bg/arena4_25d_spirit,bg/arena4_fg,bg/arena4_ground,bg/arena5,bg/arena5_25d_floor,bg/arena5_25d_mid,bg/arena5_25d_sky,bg/arena5_fg,bg/arena5_ground,bg/arena6_25d_floor,bg/arena6_25d_mid,bg/arena6_25d_sky,bg/arena6_fg,bg/camp,bg/hub_fire_base,bg/hub_gate,bg/hub_gate_front,bg/hub_shimei_1,bg/hub_shimei_2,bg/hub_shimei_3,bg/hub_shimei_4,boss1/01_idle1,boss1/02_idle2,boss1/03_walk1,boss1/04_walk2,boss1/05_walk3,boss1/06_walk4,boss1/07_windup,boss1/08_windup_thrust,boss1/09_slash,boss1/10_slash_rec,boss1/11_thrust,boss1/12_thrust_rec,boss1/13_sweep,boss1/14_cast,boss1/15_hurt,boss1/16_stagger,boss1/17_kneel,boss1/18_fall,boss1/19_lie,boss1/20_jump,boss1/21_fall,boss1/22_land,boss1/23_rise,boss1/24_chop_wind,boss1/25_chop_hit,boss1/26_chop_rec,boss1/27_thr_wind,boss1/28_thr_hit,boss1/29_thr_rec,boss1/30_swp_wind,boss1/31_swp_hit,boss1/32_swp_rec,boss1/33_leap_crouch,boss1/34_leap_air,boss1/35_leap_land,boss1/36_tq_wind,boss1/37_tq_hit,boss1/38_tq_rec,boss1/39_cb_wind,boss1/40_cb_h1,boss1/41_cb_h2,boss1/42_cb_rec,boss1/43_dl_hold,boss1/44_dl_hit,boss1/45_tw_wind,boss1/46_tw_rel,boss1/47_tw_catch,boss1/48_sp_wind,boss1/49_sp_hit,boss1/50_sp_rec,boss1/51_ch_wind,boss1/52_ch_run,boss1/53_ch_stop,boss1/54_sh_vanish,boss1/55_sh_strike,boss1/61_u_raise,boss1/62_u_pause,boss1/63_u_stab,boss1/65_u_cross,boss1/66_u_roar,boss1/67_u_rest,boss1/68_u_pull,boss1/idle_01,boss1/idle_02,boss1/idle_03,boss1/idle_04,boss1/idle_05,boss1/idle_06,boss1/idle_07,boss1/idle_08,boss1/idle_09,boss1/idle_10,boss1/idle_11,boss1/idle_12,boss1/idle_13,boss1/idle_14,boss1/idle_15,boss1/idle_16,boss1/idle_17,boss1/idle_18,boss1/idle_19,boss1/idle_20,boss1/idle_21,boss1/idle_22,boss1/idle_23,boss1/idle_24,boss1/idle_25,boss1/idle_26,boss1/idle_27,boss1/idle_28,boss1/idle_29,boss1/idle_30,boss1/idle_31,boss1/idle_32,boss1/idle_33,boss1/idle_34,boss1/name,boss1/walk_01,boss1/walk_02,boss1/walk_03,boss1/walk_04,boss1/walk_05,boss1/walk_06,boss1/walk_07,boss1/walk_08,boss1/walk_09,boss1/walk_10,boss1/walk_11,boss1/walk_12,boss2/01_idle1,boss2/02_idle2,boss2/03_walk1,boss2/04_walk2,boss2/05_walk3,boss2/06_walk4,boss2/07_windup,boss2/08_windup_thrust,boss2/09_slash,boss2/10_slash_rec,boss2/11_thrust,boss2/12_thrust_rec,boss2/13_sweep,boss2/14_cast,boss2/15_hurt,boss2/16_stagger,boss2/17_kneel,boss2/18_fall,boss2/19_lie,boss2/20_fan_wind,boss2/21_fan_hit,boss2/22_fan_rec,boss2/23_thr_wind,boss2/24_thr_hit,boss2/25_thr_rec,boss2/26_swp_wind,boss2/27_swp_hit,boss2/28_swp_rec,boss2/29_cast_wind,boss2/30_cast_hit,boss2/31_cast_rec,boss2/32_tp_wind,boss2/33_tp_hit,boss2/34_tp_rec,boss2/35_fs_wind,boss2/36_fs_1,boss2/37_fs_2,boss2/38_fs_3,boss2/39_fs_rec,boss2/40_sky_cast,boss2/41_zone_wind,boss2/42_zone_hit,boss2/43_zone_rec,boss2/44_grab_tell,boss2/45_grab_hit,boss2/46_grab_rec,boss2/47_mir_wind,boss2/48_mir_spin,boss2/49_mir_rec,boss2/50_tc_back,boss2/51_tc_low,boss2/52_tc_rec,boss2/61_u_rise,boss2/62_u_summon,boss2/63_u_rain,boss2/64_u_gather,boss2/65_u_launch,boss2/66_u_struck,boss2/67_u_rest,boss2/68_u_recover,boss2/idle_01,boss2/idle_02,boss2/idle_03,boss2/idle_04,boss2/idle_05,boss2/idle_06,boss2/idle_07,boss2/idle_08,boss2/idle_09,boss2/idle_10,boss2/idle_11,boss2/idle_12,boss2/idle_13,boss2/idle_14,boss2/idle_15,boss2/idle_16,boss2/idle_17,boss2/idle_18,boss2/idle_19,boss2/idle_20,boss2/idle_21,boss2/idle_22,boss2/idle_23,boss2/idle_24,boss2/name,boss2/walk_01,boss2/walk_02,boss2/walk_03,boss2/walk_04,boss2/walk_05,boss2/walk_06,boss2/walk_07,boss2/walk_08,boss2/walk_09,boss2/walk_10,boss2/walk_11,boss2/walk_12,boss3/01_idle1,boss3/02_idle2,boss3/03_walk1,boss3/04_walk2,boss3/05_walk3,boss3/06_walk4,boss3/07_windup,boss3/08_windup_thrust,boss3/09_slash,boss3/10_slash_rec,boss3/11_thrust,boss3/12_thrust_rec,boss3/13_sweep,boss3/14_cast,boss3/15_hurt,boss3/16_stagger,boss3/17_kneel,boss3/18_fall,boss3/19_lie,boss3/20_hs_wind,boss3/21_hs_hit,boss3/22_hs_rec,boss3/23_x_wind,boss3/24_x_hold,boss3/25_x_hit,boss3/26_spin_wind,boss3/27_spin_hit,boss3/28_spin_rec,boss3/29_dash_wind,boss3/30_dash_hit,boss3/31_dash_rec,boss3/32_low_wind,boss3/33_low_hit,boss3/34_low_rec,boss3/35_draw_a,boss3/61_ua_guard,boss3/66_ua_pant,boss3/67_ua_recoil,boss3/74_ua_r1,boss3/75_ua_r2,boss3/77_ua_x,boss3/idle_01,boss3/idle_02,boss3/idle_03,boss3/idle_04,boss3/idle_05,boss3/idle_06,boss3/idle_07,boss3/idle_08,boss3/idle_09,boss3/idle_10,boss3/idle_11,boss3/idle_12,boss3/idle_13,boss3/idle_14,boss3/idle_15,boss3/idle_16,boss3/idle_17,boss3/idle_18,boss3/idle_19,boss3/idle_20,boss3/idle_21,boss3/idle_22,boss3/idle_23,boss3/idle_24,boss3/idle_25,boss3/idle_26,boss3/idle_27,boss3/idle_28,boss3/idle_29,boss3/idle_30,boss3/idle_31,boss3/idle_32,boss3/idle_33,boss3/idle_34,boss3/idle_35,boss3/idle_36,boss3/idle_37,boss3/idle_38,boss3/name,boss3/ua2_wind2,boss3/us1_strike1,boss3/us2_strike2,boss3/us3_strike3,boss3/us4_strike4,boss3/us5_crouch,boss3/us6_back,boss3/us7_dive,boss3/us8_land,boss3/walk_01,boss3/walk_02,boss3/walk_03,boss3/walk_04,boss3/walk_05,boss3/walk_06,boss3/walk_07,boss3/walk_08,boss3/walk_09,boss3/walk_10,boss3/walk_11,boss3/walk_12,boss3b/01_idle1,boss3b/02_idle2,boss3b/03_walk1,boss3b/04_walk2,boss3b/05_walk3,boss3b/06_walk4,boss3b/07_windup,boss3b/08_windup_thrust,boss3b/09_slash,boss3b/10_slash_rec,boss3b/11_thrust,boss3b/12_thrust_rec,boss3b/13_sweep,boss3b/14_cast,boss3b/15_hurt,boss3b/16_stagger,boss3b/17_kneel,boss3b/18_fall,boss3b/19_lie,boss3b/20_slam_wind,boss3b/21_slam_hit,boss3b/22_slam_rec,boss3b/23_plunge_jump,boss3b/24_plunge_hit,boss3b/25_plunge_rec,boss3b/26_charge_wind,boss3b/27_charge_hit,boss3b/28_charge_rec,boss3b/29_sweep_wind,boss3b/30_sweep_hit,boss3b/31_sweep_rec,boss3b/35_draw_a,boss3b/36_draw_b,boss3b/37_draw_c,boss3b/hs1_wind,boss3b/hs3_hit,boss3b/idle_01,boss3b/idle_02,boss3b/idle_03,boss3b/idle_04,boss3b/idle_05,boss3b/idle_06,boss3b/idle_07,boss3b/idle_08,boss3b/idle_09,boss3b/idle_10,boss3b/idle_11,boss3b/idle_12,boss3b/idle_13,boss3b/idle_14,boss3b/idle_15,boss3b/idle_16,boss3b/idle_17,boss3b/idle_18,boss3b/idle_19,boss3b/idle_20,boss3b/idle_21,boss3b/idle_22,boss3b/idle_23,boss3b/idle_24,boss3b/idle_25,boss3b/idle_26,boss3b/idle_27,boss3b/idle_28,boss3b/idle_29,boss3b/idle_30,boss3b/idle_31,boss3b/idle_32,boss3b/idle_33,boss3b/idle_34,boss3b/qj1_dash,boss3b/qj2_stop,boss3b/qj3_raise,boss3b/qj4_peak,boss3b/qj5_cleave,boss3b/qj6_after,boss3b/uc8_command,boss3b/walk_01,boss3b/walk_02,boss3b/walk_03,boss3b/walk_04,boss3b/walk_05,boss3b/walk_06,boss3b/walk_07,boss3b/walk_08,boss3b/walk_09,boss3b/walk_10,boss3b/walk_11,boss3b/walk_12,boss4/fs11,boss4/fs12,boss4/fs14,boss4/fs21,boss4/fs22,boss4/fs24,boss4/fs31,boss4/fs32,boss4/fs34,boss4/fs41,boss4/fs42,boss4/fs44,boss4/ls1,boss4/ls2,boss4/ls3,boss4/ls4,boss4/name,boss4/rs1,boss4/rs2,boss4/rs3,boss4/rs4,boss4/sw1,boss4/sw2,boss4/sw3,boss4s/01_idle1,boss4s/02_idle2,boss4s/03_walk1,boss4s/04_walk2,boss4s/05_walk3,boss4s/06_walk4,boss4s/07_windup,boss4s/08_windup_thrust,boss4s/09_slash,boss4s/10_slash_rec,boss4s/11_thrust,boss4s/12_thrust_rec,boss4s/13_sweep,boss4s/13r_sweep_rec,boss4s/14_cast,boss4s/15_hurt,boss4s/16_stagger,boss4s/17_kneel,boss4s/18_fall,boss4s/19_lie,boss4s/20_spin_wind,boss4s/21_spin_hit,boss4s/21b_spin_back,boss4s/21c_spin_end,boss4s/22_sweep_wind,boss4s/23_fly_launch,boss4s/23r_fly_rec,boss4s/24_rain_wind,boss4s/24a_rain_cmd,boss4s/25_spin_rec,boss4s/51_desc_a,boss4s/52_desc_b,boss4s/53_desc_c,boss4s/54_desc_d,boss4s/idle_01,boss4s/idle_02,boss4s/idle_03,boss4s/idle_04,boss4s/idle_05,boss4s/idle_06,boss4s/idle_07,boss4s/idle_08,boss4s/idle_09,boss4s/idle_10,boss4s/idle_11,boss4s/idle_12,boss4s/idle_13,boss4s/idle_14,boss4s/idle_15,boss4s/idle_16,boss4s/idle_17,boss4s/idle_18,boss4s/idle_19,boss4s/idle_20,boss4s/idle_21,boss4s/idle_22,boss4s/idle_23,boss4s/idle_24,boss4s/idle_25,boss4s/idle_26,boss4s/idle_27,boss4s/idle_28,boss4s/idle_29,boss4s/idle_30,boss4s/idle_31,boss4s/idle_32,boss4s/idle_33,boss4s/idle_34,boss4s/u1_summon,boss4s/u2_point,boss4s/u3_back,boss4s/u4_gather,boss4s/u5_swingw,boss4s/u6_swing,boss4s/u7_follow,boss4s/u8_reraise,boss5/01_idle1,boss5/02_idle2,boss5/03_walk1,boss5/04_walk2,boss5/05_walk3,boss5/06_walk4,boss5/07_windup,boss5/08_windup_thrust,boss5/09_slash,boss5/10_slash_rec,boss5/11_thrust,boss5/12_thrust_rec,boss5/13_sweep,boss5/14_cast,boss5/15_hurt,boss5/16_stagger,boss5/17_kneel,boss5/18_fall,boss5/19_lie,boss5/20_bite_crouch,boss5/23_pounce_fly,boss5/43_sb_rec,boss5/48_sp_coil,boss5/49_sp_rise,boss5/50_sp_dive,boss5/51_sp_land,boss5/53_sr_dart,boss5/54_sr_skid,boss5/59_s_howl,boss5/name,boss5/sm_s_bite2_1,boss5/sm_s_bite2_2,boss5/sm_s_bite2_3,boss5/sm_s_bite2_4,boss5/sm_s_bite2_5,boss5/sm_s_bite2_6,boss5/sm_s_bite_1,boss5/sm_s_bite_2,boss5/sm_s_bite_3,boss5/sm_s_bite_4,boss5/sm_s_bite_5,boss5/sm_s_bite_6,boss5/sm_s_claw3_1,boss5/sm_s_claw3_2,boss5/sm_s_claw3_3,boss5/sm_s_claw3_4,boss5/sm_s_claw3_5,boss5/sm_s_claw3_6,boss5/sm_s_pounce_1,boss5/sm_s_pounce_2,boss5/sm_s_pounce_3,boss5/sm_s_pounce_4,boss5/sm_s_pounce_5,boss5/sm_s_pounce_6,boss5/sm_s_rage_1,boss5/sm_s_rage_2,boss5/sm_s_rage_3,boss5/sm_s_rage_4,boss5/sm_s_rage_5,boss5/sm_s_rage_6,boss5/sm_s_rush_1,boss5/sm_s_rush_2,boss5/sm_s_rush_3,boss5/sm_s_rush_4,boss5/sm_s_rush_5,boss5/sm_s_rush_6,boss5/sm_s_shadow_1,boss5/sm_s_shadow_2,boss5/sm_s_shadow_3,boss5/sm_s_shadow_4,boss5/sm_s_shadow_5,boss5/sm_s_shadow_6,boss5/sm_s_tail_1,boss5/sm_s_tail_2,boss5/sm_s_tail_3,boss5/sm_s_tail_4,boss5/sm_s_tail_5,boss5/sm_s_tail_6,boss5/u5_crash,boss5/u5_dive,boss5/u5_hover,boss5/u5_knock,boss5/walk_01,boss5/walk_02,boss5/walk_03,boss5/walk_04,boss5/walk_05,boss5/walk_06,boss5/walk_07,boss5/walk_08,boss5/walk_09,boss5/walk_10,boss5/walk_11,boss5/walk_12,boss5b/01_idle1,boss5b/02_idle2,boss5b/03_walk1,boss5b/04_walk2,boss5b/05_walk3,boss5b/06_walk4,boss5b/07_windup,boss5b/08_windup_thrust,boss5b/09_slash,boss5b/10_slash_rec,boss5b/11_thrust,boss5b/12_thrust_rec,boss5b/13_sweep,boss5b/14_cast,boss5b/15_hurt,boss5b/16_stagger,boss5b/17_kneel,boss5b/18_fall,boss5b/19_lie,boss5b/43_bw_rec,boss5b/47_bs_rec,boss5b/56_b_howl,boss5b/57_b_summon,boss5b/63_br_rec,boss5b/64_br_deep,boss5b/65_br_g1,boss5b/66_br_g2,boss5b/67_br_coil2,boss5b/68_br_lunge,boss5b/69_br_fire2,boss5b/idle_01,boss5b/idle_02,boss5b/idle_03,boss5b/idle_04,boss5b/idle_05,boss5b/idle_06,boss5b/idle_07,boss5b/idle_08,boss5b/idle_09,boss5b/idle_10,boss5b/idle_11,boss5b/idle_12,boss5b/idle_13,boss5b/idle_14,boss5b/idle_15,boss5b/idle_16,boss5b/idle_17,boss5b/idle_18,boss5b/idle_19,boss5b/idle_20,boss5b/idle_21,boss5b/idle_22,boss5b/idle_23,boss5b/idle_24,boss5b/idle_25,boss5b/idle_26,boss5b/idle_27,boss5b/idle_28,boss5b/idle_29,boss5b/idle_30,boss5b/idle_31,boss5b/idle_32,boss5b/idle_33,boss5b/idle_34,boss5b/sm_b_bite_1,boss5b/sm_b_bite_2,boss5b/sm_b_bite_3,boss5b/sm_b_bite_4,boss5b/sm_b_bite_5,boss5b/sm_b_bite_6,boss5b/sm_b_howl_1,boss5b/sm_b_howl_2,boss5b/sm_b_howl_3,boss5b/sm_b_howl_4,boss5b/sm_b_howl_5,boss5b/sm_b_howl_6,boss5b/sm_b_leap_1,boss5b/sm_b_leap_2,boss5b/sm_b_leap_3,boss5b/sm_b_leap_4,boss5b/sm_b_leap_5,boss5b/sm_b_leap_6,boss5b/sm_b_rage_1,boss5b/sm_b_rage_2,boss5b/sm_b_rage_3,boss5b/sm_b_rage_4,boss5b/sm_b_rage_5,boss5b/sm_b_rage_6,boss5b/sm_b_rush_1,boss5b/sm_b_rush_2,boss5b/sm_b_rush_3,boss5b/sm_b_rush_4,boss5b/sm_b_rush_5,boss5b/sm_b_rush_6,boss5b/sm_b_stomp_1,boss5b/sm_b_stomp_2,boss5b/sm_b_stomp_3,boss5b/sm_b_stomp_4,boss5b/sm_b_stomp_5,boss5b/sm_b_stomp_6,boss5b/sm_b_swipe_1,boss5b/sm_b_swipe_2,boss5b/sm_b_swipe_3,boss5b/sm_b_swipe_4,boss5b/sm_b_swipe_5,boss5b/sm_b_swipe_6,boss5b/sm_b_tail_1,boss5b/sm_b_tail_2,boss5b/sm_b_tail_3,boss5b/sm_b_tail_4,boss5b/sm_b_tail_5,boss5b/sm_b_tail_6,boss5b/u5_firedown,boss5b/u5_fireup,boss5b/u5_lowgather,boss5b/u5_raise1,boss5b/u5_raise2,boss5b/u5_raise3,boss5b/u5_raise4,boss5b/u5_raise5,boss5b/u5_raise6,boss5b/u5_recoil,boss5b/u5_spent,boss5b/u5_turn,boss5b/walk_01,boss5b/walk_02,boss5b/walk_03,boss5b/walk_04,boss5b/walk_05,boss5b/walk_06,boss5b/walk_07,boss5b/walk_08,boss5b/walk_09,boss5b/walk_10,boss5b/walk_11,boss5b/walk_12,boss5b/walk_13,boss5b/walk_14,boss5b/walk_15,boss5b/walk_16,boss5b/walk_17,boss5b/walk_18,boss5b/walk_19,boss5b/walk_20,boss5b/walk_21,boss5b/walk_22,boss5b/walk_23,boss5b/walk_24,boss6/01_idle1,boss6/02_idle2,boss6/03_walk1,boss6/04_walk2,boss6/05_walk3,boss6/06_walk4,boss6/07_windup,boss6/08_windup_thrust,boss6/09_slash,boss6/10_slash_rec,boss6/11_thrust,boss6/12_thrust_rec,boss6/13_sweep,boss6/14_cast,boss6/15_hurt,boss6/16_stagger,boss6/17_kneel,boss6/18_fall,boss6/19_lie,boss6/name,boss6/u6_break,boss6/u6_channel,fx/air,fx/b1lowgif,fx/b1tallgif,fx/b2cagegif,fx/b4auragif,fx/b4burstgif,fx/b4mergegif,fx/b4sealgif,fx/b4shattergif,fx/b5beamgif,fx/b5beamsolid,fx/b5gathergif,fx/b5raygif,fx/b5rebirthgif,fx/b5rockgif,fx/b5washgif,fx/boss1,fx/boss1fx2,fx/boss1ult,fx/boss1ult2,fx/boss2,fx/boss2bind,fx/boss2fx,fx/boss2intro,fx/boss2sw,fx/boss2ult,fx/boss2ult2,fx/boss3bfx,fx/boss3charge,fx/boss3fly,fx/boss3fx,fx/boss3intro,fx/boss3shadow,fx/boss3ult,fx/boss4fx,fx/boss4fx2,fx/boss4fx3,fx/boss4intro,fx/boss4ui,fx/boss4uis,fx/boss4ult,fx/boss4ult2,fx/boss4warn,fx/boss5beam,fx/boss5charge,fx/boss5flame,fx/boss5intro,fx/boss5morph,fx/boss5rubble,fx/boss5shadow,fx/boss5soul,fx/boss5white,fx/boss6fx,fx/campfire,fx/cue,fx/dir1,fx/dir2,fx/dir3,fx/dir4,fx/exec,fx/exec2,fx/exec_t1,fx/exec_t2,fx/flame,fx/gathergif,fx/heal_fx,fx/heavyhit,fx/heavyhitgif,fx/ink,fx/ink2,fx/land,fx/mark,fx/mc_charge,fx/meiyuefx,fx/peril_aura,fx/pips_a,fx/pips_b,fx/scene,fx/slash,fx/spark,fx/ult,fx/wolf,fx/wolf2,fx/xtz,fx/xtz_shield,fx/xtz_star,mc/01_idle1,mc/02_idle2,mc/03_run1,mc/04_run2,mc/05_run3,mc/06_run4,mc/07_jump,mc/08_fall,mc/09_slash1,mc/10_slash2,mc/11_thrust,mc/12_charge,mc/13_parry,mc/14_dash,mc/15_drink,mc/16_hurt,mc/17_slide,mc/18_plant,mc/19_rise,mc/20_s1a,mc/21_s1b,mc/22_s1c,mc/23_s2a,mc/24_s2b,mc/25_s2c,mc/26_t_a,mc/27_t_b,mc/28_t_c,mc/29_parry_a,mc/30_parry_b,mc/31_parry_c,mc/32_jump_a,mc/33_dash_a,mc/34_dash_b,mc/35_dash_c,mc/36_hurt_a,mc/37_hurt_b,mc/38_hv_a,mc/39_hv_b,mc/40_hv_c,mc/41_point_a,mc/42_point_b,mc/43_point_c,mc/idle_01,mc/idle_02,mc/idle_03,mc/idle_04,mc/idle_05,mc/idle_06,mc/idle_07,mc/idle_08,mc/idle_09,mc/idle_10,mc/idle_11,mc/idle_12,mc/idle_13,mc/idle_14,mc/idle_15,mc/idle_16,mc/idle_17,mc/idle_18,mc/idle_19,mc/idle_20,mc/idle_21,mc/idle_22,mc/idle_23,mc/idle_24,mc/run_01,mc/run_02,mc/run_03,mc/run_04,mc/run_05,mc/run_06,mc/run_07,mc/run_08,mc/run_09,mc/run_10,meiyue/01_float1,meiyue/02_float2,meiyue/03_chant_shield,meiyue/04_chant_heal,meiyue/05_petal,meiyue/06_hurt,meiyue/07_stun,meiyue/08_ult,meiyue/09_free,meiyue/10_depart,portrait/boss1,portrait/boss1_alt,portrait/boss2,portrait/boss2_alt,portrait/boss3,portrait/boss3_alt,portrait/boss4,portrait/boss4_alt,portrait/mochen,portrait/mochen_alt,portrait/shidi,portrait/shidi_alt,ui/clash_bar,ui/clash_medal".split(",")); /* v0.8.156 build.py 填入 assets 內全部 webp（"資料夾/檔名"） */
+      const ASSET_IMGS = new Set("bg/arena1,bg/arena1_25d_fg,bg/arena1_25d_floor,bg/arena1_25d_mid,bg/arena1_25d_sky,bg/arena1_fg,bg/arena1_ground,bg/arena1_sky,bg/arena2,bg/arena2_25d_floor,bg/arena2_25d_mid,bg/arena2_25d_sky,bg/arena2_fg,bg/arena2_ground,bg/arena3,bg/arena3_25d_floor,bg/arena3_25d_mid,bg/arena3_25d_sky,bg/arena3_fg,bg/arena3_ground,bg/arena4,bg/arena4_25d_floor,bg/arena4_25d_mid,bg/arena4_25d_sky,bg/arena4_25d_spirit,bg/arena4_fg,bg/arena4_ground,bg/arena5,bg/arena5_25d_floor,bg/arena5_25d_mid,bg/arena5_25d_sky,bg/arena5_fg,bg/arena5_ground,bg/arena6_25d_avatar,bg/arena6_25d_floor,bg/arena6_25d_mid,bg/arena6_25d_sky,bg/arena6_fg,bg/camp,bg/hub_fire_base,bg/hub_gate,bg/hub_gate_front,bg/hub_shimei_1,bg/hub_shimei_2,bg/hub_shimei_3,bg/hub_shimei_4,boss1/01_idle1,boss1/02_idle2,boss1/03_walk1,boss1/04_walk2,boss1/05_walk3,boss1/06_walk4,boss1/07_windup,boss1/08_windup_thrust,boss1/09_slash,boss1/10_slash_rec,boss1/11_thrust,boss1/12_thrust_rec,boss1/13_sweep,boss1/14_cast,boss1/15_hurt,boss1/16_stagger,boss1/17_kneel,boss1/18_fall,boss1/19_lie,boss1/20_jump,boss1/21_fall,boss1/22_land,boss1/23_rise,boss1/24_chop_wind,boss1/25_chop_hit,boss1/26_chop_rec,boss1/27_thr_wind,boss1/28_thr_hit,boss1/29_thr_rec,boss1/30_swp_wind,boss1/31_swp_hit,boss1/32_swp_rec,boss1/33_leap_crouch,boss1/34_leap_air,boss1/35_leap_land,boss1/36_tq_wind,boss1/37_tq_hit,boss1/38_tq_rec,boss1/39_cb_wind,boss1/40_cb_h1,boss1/41_cb_h2,boss1/42_cb_rec,boss1/43_dl_hold,boss1/44_dl_hit,boss1/45_tw_wind,boss1/46_tw_rel,boss1/47_tw_catch,boss1/48_sp_wind,boss1/49_sp_hit,boss1/50_sp_rec,boss1/51_ch_wind,boss1/52_ch_run,boss1/53_ch_stop,boss1/54_sh_vanish,boss1/55_sh_strike,boss1/61_u_raise,boss1/62_u_pause,boss1/63_u_stab,boss1/65_u_cross,boss1/66_u_roar,boss1/67_u_rest,boss1/68_u_pull,boss1/idle_01,boss1/idle_02,boss1/idle_03,boss1/idle_04,boss1/idle_05,boss1/idle_06,boss1/idle_07,boss1/idle_08,boss1/idle_09,boss1/idle_10,boss1/idle_11,boss1/idle_12,boss1/idle_13,boss1/idle_14,boss1/idle_15,boss1/idle_16,boss1/idle_17,boss1/idle_18,boss1/idle_19,boss1/idle_20,boss1/idle_21,boss1/idle_22,boss1/idle_23,boss1/idle_24,boss1/idle_25,boss1/idle_26,boss1/idle_27,boss1/idle_28,boss1/idle_29,boss1/idle_30,boss1/idle_31,boss1/idle_32,boss1/idle_33,boss1/idle_34,boss1/name,boss1/walk_01,boss1/walk_02,boss1/walk_03,boss1/walk_04,boss1/walk_05,boss1/walk_06,boss1/walk_07,boss1/walk_08,boss1/walk_09,boss1/walk_10,boss1/walk_11,boss1/walk_12,boss2/01_idle1,boss2/02_idle2,boss2/03_walk1,boss2/04_walk2,boss2/05_walk3,boss2/06_walk4,boss2/07_windup,boss2/08_windup_thrust,boss2/09_slash,boss2/10_slash_rec,boss2/11_thrust,boss2/12_thrust_rec,boss2/13_sweep,boss2/14_cast,boss2/15_hurt,boss2/16_stagger,boss2/17_kneel,boss2/18_fall,boss2/19_lie,boss2/20_fan_wind,boss2/21_fan_hit,boss2/22_fan_rec,boss2/23_thr_wind,boss2/24_thr_hit,boss2/25_thr_rec,boss2/26_swp_wind,boss2/27_swp_hit,boss2/28_swp_rec,boss2/29_cast_wind,boss2/30_cast_hit,boss2/31_cast_rec,boss2/32_tp_wind,boss2/33_tp_hit,boss2/34_tp_rec,boss2/35_fs_wind,boss2/36_fs_1,boss2/37_fs_2,boss2/38_fs_3,boss2/39_fs_rec,boss2/40_sky_cast,boss2/41_zone_wind,boss2/42_zone_hit,boss2/43_zone_rec,boss2/44_grab_tell,boss2/45_grab_hit,boss2/46_grab_rec,boss2/47_mir_wind,boss2/48_mir_spin,boss2/49_mir_rec,boss2/50_tc_back,boss2/51_tc_low,boss2/52_tc_rec,boss2/61_u_rise,boss2/62_u_summon,boss2/63_u_rain,boss2/64_u_gather,boss2/65_u_launch,boss2/66_u_struck,boss2/67_u_rest,boss2/68_u_recover,boss2/idle_01,boss2/idle_02,boss2/idle_03,boss2/idle_04,boss2/idle_05,boss2/idle_06,boss2/idle_07,boss2/idle_08,boss2/idle_09,boss2/idle_10,boss2/idle_11,boss2/idle_12,boss2/idle_13,boss2/idle_14,boss2/idle_15,boss2/idle_16,boss2/idle_17,boss2/idle_18,boss2/idle_19,boss2/idle_20,boss2/idle_21,boss2/idle_22,boss2/idle_23,boss2/idle_24,boss2/name,boss2/walk_01,boss2/walk_02,boss2/walk_03,boss2/walk_04,boss2/walk_05,boss2/walk_06,boss2/walk_07,boss2/walk_08,boss2/walk_09,boss2/walk_10,boss2/walk_11,boss2/walk_12,boss3/01_idle1,boss3/02_idle2,boss3/03_walk1,boss3/04_walk2,boss3/05_walk3,boss3/06_walk4,boss3/07_windup,boss3/08_windup_thrust,boss3/09_slash,boss3/10_slash_rec,boss3/11_thrust,boss3/12_thrust_rec,boss3/13_sweep,boss3/14_cast,boss3/15_hurt,boss3/16_stagger,boss3/17_kneel,boss3/18_fall,boss3/19_lie,boss3/20_hs_wind,boss3/21_hs_hit,boss3/22_hs_rec,boss3/23_x_wind,boss3/24_x_hold,boss3/25_x_hit,boss3/26_spin_wind,boss3/27_spin_hit,boss3/28_spin_rec,boss3/29_dash_wind,boss3/30_dash_hit,boss3/31_dash_rec,boss3/32_low_wind,boss3/33_low_hit,boss3/34_low_rec,boss3/35_draw_a,boss3/61_ua_guard,boss3/66_ua_pant,boss3/67_ua_recoil,boss3/74_ua_r1,boss3/75_ua_r2,boss3/77_ua_x,boss3/idle_01,boss3/idle_02,boss3/idle_03,boss3/idle_04,boss3/idle_05,boss3/idle_06,boss3/idle_07,boss3/idle_08,boss3/idle_09,boss3/idle_10,boss3/idle_11,boss3/idle_12,boss3/idle_13,boss3/idle_14,boss3/idle_15,boss3/idle_16,boss3/idle_17,boss3/idle_18,boss3/idle_19,boss3/idle_20,boss3/idle_21,boss3/idle_22,boss3/idle_23,boss3/idle_24,boss3/idle_25,boss3/idle_26,boss3/idle_27,boss3/idle_28,boss3/idle_29,boss3/idle_30,boss3/idle_31,boss3/idle_32,boss3/idle_33,boss3/idle_34,boss3/idle_35,boss3/idle_36,boss3/idle_37,boss3/idle_38,boss3/name,boss3/ua2_wind2,boss3/us1_strike1,boss3/us2_strike2,boss3/us3_strike3,boss3/us4_strike4,boss3/us5_crouch,boss3/us6_back,boss3/us7_dive,boss3/us8_land,boss3/walk_01,boss3/walk_02,boss3/walk_03,boss3/walk_04,boss3/walk_05,boss3/walk_06,boss3/walk_07,boss3/walk_08,boss3/walk_09,boss3/walk_10,boss3/walk_11,boss3/walk_12,boss3b/01_idle1,boss3b/02_idle2,boss3b/03_walk1,boss3b/04_walk2,boss3b/05_walk3,boss3b/06_walk4,boss3b/07_windup,boss3b/08_windup_thrust,boss3b/09_slash,boss3b/10_slash_rec,boss3b/11_thrust,boss3b/12_thrust_rec,boss3b/13_sweep,boss3b/14_cast,boss3b/15_hurt,boss3b/16_stagger,boss3b/17_kneel,boss3b/18_fall,boss3b/19_lie,boss3b/20_slam_wind,boss3b/21_slam_hit,boss3b/22_slam_rec,boss3b/23_plunge_jump,boss3b/24_plunge_hit,boss3b/25_plunge_rec,boss3b/26_charge_wind,boss3b/27_charge_hit,boss3b/28_charge_rec,boss3b/29_sweep_wind,boss3b/30_sweep_hit,boss3b/31_sweep_rec,boss3b/35_draw_a,boss3b/36_draw_b,boss3b/37_draw_c,boss3b/hs1_wind,boss3b/hs3_hit,boss3b/idle_01,boss3b/idle_02,boss3b/idle_03,boss3b/idle_04,boss3b/idle_05,boss3b/idle_06,boss3b/idle_07,boss3b/idle_08,boss3b/idle_09,boss3b/idle_10,boss3b/idle_11,boss3b/idle_12,boss3b/idle_13,boss3b/idle_14,boss3b/idle_15,boss3b/idle_16,boss3b/idle_17,boss3b/idle_18,boss3b/idle_19,boss3b/idle_20,boss3b/idle_21,boss3b/idle_22,boss3b/idle_23,boss3b/idle_24,boss3b/idle_25,boss3b/idle_26,boss3b/idle_27,boss3b/idle_28,boss3b/idle_29,boss3b/idle_30,boss3b/idle_31,boss3b/idle_32,boss3b/idle_33,boss3b/idle_34,boss3b/qj1_dash,boss3b/qj2_stop,boss3b/qj3_raise,boss3b/qj4_peak,boss3b/qj5_cleave,boss3b/qj6_after,boss3b/uc8_command,boss3b/walk_01,boss3b/walk_02,boss3b/walk_03,boss3b/walk_04,boss3b/walk_05,boss3b/walk_06,boss3b/walk_07,boss3b/walk_08,boss3b/walk_09,boss3b/walk_10,boss3b/walk_11,boss3b/walk_12,boss4/fs11,boss4/fs12,boss4/fs14,boss4/fs21,boss4/fs22,boss4/fs24,boss4/fs31,boss4/fs32,boss4/fs34,boss4/fs41,boss4/fs42,boss4/fs44,boss4/ls1,boss4/ls2,boss4/ls3,boss4/ls4,boss4/name,boss4/rs1,boss4/rs2,boss4/rs3,boss4/rs4,boss4/sw1,boss4/sw2,boss4/sw3,boss4s/01_idle1,boss4s/02_idle2,boss4s/03_walk1,boss4s/04_walk2,boss4s/05_walk3,boss4s/06_walk4,boss4s/07_windup,boss4s/08_windup_thrust,boss4s/09_slash,boss4s/10_slash_rec,boss4s/11_thrust,boss4s/12_thrust_rec,boss4s/13_sweep,boss4s/13r_sweep_rec,boss4s/14_cast,boss4s/15_hurt,boss4s/16_stagger,boss4s/17_kneel,boss4s/18_fall,boss4s/19_lie,boss4s/20_spin_wind,boss4s/21_spin_hit,boss4s/21b_spin_back,boss4s/21c_spin_end,boss4s/22_sweep_wind,boss4s/23_fly_launch,boss4s/23r_fly_rec,boss4s/24_rain_wind,boss4s/24a_rain_cmd,boss4s/25_spin_rec,boss4s/51_desc_a,boss4s/52_desc_b,boss4s/53_desc_c,boss4s/54_desc_d,boss4s/idle_01,boss4s/idle_02,boss4s/idle_03,boss4s/idle_04,boss4s/idle_05,boss4s/idle_06,boss4s/idle_07,boss4s/idle_08,boss4s/idle_09,boss4s/idle_10,boss4s/idle_11,boss4s/idle_12,boss4s/idle_13,boss4s/idle_14,boss4s/idle_15,boss4s/idle_16,boss4s/idle_17,boss4s/idle_18,boss4s/idle_19,boss4s/idle_20,boss4s/idle_21,boss4s/idle_22,boss4s/idle_23,boss4s/idle_24,boss4s/idle_25,boss4s/idle_26,boss4s/idle_27,boss4s/idle_28,boss4s/idle_29,boss4s/idle_30,boss4s/idle_31,boss4s/idle_32,boss4s/idle_33,boss4s/idle_34,boss4s/u1_summon,boss4s/u2_point,boss4s/u3_back,boss4s/u4_gather,boss4s/u5_swingw,boss4s/u6_swing,boss4s/u7_follow,boss4s/u8_reraise,boss5/01_idle1,boss5/02_idle2,boss5/03_walk1,boss5/04_walk2,boss5/05_walk3,boss5/06_walk4,boss5/07_windup,boss5/08_windup_thrust,boss5/09_slash,boss5/10_slash_rec,boss5/11_thrust,boss5/12_thrust_rec,boss5/13_sweep,boss5/14_cast,boss5/15_hurt,boss5/16_stagger,boss5/17_kneel,boss5/18_fall,boss5/19_lie,boss5/20_bite_crouch,boss5/23_pounce_fly,boss5/43_sb_rec,boss5/48_sp_coil,boss5/49_sp_rise,boss5/50_sp_dive,boss5/51_sp_land,boss5/53_sr_dart,boss5/54_sr_skid,boss5/59_s_howl,boss5/name,boss5/sm_s_bite2_1,boss5/sm_s_bite2_2,boss5/sm_s_bite2_3,boss5/sm_s_bite2_4,boss5/sm_s_bite2_5,boss5/sm_s_bite2_6,boss5/sm_s_bite_1,boss5/sm_s_bite_2,boss5/sm_s_bite_3,boss5/sm_s_bite_4,boss5/sm_s_bite_5,boss5/sm_s_bite_6,boss5/sm_s_claw3_1,boss5/sm_s_claw3_2,boss5/sm_s_claw3_3,boss5/sm_s_claw3_4,boss5/sm_s_claw3_5,boss5/sm_s_claw3_6,boss5/sm_s_pounce_1,boss5/sm_s_pounce_2,boss5/sm_s_pounce_3,boss5/sm_s_pounce_4,boss5/sm_s_pounce_5,boss5/sm_s_pounce_6,boss5/sm_s_rage_1,boss5/sm_s_rage_2,boss5/sm_s_rage_3,boss5/sm_s_rage_4,boss5/sm_s_rage_5,boss5/sm_s_rage_6,boss5/sm_s_rush_1,boss5/sm_s_rush_2,boss5/sm_s_rush_3,boss5/sm_s_rush_4,boss5/sm_s_rush_5,boss5/sm_s_rush_6,boss5/sm_s_shadow_1,boss5/sm_s_shadow_2,boss5/sm_s_shadow_3,boss5/sm_s_shadow_4,boss5/sm_s_shadow_5,boss5/sm_s_shadow_6,boss5/sm_s_tail_1,boss5/sm_s_tail_2,boss5/sm_s_tail_3,boss5/sm_s_tail_4,boss5/sm_s_tail_5,boss5/sm_s_tail_6,boss5/u5_crash,boss5/u5_dive,boss5/u5_hover,boss5/u5_knock,boss5/walk_01,boss5/walk_02,boss5/walk_03,boss5/walk_04,boss5/walk_05,boss5/walk_06,boss5/walk_07,boss5/walk_08,boss5/walk_09,boss5/walk_10,boss5/walk_11,boss5/walk_12,boss5b/01_idle1,boss5b/02_idle2,boss5b/03_walk1,boss5b/04_walk2,boss5b/05_walk3,boss5b/06_walk4,boss5b/07_windup,boss5b/08_windup_thrust,boss5b/09_slash,boss5b/10_slash_rec,boss5b/11_thrust,boss5b/12_thrust_rec,boss5b/13_sweep,boss5b/14_cast,boss5b/15_hurt,boss5b/16_stagger,boss5b/17_kneel,boss5b/18_fall,boss5b/19_lie,boss5b/43_bw_rec,boss5b/47_bs_rec,boss5b/56_b_howl,boss5b/57_b_summon,boss5b/63_br_rec,boss5b/64_br_deep,boss5b/65_br_g1,boss5b/66_br_g2,boss5b/67_br_coil2,boss5b/68_br_lunge,boss5b/69_br_fire2,boss5b/idle_01,boss5b/idle_02,boss5b/idle_03,boss5b/idle_04,boss5b/idle_05,boss5b/idle_06,boss5b/idle_07,boss5b/idle_08,boss5b/idle_09,boss5b/idle_10,boss5b/idle_11,boss5b/idle_12,boss5b/idle_13,boss5b/idle_14,boss5b/idle_15,boss5b/idle_16,boss5b/idle_17,boss5b/idle_18,boss5b/idle_19,boss5b/idle_20,boss5b/idle_21,boss5b/idle_22,boss5b/idle_23,boss5b/idle_24,boss5b/idle_25,boss5b/idle_26,boss5b/idle_27,boss5b/idle_28,boss5b/idle_29,boss5b/idle_30,boss5b/idle_31,boss5b/idle_32,boss5b/idle_33,boss5b/idle_34,boss5b/sm_b_bite_1,boss5b/sm_b_bite_2,boss5b/sm_b_bite_3,boss5b/sm_b_bite_4,boss5b/sm_b_bite_5,boss5b/sm_b_bite_6,boss5b/sm_b_howl_1,boss5b/sm_b_howl_2,boss5b/sm_b_howl_3,boss5b/sm_b_howl_4,boss5b/sm_b_howl_5,boss5b/sm_b_howl_6,boss5b/sm_b_leap_1,boss5b/sm_b_leap_2,boss5b/sm_b_leap_3,boss5b/sm_b_leap_4,boss5b/sm_b_leap_5,boss5b/sm_b_leap_6,boss5b/sm_b_rage_1,boss5b/sm_b_rage_2,boss5b/sm_b_rage_3,boss5b/sm_b_rage_4,boss5b/sm_b_rage_5,boss5b/sm_b_rage_6,boss5b/sm_b_rush_1,boss5b/sm_b_rush_2,boss5b/sm_b_rush_3,boss5b/sm_b_rush_4,boss5b/sm_b_rush_5,boss5b/sm_b_rush_6,boss5b/sm_b_stomp_1,boss5b/sm_b_stomp_2,boss5b/sm_b_stomp_3,boss5b/sm_b_stomp_4,boss5b/sm_b_stomp_5,boss5b/sm_b_stomp_6,boss5b/sm_b_swipe_1,boss5b/sm_b_swipe_2,boss5b/sm_b_swipe_3,boss5b/sm_b_swipe_4,boss5b/sm_b_swipe_5,boss5b/sm_b_swipe_6,boss5b/sm_b_tail_1,boss5b/sm_b_tail_2,boss5b/sm_b_tail_3,boss5b/sm_b_tail_4,boss5b/sm_b_tail_5,boss5b/sm_b_tail_6,boss5b/u5_firedown,boss5b/u5_fireup,boss5b/u5_lowgather,boss5b/u5_raise1,boss5b/u5_raise2,boss5b/u5_raise3,boss5b/u5_raise4,boss5b/u5_raise5,boss5b/u5_raise6,boss5b/u5_recoil,boss5b/u5_spent,boss5b/u5_turn,boss5b/walk_01,boss5b/walk_02,boss5b/walk_03,boss5b/walk_04,boss5b/walk_05,boss5b/walk_06,boss5b/walk_07,boss5b/walk_08,boss5b/walk_09,boss5b/walk_10,boss5b/walk_11,boss5b/walk_12,boss5b/walk_13,boss5b/walk_14,boss5b/walk_15,boss5b/walk_16,boss5b/walk_17,boss5b/walk_18,boss5b/walk_19,boss5b/walk_20,boss5b/walk_21,boss5b/walk_22,boss5b/walk_23,boss5b/walk_24,boss6/01_idle1,boss6/02_idle2,boss6/03_walk1,boss6/04_walk2,boss6/05_walk3,boss6/06_walk4,boss6/07_windup,boss6/08_windup_thrust,boss6/09_slash,boss6/10_slash_rec,boss6/11_thrust,boss6/12_thrust_rec,boss6/13_sweep,boss6/14_cast,boss6/15_hurt,boss6/16_stagger,boss6/17_kneel,boss6/18_fall,boss6/19_lie,boss6/name,boss6/u6_break,boss6/u6_channel,fx/air,fx/b1lowgif,fx/b1tallgif,fx/b2cagegif,fx/b4auragif,fx/b4burstgif,fx/b4mergegif,fx/b4sealgif,fx/b4shattergif,fx/b5beamgif,fx/b5beamsolid,fx/b5gathergif,fx/b5raygif,fx/b5rebirthgif,fx/b5rockgif,fx/b5washgif,fx/boss1,fx/boss1fx2,fx/boss1ult,fx/boss1ult2,fx/boss2,fx/boss2bind,fx/boss2fx,fx/boss2intro,fx/boss2sw,fx/boss2ult,fx/boss2ult2,fx/boss3bfx,fx/boss3charge,fx/boss3fly,fx/boss3fx,fx/boss3intro,fx/boss3shadow,fx/boss3ult,fx/boss4fx,fx/boss4fx2,fx/boss4fx3,fx/boss4intro,fx/boss4ui,fx/boss4uis,fx/boss4ult,fx/boss4ult2,fx/boss4warn,fx/boss5beam,fx/boss5charge,fx/boss5flame,fx/boss5intro,fx/boss5morph,fx/boss5rubble,fx/boss5shadow,fx/boss5soul,fx/boss5white,fx/boss6fx,fx/campfire,fx/cue,fx/dir1,fx/dir2,fx/dir3,fx/dir4,fx/exec,fx/exec2,fx/exec_t1,fx/exec_t2,fx/flame,fx/gathergif,fx/heal_fx,fx/heavyhit,fx/heavyhitgif,fx/ink,fx/ink2,fx/land,fx/mark,fx/mc_charge,fx/meiyuefx,fx/peril_aura,fx/pips_a,fx/pips_b,fx/scene,fx/slash,fx/spark,fx/ult,fx/wolf,fx/wolf2,fx/xtz,fx/xtz_shield,fx/xtz_star,mc/01_idle1,mc/02_idle2,mc/03_run1,mc/04_run2,mc/05_run3,mc/06_run4,mc/07_jump,mc/08_fall,mc/09_slash1,mc/10_slash2,mc/11_thrust,mc/12_charge,mc/13_parry,mc/14_dash,mc/15_drink,mc/16_hurt,mc/17_slide,mc/18_plant,mc/19_rise,mc/20_s1a,mc/21_s1b,mc/22_s1c,mc/23_s2a,mc/24_s2b,mc/25_s2c,mc/26_t_a,mc/27_t_b,mc/28_t_c,mc/29_parry_a,mc/30_parry_b,mc/31_parry_c,mc/32_jump_a,mc/33_dash_a,mc/34_dash_b,mc/35_dash_c,mc/36_hurt_a,mc/37_hurt_b,mc/38_hv_a,mc/39_hv_b,mc/40_hv_c,mc/41_point_a,mc/42_point_b,mc/43_point_c,mc/idle_01,mc/idle_02,mc/idle_03,mc/idle_04,mc/idle_05,mc/idle_06,mc/idle_07,mc/idle_08,mc/idle_09,mc/idle_10,mc/idle_11,mc/idle_12,mc/idle_13,mc/idle_14,mc/idle_15,mc/idle_16,mc/idle_17,mc/idle_18,mc/idle_19,mc/idle_20,mc/idle_21,mc/idle_22,mc/idle_23,mc/idle_24,mc/run_01,mc/run_02,mc/run_03,mc/run_04,mc/run_05,mc/run_06,mc/run_07,mc/run_08,mc/run_09,mc/run_10,meiyue/01_float1,meiyue/02_float2,meiyue/03_chant_shield,meiyue/04_chant_heal,meiyue/05_petal,meiyue/06_hurt,meiyue/07_stun,meiyue/08_ult,meiyue/09_free,meiyue/10_depart,portrait/boss1,portrait/boss1_alt,portrait/boss2,portrait/boss2_alt,portrait/boss3,portrait/boss3_alt,portrait/boss4,portrait/boss4_alt,portrait/mochen,portrait/mochen_alt,portrait/shidi,portrait/shidi_alt,ui/clash_bar,ui/clash_medal".split(",")); /* v0.8.156 build.py 填入 assets 內全部 webp（"資料夾/檔名"） */
       const ASSET_DIRS = new Set([...ASSET_IMGS].map(s => s.split("/")[0]));
       /* v0.8.222 每個素材檔各自的版本（內容雜湊）：網址 assets/<路徑>?v=<該檔雜湊>，改一張圖只有那張網址會變；AFILES＝[路徑, 位元組] 給開頭預載算進度 */
       const AH = {}, AFILES = [];
-      "bg/arena1.webp:130216:9b2165,bg/arena1_25d_fg.webp:39074:7ed87f,bg/arena1_25d_floor.webp:29146:abcc56,bg/arena1_25d_mid.webp:65454:e86436,bg/arena1_25d_sky.webp:66364:aa5213,bg/arena1_fg.webp:163992:dcf379,bg/arena1_ground.webp:133208:36fda4,bg/arena1_sky.webp:30328:56192d,bg/arena2.webp:212946:19f9db,bg/arena2_25d_floor.webp:19572:36828d,bg/arena2_25d_mid.webp:81948:a7feaf,bg/arena2_25d_sky.webp:38888:5c06d6,bg/arena2_fg.webp:112280:2a0b11,bg/arena2_ground.webp:135384:9d6d42,bg/arena3.webp:276376:8d7969,bg/arena3_25d_floor.webp:30956:cbe39f,bg/arena3_25d_mid.webp:153720:ab27f8,bg/arena3_25d_sky.webp:23304:278192,bg/arena3_fg.webp:265436:b58c1f,bg/arena3_ground.webp:143126:d7030f,bg/arena4.webp:96320:fe1166,bg/arena4_25d_floor.webp:74068:d1720a,bg/arena4_25d_mid.webp:100646:754e01,bg/arena4_25d_sky.webp:49170:b6db65,bg/arena4_25d_spirit.webp:52306:143b9a,bg/arena4_fg.webp:170750:75aae3,bg/arena4_ground.webp:73080:0429a4,bg/arena5.webp:119030:e82e12,bg/arena5_25d_floor.webp:69688:a2d9af,bg/arena5_25d_mid.webp:106014:27e6a9,bg/arena5_25d_sky.webp:115062:551e4f,bg/arena5_fg.webp:93288:b887f7,bg/arena5_ground.webp:68912:99ada4,bg/arena6_25d_floor.webp:41214:699309,bg/arena6_25d_mid.webp:149222:16ccb7,bg/arena6_25d_sky.webp:157276:25afff,bg/arena6_fg.webp:76310:9a1dad,bg/camp.webp:141114:086f74,bg/hub_fire_base.webp:31162:2f9636,bg/hub_gate.webp:93774:4fdb45,bg/hub_gate_front.webp:9970:d0b40a,bg/hub_shimei_1.webp:28994:de5c31,bg/hub_shimei_2.webp:29056:32ae5b,bg/hub_shimei_3.webp:31352:cd985d,bg/hub_shimei_4.webp:29236:f66816,boss1/01_idle1.webp:32534:3ed705,boss1/02_idle2.webp:35294:90216f,boss1/03_walk1.webp:34038:9d26cd,boss1/04_walk2.webp:33620:58c85a,boss1/05_walk3.webp:33940:308faa,boss1/06_walk4.webp:35848:bc9a02,boss1/07_windup.webp:41260:bc1610,boss1/08_windup_thrust.webp:37578:51ff6f,boss1/09_slash.webp:47434:c1b805,boss1/10_slash_rec.webp:35428:3e9d94,boss1/11_thrust.webp:41726:f5e1c2,boss1/12_thrust_rec.webp:37618:1fb627,boss1/13_sweep.webp:44940:e53d7d,boss1/14_cast.webp:58954:d830ab,boss1/15_hurt.webp:31618:9ef45e,boss1/16_stagger.webp:35916:c36724,boss1/17_kneel.webp:34342:97def5,boss1/18_fall.webp:35666:fb99c6,boss1/19_lie.webp:25600:262a2a,boss1/20_jump.webp:39492:9ba568,boss1/21_fall.webp:43082:40df6e,boss1/22_land.webp:41552:200793,boss1/23_rise.webp:38992:b4ea0e,boss1/24_chop_wind.webp:41132:c67778,boss1/25_chop_hit.webp:48650:9da667,boss1/26_chop_rec.webp:40416:956ee2,boss1/27_thr_wind.webp:40262:63b50d,boss1/28_thr_hit.webp:39048:8e12de,boss1/29_thr_rec.webp:42638:5d0294,boss1/30_swp_wind.webp:41056:fa4bd2,boss1/31_swp_hit.webp:47266:32242e,boss1/32_swp_rec.webp:38106:45b645,boss1/33_leap_crouch.webp:43620:1b2cd0,boss1/34_leap_air.webp:42932:8ab00b,boss1/35_leap_land.webp:44658:79d110,boss1/36_tq_wind.webp:43336:125996,boss1/37_tq_hit.webp:44568:f1a6fc,boss1/38_tq_rec.webp:43264:2da1fa,boss1/39_cb_wind.webp:41322:c0b63f,boss1/40_cb_h1.webp:44116:69c0da,boss1/41_cb_h2.webp:42524:3730a4,boss1/42_cb_rec.webp:44160:c4797d,boss1/43_dl_hold.webp:41198:296717,boss1/44_dl_hit.webp:45504:6d6b67,boss1/45_tw_wind.webp:42930:1c7f40,boss1/46_tw_rel.webp:35396:2426fc,boss1/47_tw_catch.webp:40050:e60447,boss1/48_sp_wind.webp:36648:7914e2,boss1/49_sp_hit.webp:36774:9e21c7,boss1/50_sp_rec.webp:41182:e16c03,boss1/51_ch_wind.webp:38230:95beb5,boss1/52_ch_run.webp:37920:357027,boss1/53_ch_stop.webp:41510:698d4b,boss1/54_sh_vanish.webp:35202:6bbfc1,boss1/55_sh_strike.webp:41254:a1aed1,boss1/61_u_raise.webp:33998:6c46fa,boss1/62_u_pause.webp:35248:22ef77,boss1/63_u_stab.webp:35682:ade8d8,boss1/65_u_cross.webp:30328:ee6f6e,boss1/66_u_roar.webp:36582:ecabf0,boss1/67_u_rest.webp:34312:ed6599,boss1/68_u_pull.webp:37834:5101a5,boss1/idle_01.webp:30906:722a97,boss1/idle_02.webp:31184:cc480e,boss1/idle_03.webp:30952:3337fd,boss1/idle_04.webp:31080:f152a9,boss1/idle_05.webp:31006:20325f,boss1/idle_06.webp:31078:580eac,boss1/idle_07.webp:30626:969cc2,boss1/idle_08.webp:31068:384516,boss1/idle_09.webp:30662:ffd755,boss1/idle_10.webp:30688:7708c1,boss1/idle_11.webp:30394:563c4c,boss1/idle_12.webp:30782:0e1fa9,boss1/idle_13.webp:30676:8e2d83,boss1/idle_14.webp:30452:9232c1,boss1/idle_15.webp:29752:b28837,boss1/idle_16.webp:30444:0aa74c,boss1/idle_17.webp:30148:3698e4,boss1/idle_18.webp:29904:a04e44,boss1/idle_19.webp:30134:d88d60,boss1/idle_20.webp:30554:0b2cba,boss1/idle_21.webp:30062:496c03,boss1/idle_22.webp:30260:68d0f7,boss1/idle_23.webp:30262:d38f75,boss1/idle_24.webp:30092:f45970,boss1/idle_25.webp:29940:667703,boss1/idle_26.webp:29654:41ed68,boss1/idle_27.webp:29590:f5ffb7,boss1/idle_28.webp:30562:c3ec6a,boss1/idle_29.webp:30520:1c82ed,boss1/idle_30.webp:30496:3fc8ae,boss1/idle_31.webp:30204:ef2b4c,boss1/idle_32.webp:30634:dc3a96,boss1/idle_33.webp:30222:88b18e,boss1/idle_34.webp:30614:1eccc3,boss1/name.webp:52462:ed952e,boss1/walk_01.webp:24338:a9771b,boss1/walk_02.webp:24146:d52aa2,boss1/walk_03.webp:25896:0b2bc3,boss1/walk_04.webp:26500:df51ef,boss1/walk_05.webp:26140:f2f5a4,boss1/walk_06.webp:23930:75362d,boss1/walk_07.webp:24434:34186b,boss1/walk_08.webp:24882:3aa392,boss1/walk_09.webp:26070:3a844a,boss1/walk_10.webp:23804:26fa01,boss1/walk_11.webp:24824:9f6949,boss1/walk_12.webp:24892:b0bd59,boss2/01_idle1.webp:30400:96bedd,boss2/02_idle2.webp:37606:3089fd,boss2/03_walk1.webp:29952:e9f7fc,boss2/04_walk2.webp:24328:b10f11,boss2/05_walk3.webp:28242:cc664b,boss2/06_walk4.webp:30662:8f4b26,boss2/07_windup.webp:43018:41fee4,boss2/08_windup_thrust.webp:41720:63dc8f,boss2/09_slash.webp:46340:a0e834,boss2/10_slash_rec.webp:46204:8b8e47,boss2/11_thrust.webp:42936:e90dfc,boss2/12_thrust_rec.webp:30462:13615d,boss2/13_sweep.webp:48964:1f1de7,boss2/14_cast.webp:58500:b42e8b,boss2/15_hurt.webp:43240:3f19b5,boss2/16_stagger.webp:32128:6000d7,boss2/17_kneel.webp:24570:e12815,boss2/18_fall.webp:29190:02a76c,boss2/19_lie.webp:18778:c1b68f,boss2/20_fan_wind.webp:42848:f134f2,boss2/21_fan_hit.webp:49984:4e0c48,boss2/22_fan_rec.webp:32880:57f5d1,boss2/23_thr_wind.webp:48486:83324f,boss2/24_thr_hit.webp:54844:88c7a3,boss2/25_thr_rec.webp:35896:6c9d05,boss2/26_swp_wind.webp:44780:0a312e,boss2/27_swp_hit.webp:48014:e711d8,boss2/28_swp_rec.webp:34274:889dc2,boss2/29_cast_wind.webp:36418:6a9692,boss2/30_cast_hit.webp:42730:889da6,boss2/31_cast_rec.webp:35018:aaf768,boss2/32_tp_wind.webp:30266:e6b0e5,boss2/33_tp_hit.webp:44166:7f9092,boss2/34_tp_rec.webp:31590:c74c87,boss2/35_fs_wind.webp:38292:fdc1c0,boss2/36_fs_1.webp:40138:82ca96,boss2/37_fs_2.webp:41112:0837bb,boss2/38_fs_3.webp:38724:4a9b8d,boss2/39_fs_rec.webp:25592:28b31b,boss2/40_sky_cast.webp:35554:0a0992,boss2/41_zone_wind.webp:46176:d756e9,boss2/42_zone_hit.webp:38322:26b627,boss2/43_zone_rec.webp:29980:62171c,boss2/44_grab_tell.webp:48558:6ed399,boss2/45_grab_hit.webp:49080:82c58c,boss2/46_grab_rec.webp:33346:e6462e,boss2/47_mir_wind.webp:30946:ee0d55,boss2/48_mir_spin.webp:53882:d1db18,boss2/49_mir_rec.webp:34522:8cfaaf,boss2/50_tc_back.webp:38854:6fa2ed,boss2/51_tc_low.webp:48486:d1a717,boss2/52_tc_rec.webp:41734:1b2d15,boss2/61_u_rise.webp:34366:afd745,boss2/62_u_summon.webp:40666:df55de,boss2/63_u_rain.webp:40190:eb2e00,boss2/64_u_gather.webp:36936:87c794,boss2/65_u_launch.webp:36934:4e2154,boss2/66_u_struck.webp:46756:aa2620,boss2/67_u_rest.webp:27354:8c08ad,boss2/68_u_recover.webp:27958:e2b9f6,boss2/idle_01.webp:32226:bb2e51,boss2/idle_02.webp:32522:10d893,boss2/idle_03.webp:31474:799d4d,boss2/idle_04.webp:31930:0433ff,boss2/idle_05.webp:31386:44a40a,boss2/idle_06.webp:30832:58eaaf,boss2/idle_07.webp:29990:26b18a,boss2/idle_08.webp:29232:f9d819,boss2/idle_09.webp:27532:0df8e7,boss2/idle_10.webp:26542:4243f2,boss2/idle_11.webp:25518:9c358c,boss2/idle_12.webp:25632:955a9c,boss2/idle_13.webp:25314:b99a35,boss2/idle_14.webp:25632:955a9c,boss2/idle_15.webp:25518:9c358c,boss2/idle_16.webp:26542:4243f2,boss2/idle_17.webp:27532:0df8e7,boss2/idle_18.webp:29232:f9d819,boss2/idle_19.webp:29990:26b18a,boss2/idle_20.webp:30832:58eaaf,boss2/idle_21.webp:31386:44a40a,boss2/idle_22.webp:31930:0433ff,boss2/idle_23.webp:31474:799d4d,boss2/idle_24.webp:32522:10d893,boss2/name.webp:23764:4af0fa,boss2/walk_01.webp:25678:a8e004,boss2/walk_02.webp:26502:5166c9,boss2/walk_03.webp:28566:e681e3,boss2/walk_04.webp:28284:86f478,boss2/walk_05.webp:28106:da5aab,boss2/walk_06.webp:25650:4dcf04,boss2/walk_07.webp:25254:c73454,boss2/walk_08.webp:26114:02bc63,boss2/walk_09.webp:27342:40b6b0,boss2/walk_10.webp:27474:4676d0,boss2/walk_11.webp:27356:530778,boss2/walk_12.webp:25738:f10c32,boss3/01_idle1.webp:55526:c45e5b,boss3/02_idle2.webp:47512:a36791,boss3/03_walk1.webp:50912:6a0220,boss3/04_walk2.webp:46848:103802,boss3/05_walk3.webp:53700:34ff0c,boss3/06_walk4.webp:48842:7240f2,boss3/07_windup.webp:53898:3510c0,boss3/08_windup_thrust.webp:55004:693108,boss3/09_slash.webp:63036:310a5f,boss3/10_slash_rec.webp:50954:20df5b,boss3/11_thrust.webp:54628:b06793,boss3/12_thrust_rec.webp:48858:48e230,boss3/13_sweep.webp:47106:047ee3,boss3/14_cast.webp:49738:bed560,boss3/15_hurt.webp:53494:d964d0,boss3/16_stagger.webp:41482:d387db,boss3/17_kneel.webp:29056:330456,boss3/18_fall.webp:42100:80dbec,boss3/19_lie.webp:25340:b1623a,boss3/20_hs_wind.webp:57008:310372,boss3/21_hs_hit.webp:57930:776900,boss3/22_hs_rec.webp:56548:0e6055,boss3/23_x_wind.webp:54806:b157e1,boss3/24_x_hold.webp:56464:2694db,boss3/25_x_hit.webp:57746:38fe55,boss3/26_spin_wind.webp:62590:f51862,boss3/27_spin_hit.webp:57318:c80559,boss3/28_spin_rec.webp:55498:79fd39,boss3/29_dash_wind.webp:53412:caf919,boss3/30_dash_hit.webp:55102:cdf751,boss3/31_dash_rec.webp:54706:4841cf,boss3/32_low_wind.webp:54360:cfe54f,boss3/33_low_hit.webp:52034:f4b1e7,boss3/34_low_rec.webp:57636:cca033,boss3/35_draw_a.webp:47706:722e1a,boss3/61_ua_guard.webp:41174:16fc37,boss3/66_ua_pant.webp:40594:0b5340,boss3/67_ua_recoil.webp:46098:356f79,boss3/74_ua_r1.webp:51958:349bf6,boss3/75_ua_r2.webp:46730:4bbdc4,boss3/77_ua_x.webp:51954:f580fb,boss3/idle_01.webp:56832:81f74f,boss3/idle_02.webp:56234:f88bbc,boss3/idle_03.webp:55900:c3ffa9,boss3/idle_04.webp:55972:24055e,boss3/idle_05.webp:55564:4f268d,boss3/idle_06.webp:55142:53fdb8,boss3/idle_07.webp:55034:6332ee,boss3/idle_08.webp:54600:112b38,boss3/idle_09.webp:54496:d5b096,boss3/idle_10.webp:54418:b2f544,boss3/idle_11.webp:54062:df42cc,boss3/idle_12.webp:54286:ba5afd,boss3/idle_13.webp:54078:72db3f,boss3/idle_14.webp:54330:6c3732,boss3/idle_15.webp:54440:d85895,boss3/idle_16.webp:55278:060741,boss3/idle_17.webp:55098:49a38c,boss3/idle_18.webp:54702:f538df,boss3/idle_19.webp:53880:83c84c,boss3/idle_20.webp:51306:bec6fb,boss3/idle_21.webp:51014:983e3b,boss3/idle_22.webp:51426:c32471,boss3/idle_23.webp:49562:f4a7f7,boss3/idle_24.webp:47602:0678d5,boss3/idle_25.webp:47596:e6a954,boss3/idle_26.webp:46882:1af36e,boss3/idle_27.webp:46614:722db2,boss3/idle_28.webp:46074:6bee7e,boss3/idle_29.webp:47042:82c493,boss3/idle_30.webp:47504:ddd735,boss3/idle_31.webp:48536:806d14,boss3/idle_32.webp:49670:3f4007,boss3/idle_33.webp:50528:6bf4ab,boss3/idle_34.webp:55672:9f3a89,boss3/idle_35.webp:55940:ffd695,boss3/idle_36.webp:55822:6a2925,boss3/idle_37.webp:55434:4a8f04,boss3/idle_38.webp:55894:e32123,boss3/name.webp:30794:3ebfb1,boss3/ua2_wind2.webp:51528:0f9381,boss3/us1_strike1.webp:49692:3c94ed,boss3/us2_strike2.webp:52058:6cfffe,boss3/us3_strike3.webp:47992:2d5a0d,boss3/us4_strike4.webp:49392:8baba2,boss3/us5_crouch.webp:47978:e9c683,boss3/us6_back.webp:54220:dd59e0,boss3/us7_dive.webp:52790:bb082b,boss3/us8_land.webp:54658:3a5010,boss3/walk_01.webp:44420:080411,boss3/walk_02.webp:44498:91b1f7,boss3/walk_03.webp:44126:417e3d,boss3/walk_04.webp:46160:14e1f1,boss3/walk_05.webp:47820:323f17,boss3/walk_06.webp:51258:cfb730,boss3/walk_07.webp:52028:997d76,boss3/walk_08.webp:53014:bef61f,boss3/walk_09.webp:52566:e1dda4,boss3/walk_10.webp:48250:088097,boss3/walk_11.webp:44040:7b434d,boss3/walk_12.webp:43804:957df7,boss3b/01_idle1.webp:48772:f31b79,boss3b/02_idle2.webp:49856:2ac546,boss3b/03_walk1.webp:48090:3b36cb,boss3b/04_walk2.webp:43600:6aa0ef,boss3b/05_walk3.webp:43796:443d98,boss3b/06_walk4.webp:44230:f2a63d,boss3b/07_windup.webp:50812:19cd49,boss3b/08_windup_thrust.webp:49574:c19827,boss3b/09_slash.webp:54488:d4379b,boss3b/10_slash_rec.webp:47780:5c4b9d,boss3b/11_thrust.webp:49148:ab1aac,boss3b/12_thrust_rec.webp:45618:970c13,boss3b/13_sweep.webp:54608:4a84a3,boss3b/14_cast.webp:47088:037330,boss3b/15_hurt.webp:51124:d3f410,boss3b/16_stagger.webp:47384:928242,boss3b/17_kneel.webp:29056:330456,boss3b/18_fall.webp:42100:80dbec,boss3b/19_lie.webp:25340:b1623a,boss3b/20_slam_wind.webp:49020:743dd7,boss3b/21_slam_hit.webp:45972:6e779d,boss3b/22_slam_rec.webp:45698:08d61a,boss3b/23_plunge_jump.webp:51504:00c2a8,boss3b/24_plunge_hit.webp:42638:c0de53,boss3b/25_plunge_rec.webp:38468:5de680,boss3b/26_charge_wind.webp:52156:4d36ed,boss3b/27_charge_hit.webp:48316:acd2f5,boss3b/28_charge_rec.webp:47870:0a589c,boss3b/29_sweep_wind.webp:50444:c5c265,boss3b/30_sweep_hit.webp:50774:219771,boss3b/31_sweep_rec.webp:54378:81560d,boss3b/35_draw_a.webp:47706:722e1a,boss3b/36_draw_b.webp:47268:560b9e,boss3b/37_draw_c.webp:51466:0e2872,boss3b/hs1_wind.webp:54212:6c48bb,boss3b/hs3_hit.webp:49534:34b703,boss3b/idle_01.webp:41928:53b205,boss3b/idle_02.webp:40748:4219a9,boss3b/idle_03.webp:40680:dd0adf,boss3b/idle_04.webp:40586:f5141b,boss3b/idle_05.webp:41130:c514d9,boss3b/idle_06.webp:40836:a256c9,boss3b/idle_07.webp:41400:fb08f0,boss3b/idle_08.webp:40846:98bd46,boss3b/idle_09.webp:41594:29e254,boss3b/idle_10.webp:41414:cca11f,boss3b/idle_11.webp:44014:c67a57,boss3b/idle_12.webp:43730:28cffa,boss3b/idle_13.webp:43240:6ff9f5,boss3b/idle_14.webp:43054:e376cb,boss3b/idle_15.webp:42906:3a77a9,boss3b/idle_16.webp:42092:96666e,boss3b/idle_17.webp:42138:a59462,boss3b/idle_18.webp:41864:c105a6,boss3b/idle_19.webp:42138:a59462,boss3b/idle_20.webp:42092:96666e,boss3b/idle_21.webp:42906:3a77a9,boss3b/idle_22.webp:43054:e376cb,boss3b/idle_23.webp:43240:6ff9f5,boss3b/idle_24.webp:43730:28cffa,boss3b/idle_25.webp:44014:c67a57,boss3b/idle_26.webp:41414:cca11f,boss3b/idle_27.webp:41594:29e254,boss3b/idle_28.webp:40846:98bd46,boss3b/idle_29.webp:41400:fb08f0,boss3b/idle_30.webp:40836:a256c9,boss3b/idle_31.webp:41130:c514d9,boss3b/idle_32.webp:40586:f5141b,boss3b/idle_33.webp:40680:dd0adf,boss3b/idle_34.webp:40748:4219a9,boss3b/qj1_dash.webp:51924:049362,boss3b/qj2_stop.webp:49772:bef5b6,boss3b/qj3_raise.webp:39442:9f60c5,boss3b/qj4_peak.webp:41502:6750c9,boss3b/qj5_cleave.webp:42612:c88318,boss3b/qj6_after.webp:42462:1b140f,boss3b/uc8_command.webp:53084:2d5d99,boss3b/walk_01.webp:42144:d381c2,boss3b/walk_02.webp:41598:ec6061,boss3b/walk_03.webp:41740:83c994,boss3b/walk_04.webp:40056:05f018,boss3b/walk_05.webp:40758:43438e,boss3b/walk_06.webp:42966:28570d,boss3b/walk_07.webp:42880:d9a6dc,boss3b/walk_08.webp:43852:d45186,boss3b/walk_09.webp:43306:755148,boss3b/walk_10.webp:40226:8700c0,boss3b/walk_11.webp:39404:d3adbc,boss3b/walk_12.webp:40380:7fdff2,boss4/fs11.webp:7082:a484a8,boss4/fs12.webp:8088:9721ac,boss4/fs14.webp:8146:0b501d,boss4/fs21.webp:9254:cbf5c8,boss4/fs22.webp:10152:4cdf27,boss4/fs24.webp:8050:ee0934,boss4/fs31.webp:11302:c57ff8,boss4/fs32.webp:12212:b439d3,boss4/fs34.webp:8766:660d42,boss4/fs41.webp:10700:55d123,boss4/fs42.webp:8512:653566,boss4/fs44.webp:7926:18d08b,boss4/ls1.webp:10964:98c0d0,boss4/ls2.webp:12702:bee2df,boss4/ls3.webp:12078:e2fc47,boss4/ls4.webp:8140:f13474,boss4/name.webp:56698:7ca9de,boss4/rs1.webp:11882:a4b7c1,boss4/rs2.webp:13790:890caa,boss4/rs3.webp:12758:eefa87,boss4/rs4.webp:9452:32606d,boss4/sw1.webp:22744:f94b9d,boss4/sw2.webp:32872:04ba47,boss4/sw3.webp:29128:861dc7,boss4s/01_idle1.webp:37854:7ee3f9,boss4s/02_idle2.webp:38340:33ca53,boss4s/03_walk1.webp:38718:e76192,boss4s/04_walk2.webp:41970:0686e4,boss4s/05_walk3.webp:38718:e76192,boss4s/06_walk4.webp:41970:0686e4,boss4s/07_windup.webp:45672:f26a2f,boss4s/08_windup_thrust.webp:44316:a1eeaa,boss4s/09_slash.webp:44418:ff720e,boss4s/10_slash_rec.webp:40064:2fb48a,boss4s/11_thrust.webp:43298:4dca2c,boss4s/12_thrust_rec.webp:38312:2aed58,boss4s/13_sweep.webp:41830:f96f6c,boss4s/13r_sweep_rec.webp:46292:c20eea,boss4s/14_cast.webp:41790:94740f,boss4s/15_hurt.webp:36652:eab425,boss4s/16_stagger.webp:45366:b31aae,boss4s/17_kneel.webp:36964:7b2356,boss4s/18_fall.webp:53516:c5dcab,boss4s/19_lie.webp:29922:1e4694,boss4s/20_spin_wind.webp:49496:8bc72c,boss4s/21_spin_hit.webp:47332:6f347d,boss4s/21b_spin_back.webp:50324:309d59,boss4s/21c_spin_end.webp:52232:0ffc4c,boss4s/22_sweep_wind.webp:31982:3d428c,boss4s/23_fly_launch.webp:42982:06cf77,boss4s/23r_fly_rec.webp:39178:0871b3,boss4s/24_rain_wind.webp:39532:369b9e,boss4s/24a_rain_cmd.webp:58058:d770d4,boss4s/25_spin_rec.webp:37550:a4ce39,boss4s/51_desc_a.webp:33802:0cb29f,boss4s/52_desc_b.webp:37370:17e1f1,boss4s/53_desc_c.webp:43542:ca68c7,boss4s/54_desc_d.webp:36844:17aafe,boss4s/idle_01.webp:35338:d34bd7,boss4s/idle_02.webp:35018:6886a4,boss4s/idle_03.webp:35064:7f4644,boss4s/idle_04.webp:36054:6d8d66,boss4s/idle_05.webp:37004:b8ef5c,boss4s/idle_06.webp:35322:fc0a62,boss4s/idle_07.webp:35390:0f9aae,boss4s/idle_08.webp:35458:3f0f99,boss4s/idle_09.webp:36696:d0e425,boss4s/idle_10.webp:35974:9687aa,boss4s/idle_11.webp:35954:21ffb1,boss4s/idle_12.webp:36504:f35919,boss4s/idle_13.webp:37042:5836d4,boss4s/idle_14.webp:36926:ac1dbe,boss4s/idle_15.webp:36996:e4198b,boss4s/idle_16.webp:37556:497885,boss4s/idle_17.webp:37960:328902,boss4s/idle_18.webp:38320:48375b,boss4s/idle_19.webp:38366:19b59a,boss4s/idle_20.webp:38492:d064c6,boss4s/idle_21.webp:38896:a183f2,boss4s/idle_22.webp:38866:988413,boss4s/idle_23.webp:38940:321638,boss4s/idle_24.webp:38772:feb43b,boss4s/idle_25.webp:38370:8e2dce,boss4s/idle_26.webp:37840:4a78e4,boss4s/idle_27.webp:37778:328d9f,boss4s/idle_28.webp:37470:5a302c,boss4s/idle_29.webp:37160:916a3b,boss4s/idle_30.webp:36228:3ebf08,boss4s/idle_31.webp:35988:146ea0,boss4s/idle_32.webp:35926:bde9e9,boss4s/idle_33.webp:35746:2e9892,boss4s/idle_34.webp:35370:e47f42,boss4s/u1_summon.webp:50570:ec84bc,boss4s/u2_point.webp:54122:102f96,boss4s/u3_back.webp:49884:0ad40d,boss4s/u4_gather.webp:42346:0f0f94,boss4s/u5_swingw.webp:53452:497cd3,boss4s/u6_swing.webp:51604:9b6371,boss4s/u7_follow.webp:43906:3a94c3,boss4s/u8_reraise.webp:57122:33305a,boss5/01_idle1.webp:22136:bf27ee,boss5/02_idle2.webp:22974:53cdaf,boss5/03_walk1.webp:23148:ba8d0b,boss5/04_walk2.webp:21670:e1e618,boss5/05_walk3.webp:23268:0c2311,boss5/06_walk4.webp:22220:56f9f1,boss5/07_windup.webp:22982:5e3619,boss5/08_windup_thrust.webp:23134:e7a04b,boss5/09_slash.webp:23238:41e50f,boss5/10_slash_rec.webp:23808:2c5b24,boss5/11_thrust.webp:21744:f0e22b,boss5/12_thrust_rec.webp:23800:241032,boss5/13_sweep.webp:28434:e88506,boss5/14_cast.webp:26304:0c1641,boss5/15_hurt.webp:24054:66bcbd,boss5/16_stagger.webp:26810:a7ec68,boss5/17_kneel.webp:23046:57fa0e,boss5/18_fall.webp:23916:c42721,boss5/19_lie.webp:16780:0e46c3,boss5/20_bite_crouch.webp:17720:0d94a5,boss5/23_pounce_fly.webp:20448:f58375,boss5/43_sb_rec.webp:21248:d67a93,boss5/48_sp_coil.webp:23188:69dee2,boss5/49_sp_rise.webp:21718:f27396,boss5/50_sp_dive.webp:23864:450fb5,boss5/51_sp_land.webp:23476:1ecd37,boss5/53_sr_dart.webp:17964:118516,boss5/54_sr_skid.webp:23216:43837f,boss5/59_s_howl.webp:25208:b14e8b,boss5/name.webp:47628:748c86,boss5/sm_s_bite2_1.webp:23528:1c7c87,boss5/sm_s_bite2_2.webp:23318:37c18b,boss5/sm_s_bite2_3.webp:24402:d607b8,boss5/sm_s_bite2_4.webp:23748:684edd,boss5/sm_s_bite2_5.webp:25276:d9f22b,boss5/sm_s_bite2_6.webp:21058:a477ad,boss5/sm_s_bite_1.webp:23144:e27bc3,boss5/sm_s_bite_2.webp:24356:0c73f5,boss5/sm_s_bite_3.webp:25218:082fcd,boss5/sm_s_bite_4.webp:24032:3c88d3,boss5/sm_s_bite_5.webp:26376:a40bac,boss5/sm_s_bite_6.webp:23602:1b4b5b,boss5/sm_s_claw3_1.webp:28824:559f90,boss5/sm_s_claw3_2.webp:27570:6a86ff,boss5/sm_s_claw3_3.webp:26232:c6be8f,boss5/sm_s_claw3_4.webp:26028:67ed2b,boss5/sm_s_claw3_5.webp:30482:70290b,boss5/sm_s_claw3_6.webp:27238:70bd95,boss5/sm_s_pounce_1.webp:24980:eb2b48,boss5/sm_s_pounce_2.webp:25340:94d242,boss5/sm_s_pounce_3.webp:25110:655a1a,boss5/sm_s_pounce_4.webp:26466:145aa9,boss5/sm_s_pounce_5.webp:25894:8d040c,boss5/sm_s_pounce_6.webp:28076:1be659,boss5/sm_s_rage_1.webp:26646:27a10c,boss5/sm_s_rage_2.webp:27100:aefd5d,boss5/sm_s_rage_3.webp:25946:eafdc0,boss5/sm_s_rage_4.webp:23712:e6af02,boss5/sm_s_rage_5.webp:24970:539a97,boss5/sm_s_rage_6.webp:23556:8785ec,boss5/sm_s_rush_1.webp:25108:d97952,boss5/sm_s_rush_2.webp:25266:496ea6,boss5/sm_s_rush_3.webp:24254:59d8a3,boss5/sm_s_rush_4.webp:20960:18e0fe,boss5/sm_s_rush_5.webp:26664:b2d92a,boss5/sm_s_rush_6.webp:25132:2c7ccb,boss5/sm_s_shadow_1.webp:23736:0640d6,boss5/sm_s_shadow_2.webp:25612:bfd104,boss5/sm_s_shadow_3.webp:25252:b019db,boss5/sm_s_shadow_4.webp:24694:a33143,boss5/sm_s_shadow_5.webp:24228:7fd718,boss5/sm_s_shadow_6.webp:25086:f0d093,boss5/sm_s_tail_1.webp:25898:3d84f7,boss5/sm_s_tail_2.webp:27930:c62ee1,boss5/sm_s_tail_3.webp:25690:e4cba7,boss5/sm_s_tail_4.webp:28588:cd118e,boss5/sm_s_tail_5.webp:26440:665647,boss5/sm_s_tail_6.webp:26056:492d33,boss5/u5_crash.webp:20884:3f8760,boss5/u5_dive.webp:21290:8c03e7,boss5/u5_hover.webp:25392:00fe09,boss5/u5_knock.webp:25428:33dbee,boss5/walk_01.webp:18360:a28a88,boss5/walk_02.webp:18202:04695b,boss5/walk_03.webp:17922:067e6f,boss5/walk_04.webp:16920:bcefab,boss5/walk_05.webp:17926:ecf0dd,boss5/walk_06.webp:17520:16dd75,boss5/walk_07.webp:18340:1b793b,boss5/walk_08.webp:18716:d3512d,boss5/walk_09.webp:18084:fb94a9,boss5/walk_10.webp:16918:bef959,boss5/walk_11.webp:17522:c758a7,boss5/walk_12.webp:18352:844e49,boss5b/01_idle1.webp:49626:257694,boss5b/02_idle2.webp:50384:8a49e8,boss5b/03_walk1.webp:50466:6bd12e,boss5b/04_walk2.webp:50116:be8c55,boss5b/05_walk3.webp:49862:363499,boss5b/06_walk4.webp:50230:d0efca,boss5b/07_windup.webp:48910:ade633,boss5b/08_windup_thrust.webp:49722:c13574,boss5b/09_slash.webp:54780:edb786,boss5b/10_slash_rec.webp:50412:47aeaa,boss5b/11_thrust.webp:52454:95e5c4,boss5b/12_thrust_rec.webp:52428:2cb05c,boss5b/13_sweep.webp:59570:067028,boss5b/14_cast.webp:44510:06e90e,boss5b/15_hurt.webp:45560:877d7a,boss5b/16_stagger.webp:48300:c315ab,boss5b/17_kneel.webp:43656:750fa0,boss5b/18_fall.webp:47086:5bce63,boss5b/19_lie.webp:31016:b080b4,boss5b/43_bw_rec.webp:47608:3c5e50,boss5b/47_bs_rec.webp:42878:c6c1ea,boss5b/56_b_howl.webp:49350:af7bdf,boss5b/57_b_summon.webp:48282:3f5a06,boss5b/63_br_rec.webp:48684:9aa1c2,boss5b/64_br_deep.webp:43138:cae2af,boss5b/65_br_g1.webp:48116:9e8ca6,boss5b/66_br_g2.webp:48438:c13c01,boss5b/67_br_coil2.webp:52228:f164a6,boss5b/68_br_lunge.webp:66008:7d1b32,boss5b/69_br_fire2.webp:69462:0df88c,boss5b/idle_01.webp:44134:61f51c,boss5b/idle_02.webp:43728:3f32fa,boss5b/idle_03.webp:43962:6c4801,boss5b/idle_04.webp:43930:90e09f,boss5b/idle_05.webp:44160:bcc463,boss5b/idle_06.webp:43888:4257b3,boss5b/idle_07.webp:44166:df579f,boss5b/idle_08.webp:43764:ffe865,boss5b/idle_09.webp:43970:75332a,boss5b/idle_10.webp:43676:cef556,boss5b/idle_11.webp:43514:462d88,boss5b/idle_12.webp:43542:89bc98,boss5b/idle_13.webp:43720:4f0fd3,boss5b/idle_14.webp:43448:ad051f,boss5b/idle_15.webp:43646:a2a610,boss5b/idle_16.webp:43400:6a42b5,boss5b/idle_17.webp:43526:991c79,boss5b/idle_18.webp:43292:0af9ba,boss5b/idle_19.webp:42810:ad57ac,boss5b/idle_20.webp:43012:db7f83,boss5b/idle_21.webp:43198:9df0ca,boss5b/idle_22.webp:43486:0c4cc9,boss5b/idle_23.webp:43500:1f7d35,boss5b/idle_24.webp:43588:97a14d,boss5b/idle_25.webp:43660:b5905b,boss5b/idle_26.webp:43212:8f1e50,boss5b/idle_27.webp:43766:371834,boss5b/idle_28.webp:43448:e37218,boss5b/idle_29.webp:43466:af60ca,boss5b/idle_30.webp:43246:a17d1a,boss5b/idle_31.webp:43248:da9a2b,boss5b/idle_32.webp:43290:7c71b1,boss5b/idle_33.webp:42814:d2e7cd,boss5b/idle_34.webp:43108:0d7e75,boss5b/sm_b_bite_1.webp:52082:3efcb5,boss5b/sm_b_bite_2.webp:51416:6daffa,boss5b/sm_b_bite_3.webp:54848:b41741,boss5b/sm_b_bite_4.webp:51126:e44f66,boss5b/sm_b_bite_5.webp:51496:5fb865,boss5b/sm_b_bite_6.webp:51434:d1137c,boss5b/sm_b_howl_1.webp:55320:abce39,boss5b/sm_b_howl_2.webp:56190:3c7535,boss5b/sm_b_howl_3.webp:57586:ac3132,boss5b/sm_b_howl_4.webp:60736:81cc54,boss5b/sm_b_howl_5.webp:59238:a61a07,boss5b/sm_b_howl_6.webp:54634:cb831f,boss5b/sm_b_leap_1.webp:48016:b0230c,boss5b/sm_b_leap_2.webp:49068:246fe6,boss5b/sm_b_leap_3.webp:55670:77f443,boss5b/sm_b_leap_4.webp:52136:8bc18e,boss5b/sm_b_leap_5.webp:49878:3c953b,boss5b/sm_b_leap_6.webp:48566:8a5d52,boss5b/sm_b_rage_1.webp:70580:925068,boss5b/sm_b_rage_2.webp:66686:f890d6,boss5b/sm_b_rage_3.webp:66742:869966,boss5b/sm_b_rage_4.webp:60642:d30d8f,boss5b/sm_b_rage_5.webp:58126:331c25,boss5b/sm_b_rage_6.webp:58376:925683,boss5b/sm_b_rush_1.webp:48292:8bb8aa,boss5b/sm_b_rush_2.webp:51554:0a415a,boss5b/sm_b_rush_3.webp:46952:ea8e05,boss5b/sm_b_rush_4.webp:46626:37a686,boss5b/sm_b_rush_5.webp:50360:944707,boss5b/sm_b_rush_6.webp:51462:ad8955,boss5b/sm_b_stomp_1.webp:48408:5d7632,boss5b/sm_b_stomp_2.webp:45280:2aad88,boss5b/sm_b_stomp_3.webp:48928:fe16b1,boss5b/sm_b_stomp_4.webp:52722:36823e,boss5b/sm_b_stomp_5.webp:47818:df35e3,boss5b/sm_b_stomp_6.webp:48436:15d9cb,boss5b/sm_b_swipe_1.webp:52434:2ffba1,boss5b/sm_b_swipe_2.webp:54194:ee57da,boss5b/sm_b_swipe_3.webp:52342:3d888f,boss5b/sm_b_swipe_4.webp:52792:0fcd13,boss5b/sm_b_swipe_5.webp:52916:079245,boss5b/sm_b_swipe_6.webp:53072:0ad75f,boss5b/sm_b_tail_1.webp:48508:85582c,boss5b/sm_b_tail_2.webp:51816:1fad48,boss5b/sm_b_tail_3.webp:47308:f4b7e0,boss5b/sm_b_tail_4.webp:52934:808a0c,boss5b/sm_b_tail_5.webp:52592:510a61,boss5b/sm_b_tail_6.webp:52780:937562,boss5b/u5_firedown.webp:60602:677263,boss5b/u5_fireup.webp:57114:db5a6b,boss5b/u5_lowgather.webp:54958:7a39f5,boss5b/u5_raise1.webp:50920:4f0210,boss5b/u5_raise2.webp:50948:f21699,boss5b/u5_raise3.webp:51362:6ac266,boss5b/u5_raise4.webp:50878:8a951c,boss5b/u5_raise5.webp:51836:249bfd,boss5b/u5_raise6.webp:52438:01e21e,boss5b/u5_recoil.webp:57632:66c6ce,boss5b/u5_spent.webp:54608:476b60,boss5b/u5_turn.webp:59824:377907,boss5b/walk_01.webp:40416:5f3cd0,boss5b/walk_02.webp:42670:f357c4,boss5b/walk_03.webp:42430:4ea52f,boss5b/walk_04.webp:40496:783a98,boss5b/walk_05.webp:40344:9c235d,boss5b/walk_06.webp:40796:ae375a,boss5b/walk_07.webp:41964:59b615,boss5b/walk_08.webp:42570:ee567d,boss5b/walk_09.webp:41646:26d48c,boss5b/walk_10.webp:42860:dbe0e0,boss5b/walk_11.webp:43236:4720da,boss5b/walk_12.webp:41720:6c036a,boss5b/walk_13.webp:40946:8c4f4a,boss5b/walk_14.webp:42164:0a4076,boss5b/walk_15.webp:41300:5157f0,boss5b/walk_16.webp:42240:c54f3d,boss5b/walk_17.webp:40470:332f31,boss5b/walk_18.webp:39866:473c89,boss5b/walk_19.webp:38690:9528b5,boss5b/walk_20.webp:42826:2424c9,boss5b/walk_21.webp:43234:807b3c,boss5b/walk_22.webp:42394:6d95e3,boss5b/walk_23.webp:40984:d2f9b0,boss5b/walk_24.webp:40122:f35005,boss6/01_idle1.webp:49722:8527a7,boss6/02_idle2.webp:44514:d337d8,boss6/03_walk1.webp:41644:4f7b10,boss6/04_walk2.webp:40216:e6d229,boss6/05_walk3.webp:41018:f8e61e,boss6/06_walk4.webp:34930:e16b87,boss6/07_windup.webp:57676:ba4ac5,boss6/08_windup_thrust.webp:47060:50ad4f,boss6/09_slash.webp:51376:b752ec,boss6/10_slash_rec.webp:48344:d94495,boss6/11_thrust.webp:50514:272abb,boss6/12_thrust_rec.webp:46370:0365bc,boss6/13_sweep.webp:50382:0940c8,boss6/14_cast.webp:52394:cc7267,boss6/15_hurt.webp:49004:2e00c3,boss6/16_stagger.webp:37882:a5566a,boss6/17_kneel.webp:29946:2617a0,boss6/18_fall.webp:23120:076d9e,boss6/19_lie.webp:17870:d306dd,boss6/name.webp:49814:51f71f,boss6/u6_break.webp:58958:34023d,boss6/u6_channel.webp:48782:3155cc,fx/air.webp:46032:529962,fx/b1lowgif.webp:148878:4c8105,fx/b1tallgif.webp:192816:ccbe74,fx/b2cagegif.webp:91656:4ce9a0,fx/b4auragif.webp:128062:7918b3,fx/b4burstgif.webp:100502:ee137c,fx/b4mergegif.webp:79438:6b1d9d,fx/b4sealgif.webp:148906:2382c4,fx/b4shattergif.webp:79872:63f28d,fx/b5beamgif.webp:167410:47c46d,fx/b5beamsolid.webp:299508:3e7d8e,fx/b5gathergif.webp:133816:e1d9bb,fx/b5raygif.webp:62958:cee4cb,fx/b5rebirthgif.webp:91442:a51a8b,fx/b5rockgif.webp:129736:00d4e4,fx/b5washgif.webp:164730:ef62bc,fx/boss1.webp:39414:ab8755,fx/boss1fx2.webp:55038:d3a1d3,fx/boss1ult.webp:68494:0ab772,fx/boss1ult2.webp:54934:1f0cba,fx/boss2.webp:68412:de1123,fx/boss2bind.webp:88398:74f20a,fx/boss2fx.webp:73780:365189,fx/boss2intro.webp:126140:5fcb6d,fx/boss2sw.webp:54836:38e401,fx/boss2ult.webp:47282:aa3109,fx/boss2ult2.webp:64882:c357f3,fx/boss3bfx.webp:95866:cd7e41,fx/boss3charge.webp:56344:93fc1c,fx/boss3fly.webp:25032:faa3fe,fx/boss3fx.webp:61860:3e1ea1,fx/boss3intro.webp:61158:5c4e44,fx/boss3shadow.webp:41886:2bce74,fx/boss3ult.webp:51446:14b6b7,fx/boss4fx.webp:67720:4f08a9,fx/boss4fx2.webp:55560:82c7ef,fx/boss4fx3.webp:58668:847b70,fx/boss4intro.webp:81752:3f9586,fx/boss4ui.webp:23716:c91560,fx/boss4uis.webp:121142:7b623c,fx/boss4ult.webp:28926:71436e,fx/boss4ult2.webp:34042:80bc3a,fx/boss4warn.webp:38810:0a80b3,fx/boss5beam.webp:105712:4dabf3,fx/boss5charge.webp:87256:b20e73,fx/boss5flame.webp:53562:3082e5,fx/boss5intro.webp:40178:03f9d4,fx/boss5morph.webp:93268:eb8987,fx/boss5rubble.webp:145208:45a3e6,fx/boss5shadow.webp:76502:6c41af,fx/boss5soul.webp:52256:28d049,fx/boss5white.webp:66948:255122,fx/boss6fx.webp:71206:e3700d,fx/campfire.webp:44450:93ce91,fx/cue.webp:60870:ef44a4,fx/dir1.webp:47632:6065f2,fx/dir2.webp:83650:39ba6a,fx/dir3.webp:69072:b66037,fx/dir4.webp:85608:912fc6,fx/exec.webp:25248:439511,fx/exec2.webp:46086:670412,fx/exec_t1.webp:72146:e291bc,fx/exec_t2.webp:41094:d8cd72,fx/flame.webp:49080:3de93e,fx/gathergif.webp:87568:6146b8,fx/heal_fx.webp:55986:208bab,fx/heavyhit.webp:32966:71ac08,fx/heavyhitgif.webp:53448:da54b9,fx/ink.webp:253368:6618b4,fx/ink2.webp:90272:d16014,fx/land.webp:61726:a83033,fx/mark.webp:92888:9ff1f5,fx/mc_charge.webp:37284:30bf08,fx/meiyuefx.webp:79676:dc81da,fx/peril_aura.webp:96900:135502,fx/pips_a.webp:46546:ab74a6,fx/pips_b.webp:72890:fa2af3,fx/scene.webp:76280:98ebdc,fx/slash.webp:36418:1ba1f0,fx/spark.webp:80430:c412b6,fx/ult.webp:108582:796fec,fx/wolf.webp:112484:933173,fx/wolf2.webp:79480:62f7bc,fx/xtz.webp:58474:9d5f09,fx/xtz_shield.webp:89938:359937,fx/xtz_star.webp:9358:4971e2,mc/01_idle1.webp:24636:0a9341,mc/02_idle2.webp:25776:7b689d,mc/03_run1.webp:32698:0324f7,mc/04_run2.webp:29980:102713,mc/05_run3.webp:33024:91cc23,mc/06_run4.webp:30678:457f50,mc/07_jump.webp:28592:bcffc9,mc/08_fall.webp:25940:7986e9,mc/09_slash1.webp:33278:a46281,mc/10_slash2.webp:39564:30b71a,mc/11_thrust.webp:34260:57c9ef,mc/12_charge.webp:33304:245c01,mc/13_parry.webp:35528:b6c8c0,mc/14_dash.webp:37108:fb2ebd,mc/15_drink.webp:27938:166763,mc/16_hurt.webp:34184:0ed3ac,mc/17_slide.webp:33086:17bd51,mc/18_plant.webp:34806:6b46f1,mc/19_rise.webp:32896:1ffb92,mc/20_s1a.webp:30856:afa7ba,mc/21_s1b.webp:40576:9a7768,mc/22_s1c.webp:32948:26eccf,mc/23_s2a.webp:30434:28cb09,mc/24_s2b.webp:43884:d2fa7b,mc/25_s2c.webp:33010:fe3ff4,mc/26_t_a.webp:36808:a5873b,mc/27_t_b.webp:37974:9d6441,mc/28_t_c.webp:32964:17f21b,mc/29_parry_a.webp:32690:0840d7,mc/30_parry_b.webp:32456:e322aa,mc/31_parry_c.webp:30822:507425,mc/32_jump_a.webp:29364:e35d72,mc/33_dash_a.webp:32766:d29ce2,mc/34_dash_b.webp:31804:ddf957,mc/35_dash_c.webp:34110:379eb1,mc/36_hurt_a.webp:33718:a6fa9b,mc/37_hurt_b.webp:28930:328a89,mc/38_hv_a.webp:32586:d619ca,mc/39_hv_b.webp:45056:8b84ad,mc/40_hv_c.webp:32976:bdbb8f,mc/41_point_a.webp:28806:a3c5dc,mc/42_point_b.webp:34840:6775f2,mc/43_point_c.webp:35416:ae757c,mc/idle_01.webp:20852:971f1e,mc/idle_02.webp:20818:f98e8a,mc/idle_03.webp:20762:cba24e,mc/idle_04.webp:20720:7485b0,mc/idle_05.webp:21070:a69a6f,mc/idle_06.webp:21098:b42e9c,mc/idle_07.webp:21132:85152a,mc/idle_08.webp:21344:36bbdc,mc/idle_09.webp:21712:3458c5,mc/idle_10.webp:22052:f093f8,mc/idle_11.webp:22370:e0f41f,mc/idle_12.webp:22392:79d242,mc/idle_13.webp:22300:e1c10d,mc/idle_14.webp:22020:0a4709,mc/idle_15.webp:21982:50686d,mc/idle_16.webp:21388:428bb7,mc/idle_17.webp:21108:9d5df9,mc/idle_18.webp:20830:990b43,mc/idle_19.webp:20902:35c970,mc/idle_20.webp:21072:2189c2,mc/idle_21.webp:21156:1f5358,mc/idle_22.webp:21250:23e7f2,mc/idle_23.webp:21250:bb392f,mc/idle_24.webp:21394:323f24,mc/run_01.webp:28708:0ca668,mc/run_02.webp:28018:8b0ec9,mc/run_03.webp:27402:e970cf,mc/run_04.webp:27442:0d7a39,mc/run_05.webp:30866:d18351,mc/run_06.webp:31146:229c51,mc/run_07.webp:30802:405d60,mc/run_08.webp:26012:650f69,mc/run_09.webp:25880:36dc07,mc/run_10.webp:28350:bcd998,meiyue/01_float1.webp:48618:4078af,meiyue/02_float2.webp:47284:289e99,meiyue/03_chant_shield.webp:50410:f0877d,meiyue/04_chant_heal.webp:43676:2f88ed,meiyue/05_petal.webp:58616:bd7cbc,meiyue/06_hurt.webp:54366:6fa7d8,meiyue/07_stun.webp:31204:e51ce8,meiyue/08_ult.webp:57342:3422ab,meiyue/09_free.webp:45494:c7bac8,meiyue/10_depart.webp:46242:f9d98b,music/b2_p1.webm:1555711:1df45f,music/b2_p2.webm:1571655:772a0f,music/b3_p1.webm:1527431:e9719e,music/b3_p2.webm:1538249:f22d1f,music/b4_p1.webm:1957434:a8a3b4,music/b4_p2.webm:1943806:2200de,music/camp.webm:1497605:88bbcb,music/chisha.webm:1897480:2881f9,music/langwang.webm:1900014:86e799,music/tianjie.webm:1577947:c3eb6d,music/weiju.webm:1462046:c9f214,music/youying.webm:1913290:0ba7b0,music/zhandou.webm:1484547:6430aa,portrait/boss1.webp:180562:b64944,portrait/boss1_alt.webp:154944:3f0d5e,portrait/boss2.webp:128328:0ec57d,portrait/boss2_alt.webp:113836:e2fea0,portrait/boss3.webp:112600:5b1620,portrait/boss3_alt.webp:116410:6df596,portrait/boss4.webp:116660:a3a04d,portrait/boss4_alt.webp:116978:60f7dc,portrait/mochen.webp:109568:b76173,portrait/mochen_alt.webp:108378:11bb03,portrait/shidi.webp:88374:4c1e70,portrait/shidi_alt.webp:85338:d840ab,sfx/b1u_bigwave.mp3:15508:2fe08a,sfx/b1u_charge.mp3:13418:4a90c8,sfx/b1u_stab.mp3:15508:5f5774,sfx/b1u_wave.mp3:14672:2726a5,sfx/b2_appear.mp3:7568:41a92c,sfx/b2_appear_2.mp3:6627:7543e8,sfx/b2_fan.mp3:7881:a5d112,sfx/b2_fan_2.mp3:7881:205af9,sfx/b2_shard_hit.mp3:8195:e9851e,sfx/b2_shatter.mp3:9762:2a3de1,sfx/b2_shatter_2.mp3:10076:c055dd,sfx/b2_split.mp3:14778:1cfbbc,sfx/b2_split_2.mp3:14778:61a0b3,sfx/b2_sword_cast.mp3:8822:ec111b,sfx/b2_sword_cast_2.mp3:10076:b8d66b,sfx/b2_sword_fly.mp3:13524:b93457,sfx/b2_sword_fly_2.mp3:11016:3027fe,sfx/b2_sword_rain.mp3:11643:1ff38c,sfx/b2_sword_rain_2.mp3:9135:863ef7,sfx/b2_thrust.mp3:8822:5f5403,sfx/b2_thrust_2.mp3:8822:bbc6ef,sfx/b2_vanish.mp3:2239:4fae71,sfx/b2_vanish_2.mp3:4120:3e5abf,sfx/b2_vortex.mp3:18226:8574db,sfx/b2u_clash.mp3:33062:333dfa,sfx/b2u_gather.mp3:8821:1daa5a,sfx/b2u_giant.mp3:15090:fd7bbc,sfx/b2u_rain.mp3:13836:b52c43,sfx/b2u_rise.mp3:20106:d3ebb1,sfx/b2u_shatter.mp3:10911:d7010e,sfx/b3_charge.mp3:4120:fa63d6,sfx/b3_cross.mp3:7568:b52f7a,sfx/b3_cross_2.mp3:6314:577eac,sfx/b3_dash.mp3:6314:1b1448,sfx/b3_dash_2.mp3:7254:5b445b,sfx/b3_draw.mp3:6941:4f40c8,sfx/b3_heavy.mp3:10076:72b8ab,sfx/b3_low.mp3:7568:d31951,sfx/b3_low_2.mp3:6314:c14731,sfx/b3_plunge.mp3:8195:e35109,sfx/b3_rain.mp3:17599:f97607,sfx/b3_seal.mp3:30138:ae408f,sfx/b3_spin.mp3:12583:18305a,sfx/b3_spin_2.mp3:12583:b3b10c,sfx/b3_sweep.mp3:9135:773e4e,sfx/b3_twin.mp3:5687:92397a,sfx/c_appear_stab.mp3:7058:96c01c,sfx/c_clang_big.mp3:13427:bb8c40,sfx/c_dash_heavy.mp3:6826:f0fb31,sfx/c_dash_light.mp3:6823:4ef97a,sfx/c_gather.mp3:18587:0d000c,sfx/c_shing.mp3:6614:cb9736,sfx/c_slam_huge.mp3:19565:5d2233,sfx/c_slash_light.mp3:6121:9a2123,sfx/c_stab_ground.mp3:9824:37a8c5,sfx/c_swing_heavy.mp3:7294:0858a0,sfx/c_sword_throw.mp3:8783:18cc0d,sfx/c_vanish.mp3:11180:1620db,sfx/g_assist.mp3:33069:352fb2,sfx/g_block.mp3:8877:2e9b7e,sfx/g_execution.mp3:36909:9e52cd,sfx/g_flysword.mp3:16941:7ec2bb,sfx/g_gourd.mp3:36141:bbf091,sfx/g_hit.mp3:10797:13f526,sfx/g_mikiri.mp3:12717:3d3436,sfx/g_parry.mp3:6189:336c00,sfx/g_peril.mp3:21933:d07fe3,sfx/g_slash.mp3:7341:8eb060,sfx/g_victory.mp3:24621:5bc1c6,sfx/m_bite.mp3:13836:a9b4c9,sfx/m_growl.mp3:24703:b31ecd,sfx/m_howl.mp3:45601:c7e4ea,sfx/m_roar.mp3:28883:f0a775,sfx/m_stomp.mp3:10911:b0cf32,sfx/m_swipe.mp3:10911:9df345,sfx/s3_cross.mp3:9923:ed39d7,sfx/s4_form_split.mp3:16031:ec2c54,sfx/s4_seal_break.mp3:8822:85b5d7,sfx/s4_sky_merge.mp3:12583:6a1478,sfx/s4_sky_shatter.mp3:11956:43b81f,sfx/s4_sky_swing.mp3:7568:f972b2,sfx/s4_summon.mp3:10076:f4626e,sfx/s4_sword_planted.mp3:6000:7fde77,sfx/sfx_hit.mp3:9762:d62516,sfx/sfx_hurt.mp3:6941:4a9061,sfx/sfx_skill.mp3:6941:bdb839,sfx/sfx_thunder.mp3:12583:033c37,sfx/sfx_ult.mp3:27943:c26c3d,sfx/w_bark.mp3:7149:210fc6,sfx/w_claw.mp3:8821:044a21,sfx/w_howl.mp3:32644:c1f7db,sfx/w_snap.mp3:4223:57c1de,sfx/w_snarl.mp3:17180:6848ee,sfx/w_yelp.mp3:7567:664334,ui/clash_bar.webp:78788:bfca15,ui/clash_medal.webp:53858:8b16d9".split(",").forEach(s => { const a = s.split(":"); if (a.length === 3) { AH[a[0]] = a[2]; AFILES.push([a[0], +a[1]]); } });
+      "bg/arena1.webp:130216:9b2165,bg/arena1_25d_fg.webp:39074:7ed87f,bg/arena1_25d_floor.webp:29146:abcc56,bg/arena1_25d_mid.webp:65454:e86436,bg/arena1_25d_sky.webp:66364:aa5213,bg/arena1_fg.webp:163992:dcf379,bg/arena1_ground.webp:133208:36fda4,bg/arena1_sky.webp:30328:56192d,bg/arena2.webp:212946:19f9db,bg/arena2_25d_floor.webp:19572:36828d,bg/arena2_25d_mid.webp:81948:a7feaf,bg/arena2_25d_sky.webp:38888:5c06d6,bg/arena2_fg.webp:112280:2a0b11,bg/arena2_ground.webp:135384:9d6d42,bg/arena3.webp:276376:8d7969,bg/arena3_25d_floor.webp:30956:cbe39f,bg/arena3_25d_mid.webp:153720:ab27f8,bg/arena3_25d_sky.webp:23304:278192,bg/arena3_fg.webp:265436:b58c1f,bg/arena3_ground.webp:143126:d7030f,bg/arena4.webp:96320:fe1166,bg/arena4_25d_floor.webp:74068:d1720a,bg/arena4_25d_mid.webp:100646:754e01,bg/arena4_25d_sky.webp:49170:b6db65,bg/arena4_25d_spirit.webp:52306:143b9a,bg/arena4_fg.webp:170750:75aae3,bg/arena4_ground.webp:73080:0429a4,bg/arena5.webp:119030:e82e12,bg/arena5_25d_floor.webp:69688:a2d9af,bg/arena5_25d_mid.webp:106014:27e6a9,bg/arena5_25d_sky.webp:115062:551e4f,bg/arena5_fg.webp:93288:b887f7,bg/arena5_ground.webp:68912:99ada4,bg/arena6_25d_avatar.webp:388326:7a1f3c,bg/arena6_25d_floor.webp:41214:699309,bg/arena6_25d_mid.webp:149222:16ccb7,bg/arena6_25d_sky.webp:157276:25afff,bg/arena6_fg.webp:76310:9a1dad,bg/camp.webp:141114:086f74,bg/hub_fire_base.webp:31162:2f9636,bg/hub_gate.webp:93774:4fdb45,bg/hub_gate_front.webp:9970:d0b40a,bg/hub_shimei_1.webp:28994:de5c31,bg/hub_shimei_2.webp:29056:32ae5b,bg/hub_shimei_3.webp:31352:cd985d,bg/hub_shimei_4.webp:29236:f66816,boss1/01_idle1.webp:32534:3ed705,boss1/02_idle2.webp:35294:90216f,boss1/03_walk1.webp:34038:9d26cd,boss1/04_walk2.webp:33620:58c85a,boss1/05_walk3.webp:33940:308faa,boss1/06_walk4.webp:35848:bc9a02,boss1/07_windup.webp:41260:bc1610,boss1/08_windup_thrust.webp:37578:51ff6f,boss1/09_slash.webp:47434:c1b805,boss1/10_slash_rec.webp:35428:3e9d94,boss1/11_thrust.webp:41726:f5e1c2,boss1/12_thrust_rec.webp:37618:1fb627,boss1/13_sweep.webp:44940:e53d7d,boss1/14_cast.webp:58954:d830ab,boss1/15_hurt.webp:31618:9ef45e,boss1/16_stagger.webp:35916:c36724,boss1/17_kneel.webp:34342:97def5,boss1/18_fall.webp:35666:fb99c6,boss1/19_lie.webp:25600:262a2a,boss1/20_jump.webp:39492:9ba568,boss1/21_fall.webp:43082:40df6e,boss1/22_land.webp:41552:200793,boss1/23_rise.webp:38992:b4ea0e,boss1/24_chop_wind.webp:41132:c67778,boss1/25_chop_hit.webp:48650:9da667,boss1/26_chop_rec.webp:40416:956ee2,boss1/27_thr_wind.webp:40262:63b50d,boss1/28_thr_hit.webp:39048:8e12de,boss1/29_thr_rec.webp:42638:5d0294,boss1/30_swp_wind.webp:41056:fa4bd2,boss1/31_swp_hit.webp:47266:32242e,boss1/32_swp_rec.webp:38106:45b645,boss1/33_leap_crouch.webp:43620:1b2cd0,boss1/34_leap_air.webp:42932:8ab00b,boss1/35_leap_land.webp:44658:79d110,boss1/36_tq_wind.webp:43336:125996,boss1/37_tq_hit.webp:44568:f1a6fc,boss1/38_tq_rec.webp:43264:2da1fa,boss1/39_cb_wind.webp:41322:c0b63f,boss1/40_cb_h1.webp:44116:69c0da,boss1/41_cb_h2.webp:42524:3730a4,boss1/42_cb_rec.webp:44160:c4797d,boss1/43_dl_hold.webp:41198:296717,boss1/44_dl_hit.webp:45504:6d6b67,boss1/45_tw_wind.webp:42930:1c7f40,boss1/46_tw_rel.webp:35396:2426fc,boss1/47_tw_catch.webp:40050:e60447,boss1/48_sp_wind.webp:36648:7914e2,boss1/49_sp_hit.webp:36774:9e21c7,boss1/50_sp_rec.webp:41182:e16c03,boss1/51_ch_wind.webp:38230:95beb5,boss1/52_ch_run.webp:37920:357027,boss1/53_ch_stop.webp:41510:698d4b,boss1/54_sh_vanish.webp:35202:6bbfc1,boss1/55_sh_strike.webp:41254:a1aed1,boss1/61_u_raise.webp:33998:6c46fa,boss1/62_u_pause.webp:35248:22ef77,boss1/63_u_stab.webp:35682:ade8d8,boss1/65_u_cross.webp:30328:ee6f6e,boss1/66_u_roar.webp:36582:ecabf0,boss1/67_u_rest.webp:34312:ed6599,boss1/68_u_pull.webp:37834:5101a5,boss1/idle_01.webp:30906:722a97,boss1/idle_02.webp:31184:cc480e,boss1/idle_03.webp:30952:3337fd,boss1/idle_04.webp:31080:f152a9,boss1/idle_05.webp:31006:20325f,boss1/idle_06.webp:31078:580eac,boss1/idle_07.webp:30626:969cc2,boss1/idle_08.webp:31068:384516,boss1/idle_09.webp:30662:ffd755,boss1/idle_10.webp:30688:7708c1,boss1/idle_11.webp:30394:563c4c,boss1/idle_12.webp:30782:0e1fa9,boss1/idle_13.webp:30676:8e2d83,boss1/idle_14.webp:30452:9232c1,boss1/idle_15.webp:29752:b28837,boss1/idle_16.webp:30444:0aa74c,boss1/idle_17.webp:30148:3698e4,boss1/idle_18.webp:29904:a04e44,boss1/idle_19.webp:30134:d88d60,boss1/idle_20.webp:30554:0b2cba,boss1/idle_21.webp:30062:496c03,boss1/idle_22.webp:30260:68d0f7,boss1/idle_23.webp:30262:d38f75,boss1/idle_24.webp:30092:f45970,boss1/idle_25.webp:29940:667703,boss1/idle_26.webp:29654:41ed68,boss1/idle_27.webp:29590:f5ffb7,boss1/idle_28.webp:30562:c3ec6a,boss1/idle_29.webp:30520:1c82ed,boss1/idle_30.webp:30496:3fc8ae,boss1/idle_31.webp:30204:ef2b4c,boss1/idle_32.webp:30634:dc3a96,boss1/idle_33.webp:30222:88b18e,boss1/idle_34.webp:30614:1eccc3,boss1/name.webp:52462:ed952e,boss1/walk_01.webp:24338:a9771b,boss1/walk_02.webp:24146:d52aa2,boss1/walk_03.webp:25896:0b2bc3,boss1/walk_04.webp:26500:df51ef,boss1/walk_05.webp:26140:f2f5a4,boss1/walk_06.webp:23930:75362d,boss1/walk_07.webp:24434:34186b,boss1/walk_08.webp:24882:3aa392,boss1/walk_09.webp:26070:3a844a,boss1/walk_10.webp:23804:26fa01,boss1/walk_11.webp:24824:9f6949,boss1/walk_12.webp:24892:b0bd59,boss2/01_idle1.webp:30400:96bedd,boss2/02_idle2.webp:37606:3089fd,boss2/03_walk1.webp:29952:e9f7fc,boss2/04_walk2.webp:24328:b10f11,boss2/05_walk3.webp:28242:cc664b,boss2/06_walk4.webp:30662:8f4b26,boss2/07_windup.webp:43018:41fee4,boss2/08_windup_thrust.webp:41720:63dc8f,boss2/09_slash.webp:46340:a0e834,boss2/10_slash_rec.webp:46204:8b8e47,boss2/11_thrust.webp:42936:e90dfc,boss2/12_thrust_rec.webp:30462:13615d,boss2/13_sweep.webp:48964:1f1de7,boss2/14_cast.webp:58500:b42e8b,boss2/15_hurt.webp:43240:3f19b5,boss2/16_stagger.webp:32128:6000d7,boss2/17_kneel.webp:24570:e12815,boss2/18_fall.webp:29190:02a76c,boss2/19_lie.webp:18778:c1b68f,boss2/20_fan_wind.webp:42848:f134f2,boss2/21_fan_hit.webp:49984:4e0c48,boss2/22_fan_rec.webp:32880:57f5d1,boss2/23_thr_wind.webp:48486:83324f,boss2/24_thr_hit.webp:54844:88c7a3,boss2/25_thr_rec.webp:35896:6c9d05,boss2/26_swp_wind.webp:44780:0a312e,boss2/27_swp_hit.webp:48014:e711d8,boss2/28_swp_rec.webp:34274:889dc2,boss2/29_cast_wind.webp:36418:6a9692,boss2/30_cast_hit.webp:42730:889da6,boss2/31_cast_rec.webp:35018:aaf768,boss2/32_tp_wind.webp:30266:e6b0e5,boss2/33_tp_hit.webp:44166:7f9092,boss2/34_tp_rec.webp:31590:c74c87,boss2/35_fs_wind.webp:38292:fdc1c0,boss2/36_fs_1.webp:40138:82ca96,boss2/37_fs_2.webp:41112:0837bb,boss2/38_fs_3.webp:38724:4a9b8d,boss2/39_fs_rec.webp:25592:28b31b,boss2/40_sky_cast.webp:35554:0a0992,boss2/41_zone_wind.webp:46176:d756e9,boss2/42_zone_hit.webp:38322:26b627,boss2/43_zone_rec.webp:29980:62171c,boss2/44_grab_tell.webp:48558:6ed399,boss2/45_grab_hit.webp:49080:82c58c,boss2/46_grab_rec.webp:33346:e6462e,boss2/47_mir_wind.webp:30946:ee0d55,boss2/48_mir_spin.webp:53882:d1db18,boss2/49_mir_rec.webp:34522:8cfaaf,boss2/50_tc_back.webp:38854:6fa2ed,boss2/51_tc_low.webp:48486:d1a717,boss2/52_tc_rec.webp:41734:1b2d15,boss2/61_u_rise.webp:34366:afd745,boss2/62_u_summon.webp:40666:df55de,boss2/63_u_rain.webp:40190:eb2e00,boss2/64_u_gather.webp:36936:87c794,boss2/65_u_launch.webp:36934:4e2154,boss2/66_u_struck.webp:46756:aa2620,boss2/67_u_rest.webp:27354:8c08ad,boss2/68_u_recover.webp:27958:e2b9f6,boss2/idle_01.webp:32226:bb2e51,boss2/idle_02.webp:32522:10d893,boss2/idle_03.webp:31474:799d4d,boss2/idle_04.webp:31930:0433ff,boss2/idle_05.webp:31386:44a40a,boss2/idle_06.webp:30832:58eaaf,boss2/idle_07.webp:29990:26b18a,boss2/idle_08.webp:29232:f9d819,boss2/idle_09.webp:27532:0df8e7,boss2/idle_10.webp:26542:4243f2,boss2/idle_11.webp:25518:9c358c,boss2/idle_12.webp:25632:955a9c,boss2/idle_13.webp:25314:b99a35,boss2/idle_14.webp:25632:955a9c,boss2/idle_15.webp:25518:9c358c,boss2/idle_16.webp:26542:4243f2,boss2/idle_17.webp:27532:0df8e7,boss2/idle_18.webp:29232:f9d819,boss2/idle_19.webp:29990:26b18a,boss2/idle_20.webp:30832:58eaaf,boss2/idle_21.webp:31386:44a40a,boss2/idle_22.webp:31930:0433ff,boss2/idle_23.webp:31474:799d4d,boss2/idle_24.webp:32522:10d893,boss2/name.webp:23764:4af0fa,boss2/walk_01.webp:25678:a8e004,boss2/walk_02.webp:26502:5166c9,boss2/walk_03.webp:28566:e681e3,boss2/walk_04.webp:28284:86f478,boss2/walk_05.webp:28106:da5aab,boss2/walk_06.webp:25650:4dcf04,boss2/walk_07.webp:25254:c73454,boss2/walk_08.webp:26114:02bc63,boss2/walk_09.webp:27342:40b6b0,boss2/walk_10.webp:27474:4676d0,boss2/walk_11.webp:27356:530778,boss2/walk_12.webp:25738:f10c32,boss3/01_idle1.webp:55526:c45e5b,boss3/02_idle2.webp:47512:a36791,boss3/03_walk1.webp:50912:6a0220,boss3/04_walk2.webp:46848:103802,boss3/05_walk3.webp:53700:34ff0c,boss3/06_walk4.webp:48842:7240f2,boss3/07_windup.webp:53898:3510c0,boss3/08_windup_thrust.webp:55004:693108,boss3/09_slash.webp:63036:310a5f,boss3/10_slash_rec.webp:50954:20df5b,boss3/11_thrust.webp:54628:b06793,boss3/12_thrust_rec.webp:48858:48e230,boss3/13_sweep.webp:47106:047ee3,boss3/14_cast.webp:49738:bed560,boss3/15_hurt.webp:53494:d964d0,boss3/16_stagger.webp:41482:d387db,boss3/17_kneel.webp:29056:330456,boss3/18_fall.webp:42100:80dbec,boss3/19_lie.webp:25340:b1623a,boss3/20_hs_wind.webp:57008:310372,boss3/21_hs_hit.webp:57930:776900,boss3/22_hs_rec.webp:56548:0e6055,boss3/23_x_wind.webp:54806:b157e1,boss3/24_x_hold.webp:56464:2694db,boss3/25_x_hit.webp:57746:38fe55,boss3/26_spin_wind.webp:62590:f51862,boss3/27_spin_hit.webp:57318:c80559,boss3/28_spin_rec.webp:55498:79fd39,boss3/29_dash_wind.webp:53412:caf919,boss3/30_dash_hit.webp:55102:cdf751,boss3/31_dash_rec.webp:54706:4841cf,boss3/32_low_wind.webp:54360:cfe54f,boss3/33_low_hit.webp:52034:f4b1e7,boss3/34_low_rec.webp:57636:cca033,boss3/35_draw_a.webp:47706:722e1a,boss3/61_ua_guard.webp:41174:16fc37,boss3/66_ua_pant.webp:40594:0b5340,boss3/67_ua_recoil.webp:46098:356f79,boss3/74_ua_r1.webp:51958:349bf6,boss3/75_ua_r2.webp:46730:4bbdc4,boss3/77_ua_x.webp:51954:f580fb,boss3/idle_01.webp:56832:81f74f,boss3/idle_02.webp:56234:f88bbc,boss3/idle_03.webp:55900:c3ffa9,boss3/idle_04.webp:55972:24055e,boss3/idle_05.webp:55564:4f268d,boss3/idle_06.webp:55142:53fdb8,boss3/idle_07.webp:55034:6332ee,boss3/idle_08.webp:54600:112b38,boss3/idle_09.webp:54496:d5b096,boss3/idle_10.webp:54418:b2f544,boss3/idle_11.webp:54062:df42cc,boss3/idle_12.webp:54286:ba5afd,boss3/idle_13.webp:54078:72db3f,boss3/idle_14.webp:54330:6c3732,boss3/idle_15.webp:54440:d85895,boss3/idle_16.webp:55278:060741,boss3/idle_17.webp:55098:49a38c,boss3/idle_18.webp:54702:f538df,boss3/idle_19.webp:53880:83c84c,boss3/idle_20.webp:51306:bec6fb,boss3/idle_21.webp:51014:983e3b,boss3/idle_22.webp:51426:c32471,boss3/idle_23.webp:49562:f4a7f7,boss3/idle_24.webp:47602:0678d5,boss3/idle_25.webp:47596:e6a954,boss3/idle_26.webp:46882:1af36e,boss3/idle_27.webp:46614:722db2,boss3/idle_28.webp:46074:6bee7e,boss3/idle_29.webp:47042:82c493,boss3/idle_30.webp:47504:ddd735,boss3/idle_31.webp:48536:806d14,boss3/idle_32.webp:49670:3f4007,boss3/idle_33.webp:50528:6bf4ab,boss3/idle_34.webp:55672:9f3a89,boss3/idle_35.webp:55940:ffd695,boss3/idle_36.webp:55822:6a2925,boss3/idle_37.webp:55434:4a8f04,boss3/idle_38.webp:55894:e32123,boss3/name.webp:30794:3ebfb1,boss3/ua2_wind2.webp:51528:0f9381,boss3/us1_strike1.webp:49692:3c94ed,boss3/us2_strike2.webp:52058:6cfffe,boss3/us3_strike3.webp:47992:2d5a0d,boss3/us4_strike4.webp:49392:8baba2,boss3/us5_crouch.webp:47978:e9c683,boss3/us6_back.webp:54220:dd59e0,boss3/us7_dive.webp:52790:bb082b,boss3/us8_land.webp:54658:3a5010,boss3/walk_01.webp:44420:080411,boss3/walk_02.webp:44498:91b1f7,boss3/walk_03.webp:44126:417e3d,boss3/walk_04.webp:46160:14e1f1,boss3/walk_05.webp:47820:323f17,boss3/walk_06.webp:51258:cfb730,boss3/walk_07.webp:52028:997d76,boss3/walk_08.webp:53014:bef61f,boss3/walk_09.webp:52566:e1dda4,boss3/walk_10.webp:48250:088097,boss3/walk_11.webp:44040:7b434d,boss3/walk_12.webp:43804:957df7,boss3b/01_idle1.webp:48772:f31b79,boss3b/02_idle2.webp:49856:2ac546,boss3b/03_walk1.webp:48090:3b36cb,boss3b/04_walk2.webp:43600:6aa0ef,boss3b/05_walk3.webp:43796:443d98,boss3b/06_walk4.webp:44230:f2a63d,boss3b/07_windup.webp:50812:19cd49,boss3b/08_windup_thrust.webp:49574:c19827,boss3b/09_slash.webp:54488:d4379b,boss3b/10_slash_rec.webp:47780:5c4b9d,boss3b/11_thrust.webp:49148:ab1aac,boss3b/12_thrust_rec.webp:45618:970c13,boss3b/13_sweep.webp:54608:4a84a3,boss3b/14_cast.webp:47088:037330,boss3b/15_hurt.webp:51124:d3f410,boss3b/16_stagger.webp:47384:928242,boss3b/17_kneel.webp:29056:330456,boss3b/18_fall.webp:42100:80dbec,boss3b/19_lie.webp:25340:b1623a,boss3b/20_slam_wind.webp:49020:743dd7,boss3b/21_slam_hit.webp:45972:6e779d,boss3b/22_slam_rec.webp:45698:08d61a,boss3b/23_plunge_jump.webp:51504:00c2a8,boss3b/24_plunge_hit.webp:42638:c0de53,boss3b/25_plunge_rec.webp:38468:5de680,boss3b/26_charge_wind.webp:52156:4d36ed,boss3b/27_charge_hit.webp:48316:acd2f5,boss3b/28_charge_rec.webp:47870:0a589c,boss3b/29_sweep_wind.webp:50444:c5c265,boss3b/30_sweep_hit.webp:50774:219771,boss3b/31_sweep_rec.webp:54378:81560d,boss3b/35_draw_a.webp:47706:722e1a,boss3b/36_draw_b.webp:47268:560b9e,boss3b/37_draw_c.webp:51466:0e2872,boss3b/hs1_wind.webp:54212:6c48bb,boss3b/hs3_hit.webp:49534:34b703,boss3b/idle_01.webp:41928:53b205,boss3b/idle_02.webp:40748:4219a9,boss3b/idle_03.webp:40680:dd0adf,boss3b/idle_04.webp:40586:f5141b,boss3b/idle_05.webp:41130:c514d9,boss3b/idle_06.webp:40836:a256c9,boss3b/idle_07.webp:41400:fb08f0,boss3b/idle_08.webp:40846:98bd46,boss3b/idle_09.webp:41594:29e254,boss3b/idle_10.webp:41414:cca11f,boss3b/idle_11.webp:44014:c67a57,boss3b/idle_12.webp:43730:28cffa,boss3b/idle_13.webp:43240:6ff9f5,boss3b/idle_14.webp:43054:e376cb,boss3b/idle_15.webp:42906:3a77a9,boss3b/idle_16.webp:42092:96666e,boss3b/idle_17.webp:42138:a59462,boss3b/idle_18.webp:41864:c105a6,boss3b/idle_19.webp:42138:a59462,boss3b/idle_20.webp:42092:96666e,boss3b/idle_21.webp:42906:3a77a9,boss3b/idle_22.webp:43054:e376cb,boss3b/idle_23.webp:43240:6ff9f5,boss3b/idle_24.webp:43730:28cffa,boss3b/idle_25.webp:44014:c67a57,boss3b/idle_26.webp:41414:cca11f,boss3b/idle_27.webp:41594:29e254,boss3b/idle_28.webp:40846:98bd46,boss3b/idle_29.webp:41400:fb08f0,boss3b/idle_30.webp:40836:a256c9,boss3b/idle_31.webp:41130:c514d9,boss3b/idle_32.webp:40586:f5141b,boss3b/idle_33.webp:40680:dd0adf,boss3b/idle_34.webp:40748:4219a9,boss3b/qj1_dash.webp:51924:049362,boss3b/qj2_stop.webp:49772:bef5b6,boss3b/qj3_raise.webp:39442:9f60c5,boss3b/qj4_peak.webp:41502:6750c9,boss3b/qj5_cleave.webp:42612:c88318,boss3b/qj6_after.webp:42462:1b140f,boss3b/uc8_command.webp:53084:2d5d99,boss3b/walk_01.webp:42144:d381c2,boss3b/walk_02.webp:41598:ec6061,boss3b/walk_03.webp:41740:83c994,boss3b/walk_04.webp:40056:05f018,boss3b/walk_05.webp:40758:43438e,boss3b/walk_06.webp:42966:28570d,boss3b/walk_07.webp:42880:d9a6dc,boss3b/walk_08.webp:43852:d45186,boss3b/walk_09.webp:43306:755148,boss3b/walk_10.webp:40226:8700c0,boss3b/walk_11.webp:39404:d3adbc,boss3b/walk_12.webp:40380:7fdff2,boss4/fs11.webp:7082:a484a8,boss4/fs12.webp:8088:9721ac,boss4/fs14.webp:8146:0b501d,boss4/fs21.webp:9254:cbf5c8,boss4/fs22.webp:10152:4cdf27,boss4/fs24.webp:8050:ee0934,boss4/fs31.webp:11302:c57ff8,boss4/fs32.webp:12212:b439d3,boss4/fs34.webp:8766:660d42,boss4/fs41.webp:10700:55d123,boss4/fs42.webp:8512:653566,boss4/fs44.webp:7926:18d08b,boss4/ls1.webp:10964:98c0d0,boss4/ls2.webp:12702:bee2df,boss4/ls3.webp:12078:e2fc47,boss4/ls4.webp:8140:f13474,boss4/name.webp:56698:7ca9de,boss4/rs1.webp:11882:a4b7c1,boss4/rs2.webp:13790:890caa,boss4/rs3.webp:12758:eefa87,boss4/rs4.webp:9452:32606d,boss4/sw1.webp:22744:f94b9d,boss4/sw2.webp:32872:04ba47,boss4/sw3.webp:29128:861dc7,boss4s/01_idle1.webp:37854:7ee3f9,boss4s/02_idle2.webp:38340:33ca53,boss4s/03_walk1.webp:38718:e76192,boss4s/04_walk2.webp:41970:0686e4,boss4s/05_walk3.webp:38718:e76192,boss4s/06_walk4.webp:41970:0686e4,boss4s/07_windup.webp:45672:f26a2f,boss4s/08_windup_thrust.webp:44316:a1eeaa,boss4s/09_slash.webp:44418:ff720e,boss4s/10_slash_rec.webp:40064:2fb48a,boss4s/11_thrust.webp:43298:4dca2c,boss4s/12_thrust_rec.webp:38312:2aed58,boss4s/13_sweep.webp:41830:f96f6c,boss4s/13r_sweep_rec.webp:46292:c20eea,boss4s/14_cast.webp:41790:94740f,boss4s/15_hurt.webp:36652:eab425,boss4s/16_stagger.webp:45366:b31aae,boss4s/17_kneel.webp:36964:7b2356,boss4s/18_fall.webp:53516:c5dcab,boss4s/19_lie.webp:29922:1e4694,boss4s/20_spin_wind.webp:49496:8bc72c,boss4s/21_spin_hit.webp:47332:6f347d,boss4s/21b_spin_back.webp:50324:309d59,boss4s/21c_spin_end.webp:52232:0ffc4c,boss4s/22_sweep_wind.webp:31982:3d428c,boss4s/23_fly_launch.webp:42982:06cf77,boss4s/23r_fly_rec.webp:39178:0871b3,boss4s/24_rain_wind.webp:39532:369b9e,boss4s/24a_rain_cmd.webp:58058:d770d4,boss4s/25_spin_rec.webp:37550:a4ce39,boss4s/51_desc_a.webp:33802:0cb29f,boss4s/52_desc_b.webp:37370:17e1f1,boss4s/53_desc_c.webp:43542:ca68c7,boss4s/54_desc_d.webp:36844:17aafe,boss4s/idle_01.webp:35338:d34bd7,boss4s/idle_02.webp:35018:6886a4,boss4s/idle_03.webp:35064:7f4644,boss4s/idle_04.webp:36054:6d8d66,boss4s/idle_05.webp:37004:b8ef5c,boss4s/idle_06.webp:35322:fc0a62,boss4s/idle_07.webp:35390:0f9aae,boss4s/idle_08.webp:35458:3f0f99,boss4s/idle_09.webp:36696:d0e425,boss4s/idle_10.webp:35974:9687aa,boss4s/idle_11.webp:35954:21ffb1,boss4s/idle_12.webp:36504:f35919,boss4s/idle_13.webp:37042:5836d4,boss4s/idle_14.webp:36926:ac1dbe,boss4s/idle_15.webp:36996:e4198b,boss4s/idle_16.webp:37556:497885,boss4s/idle_17.webp:37960:328902,boss4s/idle_18.webp:38320:48375b,boss4s/idle_19.webp:38366:19b59a,boss4s/idle_20.webp:38492:d064c6,boss4s/idle_21.webp:38896:a183f2,boss4s/idle_22.webp:38866:988413,boss4s/idle_23.webp:38940:321638,boss4s/idle_24.webp:38772:feb43b,boss4s/idle_25.webp:38370:8e2dce,boss4s/idle_26.webp:37840:4a78e4,boss4s/idle_27.webp:37778:328d9f,boss4s/idle_28.webp:37470:5a302c,boss4s/idle_29.webp:37160:916a3b,boss4s/idle_30.webp:36228:3ebf08,boss4s/idle_31.webp:35988:146ea0,boss4s/idle_32.webp:35926:bde9e9,boss4s/idle_33.webp:35746:2e9892,boss4s/idle_34.webp:35370:e47f42,boss4s/u1_summon.webp:50570:ec84bc,boss4s/u2_point.webp:54122:102f96,boss4s/u3_back.webp:49884:0ad40d,boss4s/u4_gather.webp:42346:0f0f94,boss4s/u5_swingw.webp:53452:497cd3,boss4s/u6_swing.webp:51604:9b6371,boss4s/u7_follow.webp:43906:3a94c3,boss4s/u8_reraise.webp:57122:33305a,boss5/01_idle1.webp:22136:bf27ee,boss5/02_idle2.webp:22974:53cdaf,boss5/03_walk1.webp:23148:ba8d0b,boss5/04_walk2.webp:21670:e1e618,boss5/05_walk3.webp:23268:0c2311,boss5/06_walk4.webp:22220:56f9f1,boss5/07_windup.webp:22982:5e3619,boss5/08_windup_thrust.webp:23134:e7a04b,boss5/09_slash.webp:23238:41e50f,boss5/10_slash_rec.webp:23808:2c5b24,boss5/11_thrust.webp:21744:f0e22b,boss5/12_thrust_rec.webp:23800:241032,boss5/13_sweep.webp:28434:e88506,boss5/14_cast.webp:26304:0c1641,boss5/15_hurt.webp:24054:66bcbd,boss5/16_stagger.webp:26810:a7ec68,boss5/17_kneel.webp:23046:57fa0e,boss5/18_fall.webp:23916:c42721,boss5/19_lie.webp:16780:0e46c3,boss5/20_bite_crouch.webp:17720:0d94a5,boss5/23_pounce_fly.webp:20448:f58375,boss5/43_sb_rec.webp:21248:d67a93,boss5/48_sp_coil.webp:23188:69dee2,boss5/49_sp_rise.webp:21718:f27396,boss5/50_sp_dive.webp:23864:450fb5,boss5/51_sp_land.webp:23476:1ecd37,boss5/53_sr_dart.webp:17964:118516,boss5/54_sr_skid.webp:23216:43837f,boss5/59_s_howl.webp:25208:b14e8b,boss5/name.webp:47628:748c86,boss5/sm_s_bite2_1.webp:23528:1c7c87,boss5/sm_s_bite2_2.webp:23318:37c18b,boss5/sm_s_bite2_3.webp:24402:d607b8,boss5/sm_s_bite2_4.webp:23748:684edd,boss5/sm_s_bite2_5.webp:25276:d9f22b,boss5/sm_s_bite2_6.webp:21058:a477ad,boss5/sm_s_bite_1.webp:23144:e27bc3,boss5/sm_s_bite_2.webp:24356:0c73f5,boss5/sm_s_bite_3.webp:25218:082fcd,boss5/sm_s_bite_4.webp:24032:3c88d3,boss5/sm_s_bite_5.webp:26376:a40bac,boss5/sm_s_bite_6.webp:23602:1b4b5b,boss5/sm_s_claw3_1.webp:28824:559f90,boss5/sm_s_claw3_2.webp:27570:6a86ff,boss5/sm_s_claw3_3.webp:26232:c6be8f,boss5/sm_s_claw3_4.webp:26028:67ed2b,boss5/sm_s_claw3_5.webp:30482:70290b,boss5/sm_s_claw3_6.webp:27238:70bd95,boss5/sm_s_pounce_1.webp:24980:eb2b48,boss5/sm_s_pounce_2.webp:25340:94d242,boss5/sm_s_pounce_3.webp:25110:655a1a,boss5/sm_s_pounce_4.webp:26466:145aa9,boss5/sm_s_pounce_5.webp:25894:8d040c,boss5/sm_s_pounce_6.webp:28076:1be659,boss5/sm_s_rage_1.webp:26646:27a10c,boss5/sm_s_rage_2.webp:27100:aefd5d,boss5/sm_s_rage_3.webp:25946:eafdc0,boss5/sm_s_rage_4.webp:23712:e6af02,boss5/sm_s_rage_5.webp:24970:539a97,boss5/sm_s_rage_6.webp:23556:8785ec,boss5/sm_s_rush_1.webp:25108:d97952,boss5/sm_s_rush_2.webp:25266:496ea6,boss5/sm_s_rush_3.webp:24254:59d8a3,boss5/sm_s_rush_4.webp:20960:18e0fe,boss5/sm_s_rush_5.webp:26664:b2d92a,boss5/sm_s_rush_6.webp:25132:2c7ccb,boss5/sm_s_shadow_1.webp:23736:0640d6,boss5/sm_s_shadow_2.webp:25612:bfd104,boss5/sm_s_shadow_3.webp:25252:b019db,boss5/sm_s_shadow_4.webp:24694:a33143,boss5/sm_s_shadow_5.webp:24228:7fd718,boss5/sm_s_shadow_6.webp:25086:f0d093,boss5/sm_s_tail_1.webp:25898:3d84f7,boss5/sm_s_tail_2.webp:27930:c62ee1,boss5/sm_s_tail_3.webp:25690:e4cba7,boss5/sm_s_tail_4.webp:28588:cd118e,boss5/sm_s_tail_5.webp:26440:665647,boss5/sm_s_tail_6.webp:26056:492d33,boss5/u5_crash.webp:20884:3f8760,boss5/u5_dive.webp:21290:8c03e7,boss5/u5_hover.webp:25392:00fe09,boss5/u5_knock.webp:25428:33dbee,boss5/walk_01.webp:18360:a28a88,boss5/walk_02.webp:18202:04695b,boss5/walk_03.webp:17922:067e6f,boss5/walk_04.webp:16920:bcefab,boss5/walk_05.webp:17926:ecf0dd,boss5/walk_06.webp:17520:16dd75,boss5/walk_07.webp:18340:1b793b,boss5/walk_08.webp:18716:d3512d,boss5/walk_09.webp:18084:fb94a9,boss5/walk_10.webp:16918:bef959,boss5/walk_11.webp:17522:c758a7,boss5/walk_12.webp:18352:844e49,boss5b/01_idle1.webp:49626:257694,boss5b/02_idle2.webp:50384:8a49e8,boss5b/03_walk1.webp:50466:6bd12e,boss5b/04_walk2.webp:50116:be8c55,boss5b/05_walk3.webp:49862:363499,boss5b/06_walk4.webp:50230:d0efca,boss5b/07_windup.webp:48910:ade633,boss5b/08_windup_thrust.webp:49722:c13574,boss5b/09_slash.webp:54780:edb786,boss5b/10_slash_rec.webp:50412:47aeaa,boss5b/11_thrust.webp:52454:95e5c4,boss5b/12_thrust_rec.webp:52428:2cb05c,boss5b/13_sweep.webp:59570:067028,boss5b/14_cast.webp:44510:06e90e,boss5b/15_hurt.webp:45560:877d7a,boss5b/16_stagger.webp:48300:c315ab,boss5b/17_kneel.webp:43656:750fa0,boss5b/18_fall.webp:47086:5bce63,boss5b/19_lie.webp:31016:b080b4,boss5b/43_bw_rec.webp:47608:3c5e50,boss5b/47_bs_rec.webp:42878:c6c1ea,boss5b/56_b_howl.webp:49350:af7bdf,boss5b/57_b_summon.webp:48282:3f5a06,boss5b/63_br_rec.webp:48684:9aa1c2,boss5b/64_br_deep.webp:43138:cae2af,boss5b/65_br_g1.webp:48116:9e8ca6,boss5b/66_br_g2.webp:48438:c13c01,boss5b/67_br_coil2.webp:52228:f164a6,boss5b/68_br_lunge.webp:66008:7d1b32,boss5b/69_br_fire2.webp:69462:0df88c,boss5b/idle_01.webp:44134:61f51c,boss5b/idle_02.webp:43728:3f32fa,boss5b/idle_03.webp:43962:6c4801,boss5b/idle_04.webp:43930:90e09f,boss5b/idle_05.webp:44160:bcc463,boss5b/idle_06.webp:43888:4257b3,boss5b/idle_07.webp:44166:df579f,boss5b/idle_08.webp:43764:ffe865,boss5b/idle_09.webp:43970:75332a,boss5b/idle_10.webp:43676:cef556,boss5b/idle_11.webp:43514:462d88,boss5b/idle_12.webp:43542:89bc98,boss5b/idle_13.webp:43720:4f0fd3,boss5b/idle_14.webp:43448:ad051f,boss5b/idle_15.webp:43646:a2a610,boss5b/idle_16.webp:43400:6a42b5,boss5b/idle_17.webp:43526:991c79,boss5b/idle_18.webp:43292:0af9ba,boss5b/idle_19.webp:42810:ad57ac,boss5b/idle_20.webp:43012:db7f83,boss5b/idle_21.webp:43198:9df0ca,boss5b/idle_22.webp:43486:0c4cc9,boss5b/idle_23.webp:43500:1f7d35,boss5b/idle_24.webp:43588:97a14d,boss5b/idle_25.webp:43660:b5905b,boss5b/idle_26.webp:43212:8f1e50,boss5b/idle_27.webp:43766:371834,boss5b/idle_28.webp:43448:e37218,boss5b/idle_29.webp:43466:af60ca,boss5b/idle_30.webp:43246:a17d1a,boss5b/idle_31.webp:43248:da9a2b,boss5b/idle_32.webp:43290:7c71b1,boss5b/idle_33.webp:42814:d2e7cd,boss5b/idle_34.webp:43108:0d7e75,boss5b/sm_b_bite_1.webp:52082:3efcb5,boss5b/sm_b_bite_2.webp:51416:6daffa,boss5b/sm_b_bite_3.webp:54848:b41741,boss5b/sm_b_bite_4.webp:51126:e44f66,boss5b/sm_b_bite_5.webp:51496:5fb865,boss5b/sm_b_bite_6.webp:51434:d1137c,boss5b/sm_b_howl_1.webp:55320:abce39,boss5b/sm_b_howl_2.webp:56190:3c7535,boss5b/sm_b_howl_3.webp:57586:ac3132,boss5b/sm_b_howl_4.webp:60736:81cc54,boss5b/sm_b_howl_5.webp:59238:a61a07,boss5b/sm_b_howl_6.webp:54634:cb831f,boss5b/sm_b_leap_1.webp:48016:b0230c,boss5b/sm_b_leap_2.webp:49068:246fe6,boss5b/sm_b_leap_3.webp:55670:77f443,boss5b/sm_b_leap_4.webp:52136:8bc18e,boss5b/sm_b_leap_5.webp:49878:3c953b,boss5b/sm_b_leap_6.webp:48566:8a5d52,boss5b/sm_b_rage_1.webp:70580:925068,boss5b/sm_b_rage_2.webp:66686:f890d6,boss5b/sm_b_rage_3.webp:66742:869966,boss5b/sm_b_rage_4.webp:60642:d30d8f,boss5b/sm_b_rage_5.webp:58126:331c25,boss5b/sm_b_rage_6.webp:58376:925683,boss5b/sm_b_rush_1.webp:48292:8bb8aa,boss5b/sm_b_rush_2.webp:51554:0a415a,boss5b/sm_b_rush_3.webp:46952:ea8e05,boss5b/sm_b_rush_4.webp:46626:37a686,boss5b/sm_b_rush_5.webp:50360:944707,boss5b/sm_b_rush_6.webp:51462:ad8955,boss5b/sm_b_stomp_1.webp:48408:5d7632,boss5b/sm_b_stomp_2.webp:45280:2aad88,boss5b/sm_b_stomp_3.webp:48928:fe16b1,boss5b/sm_b_stomp_4.webp:52722:36823e,boss5b/sm_b_stomp_5.webp:47818:df35e3,boss5b/sm_b_stomp_6.webp:48436:15d9cb,boss5b/sm_b_swipe_1.webp:52434:2ffba1,boss5b/sm_b_swipe_2.webp:54194:ee57da,boss5b/sm_b_swipe_3.webp:52342:3d888f,boss5b/sm_b_swipe_4.webp:52792:0fcd13,boss5b/sm_b_swipe_5.webp:52916:079245,boss5b/sm_b_swipe_6.webp:53072:0ad75f,boss5b/sm_b_tail_1.webp:48508:85582c,boss5b/sm_b_tail_2.webp:51816:1fad48,boss5b/sm_b_tail_3.webp:47308:f4b7e0,boss5b/sm_b_tail_4.webp:52934:808a0c,boss5b/sm_b_tail_5.webp:52592:510a61,boss5b/sm_b_tail_6.webp:52780:937562,boss5b/u5_firedown.webp:60602:677263,boss5b/u5_fireup.webp:57114:db5a6b,boss5b/u5_lowgather.webp:54958:7a39f5,boss5b/u5_raise1.webp:50920:4f0210,boss5b/u5_raise2.webp:50948:f21699,boss5b/u5_raise3.webp:51362:6ac266,boss5b/u5_raise4.webp:50878:8a951c,boss5b/u5_raise5.webp:51836:249bfd,boss5b/u5_raise6.webp:52438:01e21e,boss5b/u5_recoil.webp:57632:66c6ce,boss5b/u5_spent.webp:54608:476b60,boss5b/u5_turn.webp:59824:377907,boss5b/walk_01.webp:40416:5f3cd0,boss5b/walk_02.webp:42670:f357c4,boss5b/walk_03.webp:42430:4ea52f,boss5b/walk_04.webp:40496:783a98,boss5b/walk_05.webp:40344:9c235d,boss5b/walk_06.webp:40796:ae375a,boss5b/walk_07.webp:41964:59b615,boss5b/walk_08.webp:42570:ee567d,boss5b/walk_09.webp:41646:26d48c,boss5b/walk_10.webp:42860:dbe0e0,boss5b/walk_11.webp:43236:4720da,boss5b/walk_12.webp:41720:6c036a,boss5b/walk_13.webp:40946:8c4f4a,boss5b/walk_14.webp:42164:0a4076,boss5b/walk_15.webp:41300:5157f0,boss5b/walk_16.webp:42240:c54f3d,boss5b/walk_17.webp:40470:332f31,boss5b/walk_18.webp:39866:473c89,boss5b/walk_19.webp:38690:9528b5,boss5b/walk_20.webp:42826:2424c9,boss5b/walk_21.webp:43234:807b3c,boss5b/walk_22.webp:42394:6d95e3,boss5b/walk_23.webp:40984:d2f9b0,boss5b/walk_24.webp:40122:f35005,boss6/01_idle1.webp:49722:8527a7,boss6/02_idle2.webp:44514:d337d8,boss6/03_walk1.webp:41644:4f7b10,boss6/04_walk2.webp:40216:e6d229,boss6/05_walk3.webp:41018:f8e61e,boss6/06_walk4.webp:34930:e16b87,boss6/07_windup.webp:57676:ba4ac5,boss6/08_windup_thrust.webp:47060:50ad4f,boss6/09_slash.webp:51376:b752ec,boss6/10_slash_rec.webp:48344:d94495,boss6/11_thrust.webp:50514:272abb,boss6/12_thrust_rec.webp:46370:0365bc,boss6/13_sweep.webp:50382:0940c8,boss6/14_cast.webp:52394:cc7267,boss6/15_hurt.webp:49004:2e00c3,boss6/16_stagger.webp:37882:a5566a,boss6/17_kneel.webp:29946:2617a0,boss6/18_fall.webp:23120:076d9e,boss6/19_lie.webp:17870:d306dd,boss6/name.webp:49814:51f71f,boss6/u6_break.webp:58958:34023d,boss6/u6_channel.webp:48782:3155cc,fx/air.webp:46032:529962,fx/b1lowgif.webp:148878:4c8105,fx/b1tallgif.webp:192816:ccbe74,fx/b2cagegif.webp:91656:4ce9a0,fx/b4auragif.webp:128062:7918b3,fx/b4burstgif.webp:100502:ee137c,fx/b4mergegif.webp:79438:6b1d9d,fx/b4sealgif.webp:148906:2382c4,fx/b4shattergif.webp:79872:63f28d,fx/b5beamgif.webp:167410:47c46d,fx/b5beamsolid.webp:299508:3e7d8e,fx/b5gathergif.webp:133816:e1d9bb,fx/b5raygif.webp:62958:cee4cb,fx/b5rebirthgif.webp:91442:a51a8b,fx/b5rockgif.webp:129736:00d4e4,fx/b5washgif.webp:164730:ef62bc,fx/boss1.webp:39414:ab8755,fx/boss1fx2.webp:55038:d3a1d3,fx/boss1ult.webp:68494:0ab772,fx/boss1ult2.webp:54934:1f0cba,fx/boss2.webp:68412:de1123,fx/boss2bind.webp:88398:74f20a,fx/boss2fx.webp:73780:365189,fx/boss2intro.webp:126140:5fcb6d,fx/boss2sw.webp:54836:38e401,fx/boss2ult.webp:47282:aa3109,fx/boss2ult2.webp:64882:c357f3,fx/boss3bfx.webp:95866:cd7e41,fx/boss3charge.webp:56344:93fc1c,fx/boss3fly.webp:25032:faa3fe,fx/boss3fx.webp:61860:3e1ea1,fx/boss3intro.webp:61158:5c4e44,fx/boss3shadow.webp:41886:2bce74,fx/boss3ult.webp:51446:14b6b7,fx/boss4fx.webp:67720:4f08a9,fx/boss4fx2.webp:55560:82c7ef,fx/boss4fx3.webp:58668:847b70,fx/boss4intro.webp:81752:3f9586,fx/boss4ui.webp:23716:c91560,fx/boss4uis.webp:121142:7b623c,fx/boss4ult.webp:28926:71436e,fx/boss4ult2.webp:34042:80bc3a,fx/boss4warn.webp:38810:0a80b3,fx/boss5beam.webp:105712:4dabf3,fx/boss5charge.webp:87256:b20e73,fx/boss5flame.webp:53562:3082e5,fx/boss5intro.webp:40178:03f9d4,fx/boss5morph.webp:93268:eb8987,fx/boss5rubble.webp:145208:45a3e6,fx/boss5shadow.webp:76502:6c41af,fx/boss5soul.webp:52256:28d049,fx/boss5white.webp:66948:255122,fx/boss6fx.webp:71206:e3700d,fx/campfire.webp:44450:93ce91,fx/cue.webp:60870:ef44a4,fx/dir1.webp:47632:6065f2,fx/dir2.webp:83650:39ba6a,fx/dir3.webp:69072:b66037,fx/dir4.webp:85608:912fc6,fx/exec.webp:25248:439511,fx/exec2.webp:46086:670412,fx/exec_t1.webp:72146:e291bc,fx/exec_t2.webp:41094:d8cd72,fx/flame.webp:49080:3de93e,fx/gathergif.webp:87568:6146b8,fx/heal_fx.webp:55986:208bab,fx/heavyhit.webp:32966:71ac08,fx/heavyhitgif.webp:53448:da54b9,fx/ink.webp:253368:6618b4,fx/ink2.webp:90272:d16014,fx/land.webp:61726:a83033,fx/mark.webp:92888:9ff1f5,fx/mc_charge.webp:37284:30bf08,fx/meiyuefx.webp:79676:dc81da,fx/peril_aura.webp:96900:135502,fx/pips_a.webp:46546:ab74a6,fx/pips_b.webp:72890:fa2af3,fx/scene.webp:76280:98ebdc,fx/slash.webp:36418:1ba1f0,fx/spark.webp:80430:c412b6,fx/ult.webp:108582:796fec,fx/wolf.webp:112484:933173,fx/wolf2.webp:79480:62f7bc,fx/xtz.webp:58474:9d5f09,fx/xtz_shield.webp:89938:359937,fx/xtz_star.webp:9358:4971e2,mc/01_idle1.webp:24636:0a9341,mc/02_idle2.webp:25776:7b689d,mc/03_run1.webp:32698:0324f7,mc/04_run2.webp:29980:102713,mc/05_run3.webp:33024:91cc23,mc/06_run4.webp:30678:457f50,mc/07_jump.webp:28592:bcffc9,mc/08_fall.webp:25940:7986e9,mc/09_slash1.webp:33278:a46281,mc/10_slash2.webp:39564:30b71a,mc/11_thrust.webp:34260:57c9ef,mc/12_charge.webp:33304:245c01,mc/13_parry.webp:35528:b6c8c0,mc/14_dash.webp:37108:fb2ebd,mc/15_drink.webp:27938:166763,mc/16_hurt.webp:34184:0ed3ac,mc/17_slide.webp:33086:17bd51,mc/18_plant.webp:34806:6b46f1,mc/19_rise.webp:32896:1ffb92,mc/20_s1a.webp:30856:afa7ba,mc/21_s1b.webp:40576:9a7768,mc/22_s1c.webp:32948:26eccf,mc/23_s2a.webp:30434:28cb09,mc/24_s2b.webp:43884:d2fa7b,mc/25_s2c.webp:33010:fe3ff4,mc/26_t_a.webp:36808:a5873b,mc/27_t_b.webp:37974:9d6441,mc/28_t_c.webp:32964:17f21b,mc/29_parry_a.webp:32690:0840d7,mc/30_parry_b.webp:32456:e322aa,mc/31_parry_c.webp:30822:507425,mc/32_jump_a.webp:29364:e35d72,mc/33_dash_a.webp:32766:d29ce2,mc/34_dash_b.webp:31804:ddf957,mc/35_dash_c.webp:34110:379eb1,mc/36_hurt_a.webp:33718:a6fa9b,mc/37_hurt_b.webp:28930:328a89,mc/38_hv_a.webp:32586:d619ca,mc/39_hv_b.webp:45056:8b84ad,mc/40_hv_c.webp:32976:bdbb8f,mc/41_point_a.webp:28806:a3c5dc,mc/42_point_b.webp:34840:6775f2,mc/43_point_c.webp:35416:ae757c,mc/idle_01.webp:20852:971f1e,mc/idle_02.webp:20818:f98e8a,mc/idle_03.webp:20762:cba24e,mc/idle_04.webp:20720:7485b0,mc/idle_05.webp:21070:a69a6f,mc/idle_06.webp:21098:b42e9c,mc/idle_07.webp:21132:85152a,mc/idle_08.webp:21344:36bbdc,mc/idle_09.webp:21712:3458c5,mc/idle_10.webp:22052:f093f8,mc/idle_11.webp:22370:e0f41f,mc/idle_12.webp:22392:79d242,mc/idle_13.webp:22300:e1c10d,mc/idle_14.webp:22020:0a4709,mc/idle_15.webp:21982:50686d,mc/idle_16.webp:21388:428bb7,mc/idle_17.webp:21108:9d5df9,mc/idle_18.webp:20830:990b43,mc/idle_19.webp:20902:35c970,mc/idle_20.webp:21072:2189c2,mc/idle_21.webp:21156:1f5358,mc/idle_22.webp:21250:23e7f2,mc/idle_23.webp:21250:bb392f,mc/idle_24.webp:21394:323f24,mc/run_01.webp:28708:0ca668,mc/run_02.webp:28018:8b0ec9,mc/run_03.webp:27402:e970cf,mc/run_04.webp:27442:0d7a39,mc/run_05.webp:30866:d18351,mc/run_06.webp:31146:229c51,mc/run_07.webp:30802:405d60,mc/run_08.webp:26012:650f69,mc/run_09.webp:25880:36dc07,mc/run_10.webp:28350:bcd998,meiyue/01_float1.webp:48618:4078af,meiyue/02_float2.webp:47284:289e99,meiyue/03_chant_shield.webp:50410:f0877d,meiyue/04_chant_heal.webp:43676:2f88ed,meiyue/05_petal.webp:58616:bd7cbc,meiyue/06_hurt.webp:54366:6fa7d8,meiyue/07_stun.webp:31204:e51ce8,meiyue/08_ult.webp:57342:3422ab,meiyue/09_free.webp:45494:c7bac8,meiyue/10_depart.webp:46242:f9d98b,music/b2_p1.webm:1555711:1df45f,music/b2_p2.webm:1571655:772a0f,music/b3_p1.webm:1527431:e9719e,music/b3_p2.webm:1538249:f22d1f,music/b4_p1.webm:1957434:a8a3b4,music/b4_p2.webm:1943806:2200de,music/camp.webm:1497605:88bbcb,music/chisha.webm:1897480:2881f9,music/langwang.webm:1900014:86e799,music/tianjie.webm:1577947:c3eb6d,music/weiju.webm:1462046:c9f214,music/youying.webm:1913290:0ba7b0,music/zhandou.webm:1484547:6430aa,portrait/boss1.webp:180562:b64944,portrait/boss1_alt.webp:154944:3f0d5e,portrait/boss2.webp:128328:0ec57d,portrait/boss2_alt.webp:113836:e2fea0,portrait/boss3.webp:112600:5b1620,portrait/boss3_alt.webp:116410:6df596,portrait/boss4.webp:116660:a3a04d,portrait/boss4_alt.webp:116978:60f7dc,portrait/mochen.webp:109568:b76173,portrait/mochen_alt.webp:108378:11bb03,portrait/shidi.webp:88374:4c1e70,portrait/shidi_alt.webp:85338:d840ab,sfx/b1u_bigwave.mp3:15508:2fe08a,sfx/b1u_charge.mp3:13418:4a90c8,sfx/b1u_stab.mp3:15508:5f5774,sfx/b1u_wave.mp3:14672:2726a5,sfx/b2_appear.mp3:7568:41a92c,sfx/b2_appear_2.mp3:6627:7543e8,sfx/b2_fan.mp3:7881:a5d112,sfx/b2_fan_2.mp3:7881:205af9,sfx/b2_shard_hit.mp3:8195:e9851e,sfx/b2_shatter.mp3:9762:2a3de1,sfx/b2_shatter_2.mp3:10076:c055dd,sfx/b2_split.mp3:14778:1cfbbc,sfx/b2_split_2.mp3:14778:61a0b3,sfx/b2_sword_cast.mp3:8822:ec111b,sfx/b2_sword_cast_2.mp3:10076:b8d66b,sfx/b2_sword_fly.mp3:13524:b93457,sfx/b2_sword_fly_2.mp3:11016:3027fe,sfx/b2_sword_rain.mp3:11643:1ff38c,sfx/b2_sword_rain_2.mp3:9135:863ef7,sfx/b2_thrust.mp3:8822:5f5403,sfx/b2_thrust_2.mp3:8822:bbc6ef,sfx/b2_vanish.mp3:2239:4fae71,sfx/b2_vanish_2.mp3:4120:3e5abf,sfx/b2_vortex.mp3:18226:8574db,sfx/b2u_clash.mp3:33062:333dfa,sfx/b2u_gather.mp3:8821:1daa5a,sfx/b2u_giant.mp3:15090:fd7bbc,sfx/b2u_rain.mp3:13836:b52c43,sfx/b2u_rise.mp3:20106:d3ebb1,sfx/b2u_shatter.mp3:10911:d7010e,sfx/b3_charge.mp3:4120:fa63d6,sfx/b3_cross.mp3:7568:b52f7a,sfx/b3_cross_2.mp3:6314:577eac,sfx/b3_dash.mp3:6314:1b1448,sfx/b3_dash_2.mp3:7254:5b445b,sfx/b3_draw.mp3:6941:4f40c8,sfx/b3_heavy.mp3:10076:72b8ab,sfx/b3_low.mp3:7568:d31951,sfx/b3_low_2.mp3:6314:c14731,sfx/b3_plunge.mp3:8195:e35109,sfx/b3_rain.mp3:17599:f97607,sfx/b3_seal.mp3:30138:ae408f,sfx/b3_spin.mp3:12583:18305a,sfx/b3_spin_2.mp3:12583:b3b10c,sfx/b3_sweep.mp3:9135:773e4e,sfx/b3_twin.mp3:5687:92397a,sfx/c_appear_stab.mp3:7058:96c01c,sfx/c_clang_big.mp3:13427:bb8c40,sfx/c_dash_heavy.mp3:6826:f0fb31,sfx/c_dash_light.mp3:6823:4ef97a,sfx/c_gather.mp3:18587:0d000c,sfx/c_shing.mp3:6614:cb9736,sfx/c_slam_huge.mp3:19565:5d2233,sfx/c_slash_light.mp3:6121:9a2123,sfx/c_stab_ground.mp3:9824:37a8c5,sfx/c_swing_heavy.mp3:7294:0858a0,sfx/c_sword_throw.mp3:8783:18cc0d,sfx/c_vanish.mp3:11180:1620db,sfx/g_assist.mp3:33069:352fb2,sfx/g_block.mp3:8877:2e9b7e,sfx/g_execution.mp3:36909:9e52cd,sfx/g_flysword.mp3:16941:7ec2bb,sfx/g_gourd.mp3:36141:bbf091,sfx/g_hit.mp3:10797:13f526,sfx/g_mikiri.mp3:12717:3d3436,sfx/g_parry.mp3:6189:336c00,sfx/g_peril.mp3:21933:d07fe3,sfx/g_slash.mp3:7341:8eb060,sfx/g_victory.mp3:24621:5bc1c6,sfx/m_bite.mp3:13836:a9b4c9,sfx/m_growl.mp3:24703:b31ecd,sfx/m_howl.mp3:45601:c7e4ea,sfx/m_roar.mp3:28883:f0a775,sfx/m_stomp.mp3:10911:b0cf32,sfx/m_swipe.mp3:10911:9df345,sfx/s3_cross.mp3:9923:ed39d7,sfx/s4_form_split.mp3:16031:ec2c54,sfx/s4_seal_break.mp3:8822:85b5d7,sfx/s4_sky_merge.mp3:12583:6a1478,sfx/s4_sky_shatter.mp3:11956:43b81f,sfx/s4_sky_swing.mp3:7568:f972b2,sfx/s4_summon.mp3:10076:f4626e,sfx/s4_sword_planted.mp3:6000:7fde77,sfx/sfx_hit.mp3:9762:d62516,sfx/sfx_hurt.mp3:6941:4a9061,sfx/sfx_skill.mp3:6941:bdb839,sfx/sfx_thunder.mp3:12583:033c37,sfx/sfx_ult.mp3:27943:c26c3d,sfx/w_bark.mp3:7149:210fc6,sfx/w_claw.mp3:8821:044a21,sfx/w_howl.mp3:32644:c1f7db,sfx/w_snap.mp3:4223:57c1de,sfx/w_snarl.mp3:17180:6848ee,sfx/w_yelp.mp3:7567:664334,ui/clash_bar.webp:78788:bfca15,ui/clash_medal.webp:53858:8b16d9".split(",").forEach(s => { const a = s.split(":"); if (a.length === 3) { AH[a[0]] = a[2]; AFILES.push([a[0], +a[1]]); } });
       function assetUrl(rel) { return "assets/" + rel + "?v=" + (AH[rel] || ASSET_VER); }
       const IMGQ_MAX = 12;
       const IMGQ = { q: [], active: 0, urls: {}, done: 0, total: 0, failed: 0, missing: [],
@@ -3492,9 +3492,9 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
         S6.name = "化血老祖＋魅月仙子"; S6.artId = 9; S6.arenaName = "陰月血壇"; S6.realmBadge = "元神後期・萬毒魔宗";
         S6.sprite = "boss6"; S6.spriteExtras = ["u6_channel", "u6_break"];
         S6.walkSeq = ["03_walk1", "04_walk2", "05_walk3", "06_walk4"];
-        S6.spriteScale = 0.56; S6.spriteStride = 200; S6.introName = "assets/boss6/name.webp";
+        S6.spriteScale = 0.69; S6.spriteStride = 230; S6.introName = "assets/boss6/name.webp";
         S6.bg = "arena6_25d_sky";
-        S6.art25d = { sky: "arena6_25d_sky", mid: "arena6_25d_mid", floor: "arena6_25d_floor", fg: "arena6_fg" };
+        S6.art25d = { sky: "arena6_25d_sky", mid: "arena6_25d_mid", floor: "arena6_25d_floor", fg: "arena6_fg", avatar: "arena6_25d_avatar" };
         S6.fxSheets = ["boss6fx", "meiyuefx", "dir1", "land", "cue"];
         S6.zoneArt = { fire: ["boss6fx", 2, "up"] };
         S6.bulletArts = {
@@ -3509,13 +3509,13 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
           blood_bolt: { name: "腐骨血錐・三連 (可折射)", isRanged: true, bulletKind: "blood_bolt", bulletCount: 3, bulletGap: 0.42, bulletSpeed: 720, bulletTrajectory: "linear", bulletColor: "#ef4444", windup: 0.55, active: 0.95, recover: 0.5, range: 620, lunge: 0, damage: 100, parryPostureDmg: 16 },
           thrust_peril: { name: "【危】魔煞血河刺 (前閃看破)", pose: "thrust", windup: 0.66, active: 0.2, recover: 0.7, range: 290, lunge: 920, damage: 300, isPerilous: true, perilType: "thrust" },
           sweep_peril: { name: "【危】萬毒化骨掃 (起跳踩頭)", pose: "sweep", windup: 0.66, active: 0.22, recover: 0.66, range: 245, lunge: 280, damage: 280, isPerilous: true, perilType: "sweep" },
-          blood_spring: { name: "血泉湧 (離開紅圈)", isZone: true, zoneType: "fire", zoneWidth: 300, zoneDuration: 2.4, zoneDamagePerSec: 150, zoneTargetPlayer: true, zoneWarn: 0.75, windup: 0.6, active: 0.3, recover: 0.6, range: 600, lunge: 0, damage: 0 },
+          blood_spring: { name: "血泉湧 (離開紅圈)", isZone: true, zoneType: "fire", zoneWidth: 280, zoneDuration: 1.10, zoneDamagePerSec: 120, zoneTargetPlayer: true, zoneWarn: 0.75, poolDur: 3.0, cd: 13, windup: 0.6, active: 0.3, recover: 0.6, range: 600, lunge: 0, damage: 0 },
           grab_peril: { name: "【危】血海擒拿 (極限側閃)", windup: 0.72, active: 0.16, recover: 0.75, range: 175, lunge: 0, damage: 340, isPerilous: true, perilType: "grab" }
         };
         Object.values(S6.moves).forEach(m => { if (m.range) m.range = Math.round(m.range * CHAR_K); });
-        S6.pool = [["claw", 26], ["claw3", 22], ["thrust_peril", 14], ["sweep_peril", 12], ["blood_bolt", 12, "ranged"]];
-        S6.poolP2 = [["claw", 20], ["claw3", 20], ["thrust_peril", 13], ["sweep_peril", 12], ["blood_bolt", 10, "ranged"], ["blood_spring", 13, "ranged"], ["grab_peril", 10]];
-        S6.farMoves = ["blood_bolt"]; S6.farMovesP2 = ["blood_spring"];
+        S6.pool = [["claw", 26], ["claw3", 22], ["thrust_peril", 14], ["sweep_peril", 12], ["blood_bolt", 12, "ranged"], ["blood_spring", 6, "ranged"]];
+        S6.poolP2 = [["claw", 22], ["claw3", 21], ["thrust_peril", 14], ["sweep_peril", 12], ["blood_bolt", 11, "ranged"], ["blood_spring", 7, "ranged"], ["grab_peril", 11]];
+        S6.farMoves = ["blood_bolt"]; S6.farMovesP2 = ["blood_bolt"];
         S6.sfxClass = "heavy";
         S6.partner = {
           name: "魅月仙子", sprite: "meiyue", maxPosture: 100, decay: 4, /* 心神每秒回 4 */
@@ -3527,7 +3527,7 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
           petal: { windup: 0.65, count: 2, countP2: 3, gap: 0.48, recover: 0.55, speed: 640, damage: 90 }, /* 飛花：每發間隔 0.48 秒，可折射破盾 */
           hit: { normal: 28, third: 42, charged: 100, air: 36, reflect: 55 }
         };
-        S6.pools = { 1: [[1600, 290]], 2: [[1160, 290], [2040, 290]] }; /* 固定血池 [中心 x, 寬]；主角跳躍或瞬步可越過 */
+        S6.pools = {}; /* 取消開場／二階段常駐血池；改由血泉湧生成持續 3 秒的限時血池 */
         S6.poolDps = 105;
         S6.dialogue = {
           pre: [
@@ -3574,7 +3574,7 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
         S5.stances.B.extras = S5.stances.B.extras.concat(["u5_turn", "u5_spent", "u5_lowgather", "u5_firedown", "u5_fireup", "u5_recoil", "u5_raise1", "u5_raise2", "u5_raise3", "u5_raise4", "u5_raise5", "u5_raise6"]); /* v0.8.273 大狼大招關鍵格 */ /* 舊 b_breath 留著（火柱資料共用），不再出現在招式池 */
         /* 第 6 關 化血老祖＋魅月 */
         const S6 = Stages[6];
-        S6.moves.u_xueshen = U("血神大法", "g_s6", 7.0);
+        S6.moves.u_xueshen = U("血神大法", "g_s6", 6.2);
         S6.hpTriggers = [{ move: "u_xueshen", at: 0.5, phase: 2 }]; S6.sigMove = "u_xueshen";
         S6.poolP2.push(["u_xueshen", 4]); addCue(S6);
 
@@ -5481,7 +5481,10 @@ const Config = {
         const noR = Stages[Boss.stageId] && Stages[Boss.stageId].noReader; /* v0.8.183 第 1 關（教學）不讀玩家習慣 */
         const parry = noR ? 0 : Reader.count("parry", 8), dash = noR ? 0 : Reader.count("dash", 8), near = noR ? 0 : Reader.nearAvg;
         const uMax = Stages[Boss.stageId] && Stages[Boss.stageId].ultMax; /* v0.8.249 每場大招次數上限 */
-        const pp = list.filter(e => moves[e[0].split("+")[0]] && !(moves[e[0].split("+")[0]].ult && combatNow() < (Boss._sigNext || 0)) && !(uMax && uMax[e[0]] != null && ((Boss._ultN || {})[e[0]] || 0) >= uMax[e[0]])).map(e => { /* v0.8.171 招牌大招冷卻（v0.8.172 改 15 秒；血量門檻必放不受影響） */
+        const nowMs = combatNow();
+        const rawPp = list.filter(e => moves[e[0].split("+")[0]] && !(moves[e[0].split("+")[0]].ult && nowMs < (Boss._sigNext || 0)) && !(uMax && uMax[e[0]] != null && ((Boss._ultN || {})[e[0]] || 0) >= uMax[e[0]]));
+        const cdPp = rawPp.filter(e => !(Boss._moveCd && Boss._moveCd[e[0].split("+")[0]] > nowMs));
+        const pp = (cdPp.length ? cdPp : rawPp).map(e => { /* v0.8.171 招牌大招冷卻（v0.8.172 改 15 秒；血量門檻必放不受影響） */
           let w = e[1]; const tag = e[2];
           if (tag === "break" && parry >= 3) w *= 2.5;
           if ((tag === "ranged" || tag === "chase") && dash >= 3) w *= 2.2;
@@ -5631,6 +5634,7 @@ const Config = {
         if (m.isSplit && illusionsAlive()) { triggerBossMove(stage.splitFallback || "slash1", queue); return; }
         illusionFaceAll(); Boss._ilStruck = false;
         Boss.moveType = moveKey;
+        if (m.cd) { Boss._moveCd = Boss._moveCd || {}; Boss._moveCd[moveKey] = combatNow() + m.cd * 1000; }
         summonSwordsFx(stage, m);
         Boss.landedHit = false;
         if (m.isRage && Boss.stageId === 1 && fxReady("boss2")) spawnFx("boss2", 3, Boss.x, Boss.y + 12, { anchor: "b", w: 380, dur: m.windup + m.active + 0.5, loop: true, fps: 10, follow: () => ({ x: Boss.x, y: Boss.y + 12 }) });
@@ -6002,7 +6006,8 @@ const Config = {
                 type: move.zoneType || "fire",
                 damagePerSec: move.zoneDamagePerSec || 150,
                 warningTimer: move.zoneWarn != null ? move.zoneWarn : 0.5,
-                tall: !!move.zoneTall, noDraw: !!move.zoneNoDraw
+                tall: !!move.zoneTall, noDraw: !!move.zoneNoDraw,
+                poolDur: move.poolDur || 0
               });
               Sound.play("peril", 0.85, 1.3);
               if (move.beam && fxReady("boss5beam")) { /* 火柱：從嘴巴射出（整段循環），結尾由 updateBossAI 的 beamTick 換收尾格；噴口爆發＋火柱外覆翻騰煙團 */
@@ -6015,7 +6020,7 @@ const Config = {
                 Boss._beamOn = true; Boss._beamT = Boss.stateTimer; Boss._beamEnded = false; Boss._beamCfg = bm; Boss._beamHap = 0;
                 screenFlash("rgba(210,160,255,0.55)", 0.4, 0.3); addTrauma(0.6); triggerHitstopMs(70); Sound.play("execution", 0.8, 0.5); Sound.play("m_roar", 1.0, 0.8);
               }
-              spawnFloatingText(zX, Config.groundY - 50, "【煞氣絕地形成】！", "#f87171", 1.15);
+              spawnFloatingText(zX, Config.groundY - 50, (Boss.stageId === 6 && move.poolDur) ? "【血泉湧】" : "【煞氣絕地形成】！", "#f87171", 1.15);
             }
 
             if (!move.isRanged && !move.isZone && !move.isCounter && !move.isHeal && !move.isSwitch && !move.isMobility && !move.isLeap && !move.isSplit) {
@@ -6288,7 +6293,11 @@ const Config = {
           /* v0.7.2 遠距招式：stage.farMoves（兩階段）＋ stage.farMovesP2（僅二階段），約每 0.5 秒一次機會 */
           const farBase = stn ? (stn.far || []) : (stage.farMoves || []);
           const farP2 = stn ? (stn.farP2 || []) : (stage.farMovesP2 || []);
-          const farList = farBase.concat(Config.bossPhase === 2 ? farP2 : []).filter(k => stage.moves[k.split("+")[0]]);
+          const farNow = combatNow();
+          const farList = farBase.concat(Config.bossPhase === 2 ? farP2 : []).filter(k => {
+            const k0 = k.split("+")[0];
+            return stage.moves[k0] && !(Boss._moveCd && Boss._moveCd[k0] > farNow);
+          });
           if (farList.length && Boss.aiCooldown <= 0 && Math.random() < dt * 2) {
             triggerMacro(farList[Math.floor(Math.random() * farList.length)]);
             return;
@@ -6733,9 +6742,22 @@ const Config = {
             hz.warningTimer -= dt;
             hz.duration -= dt;
             if (hz.warningTimer <= 0) {
+              if (!hz._erupted) {
+                hz._erupted = true;
+                if (hz.poolDur > 0) {
+                  if (typeof spawnBloodPool === "function") spawnBloodPool(hz.x, hz.w, hz.poolDur);
+                  if (typeof fxReady === "function" && fxReady("boss6fx")) {
+                    spawnFx("boss6fx", 2, hz.x, groundFxY("boss6fx", 2, 340), { anchor: "b", w: 280, h: 340, dur: 0.42 });
+                  }
+                  if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) {
+                    Stage1GL.onBossImpact(hz.x, Config.groundY - 40, false);
+                    if (Stage1GL.spawnFissure) Stage1GL.spawnFissure(hz.x, Config.groundY, 2.6, { col: [0.92, 0.14, 0.26] });
+                  }
+                }
+              }
               const inZone = Math.abs(Player.x - hz.x) <= hz.w * 0.5 && (hz.tall || Player.y >= Config.groundY - 20);
               if (hz.tall && !hz.hb && inZone && Player.invulnTimer <= 0) { hz.hb = true; /* v0.8.186 改成「第一次碰到火柱的那一刻」判硬接（原本只判噴出的第一幀，晚一幀進火柱就永遠接不到） */ if (ultHardBlock(hz.damagePerSec * 0.5, Player.x >= Boss.x ? 1 : -1, "【硬接火柱】")) hz.k = 0.25; } /* v0.8.184 魔焰獸玉次佳解：火柱噴出瞬間完美招架＝整段只受 25% */ /* tall：魔焰獸玉的火柱又高又長，跳起也躲不掉 */
-              if (inZone && Player.invulnTimer <= 0 && Player.state !== "execution") {
+              if (inZone && !(hz.poolDur > 0) && Player.invulnTimer <= 0 && Player.state !== "execution") {
                 /* v0.7.8 煞氣地形是持續傷害：每 0.3 秒結算一次、不硬直不停頓，可以走出去（以前每幀 takeDamage 會一直硬直卡死） */
                 hz.tickT = (hz.tickT || 0) - dt;
                 if (hz.tickT <= 0) { hz.tickT = 0.3; zoneDamage(hz.damagePerSec * 0.3 * (hz.k || 1), "身陷煞氣絕地！"); }
@@ -9359,6 +9381,12 @@ const Config = {
         Game.pools = L.map(p => ({ x: p[0], w: p[1], t: 0, tick: 0 }));
         Game._poolPhase = phase;
       }
+      function spawnBloodPool(x, w, dur) {
+        const cx = Math.max(160, Math.min(Config.worldWidth - 160, x));
+        Game.pools = Game.pools || [];
+        Game.pools.push({ x: cx, w: w || 280, t: 0, dur: dur || 3.0, tick: 0.2 });
+        while (Game.pools.length > 2) Game.pools.shift();
+      }
       function ptFarX() { /* 魅月想站的位置：盡量留在鏡頭可視範圍內（離主角 keep，隔著老祖） */
         const d = ptDef(), W = Config.worldWidth;
         const cam = Game.camera;
@@ -9401,14 +9429,32 @@ const Config = {
         const p = Game.partner, d = ptDef();
         if (p.state === "stun") return;
         p.posture = Math.min(d.maxPosture, p.posture + n); p.hitT = 0.16;
-        if (p.state === "ultchant") p.hitsLeft = Math.max(0, Math.ceil((d.maxPosture - p.posture) / 34));
+        if (p.state === "ultchant") p.hitsLeft = Math.max(0, Math.ceil((d.maxPosture - p.posture) / 50));
         if (p.posture >= d.maxPosture) {
           p.state = "stun"; p.t = Config.bossPhase === 2 ? d.stunP2 : d.stun; p.kind = null; p.hitsLeft = 0; p.snapT = 0.55;
           partnerShatterShield("〔月華護體・碎〕");
-          spawnFloatingText(p.x, Config.groundY - 220, "〔血線暫斷・心神失守〕", "#f9a8d4", 1.35);
+          spawnFloatingText(p.x, Config.groundY - 235, "〔血線暫斷・心神失守〕", "#f9a8d4", 1.35);
           Sound.play("mikiri", 0.9, 1.2); triggerHitstopMs(80); addTrauma(0.3);
           if (fxReady("spark")) spawnFx("spark", 3, p.x, Config.groundY - 120, { w: 340, dur: 0.5 });
         }
+      }
+      function ptUltSnapHit(hits, label) {
+        const p = Game.partner, d = ptDef();
+        if (!p || !d || p.state !== "ultchant") return false;
+        const amt = (hits || 1) * 50;
+        p.posture = Math.min(d.maxPosture, p.posture + amt); p.hitT = 0.22; p.snapT = 0.45;
+        p.hitsLeft = Math.max(0, Math.ceil((d.maxPosture - p.posture) / 50));
+        spawnFloatingText(p.x, Config.groundY - 245, label || "〔彈反斷線！〕", "#fde047", 1.32);
+        spawnSparks(p.x, Config.groundY - 135, "parry", Player.facing);
+        if (fxReady("spark")) spawnFx("spark", 3, p.x, Config.groundY - 135, { w: 300, dur: 0.38 });
+        if (p.posture >= d.maxPosture) {
+          p.state = "stun"; p.t = Config.bossPhase === 2 ? d.stunP2 : d.stun; p.kind = null; p.hitsLeft = 0; p.snapT = 0.75;
+          partnerShatterShield("〔月華護體・碎〕");
+          Sound.play("mikiri", 1.0, 1.15); triggerHitstopMs(90); addTrauma(0.38);
+        } else {
+          Sound.play("parry", 0.95, 1.35); triggerHitstopMs(65); addTrauma(0.22);
+        }
+        return true;
       }
       /* 主角攻擊判定：重斬／三段／空斬可順劈（回傳 false 讓老祖同時吃刀）；單段輕斬優先打詠唱中魅月 */
       function partnerTryHit(air) {
@@ -9422,7 +9468,8 @@ const Config = {
         const bDist = Math.abs(Boss.x - Player.x);
         if (!canCleave && p.state !== "chant" && p.state !== "ultchant" && d >= bDist + 45) return false;
         Player._ptHitReg = true;
-        const D = ptDef().hit, k = p.state === "ultchant" ? 34 : air ? D.air : Player.isChargedAttack ? D.charged : Player.comboStep === 3 ? D.third : D.normal;
+        const D = ptDef().hit;
+        const k = p.state === "ultchant" ? (Player.isChargedAttack ? 100 : 50) : air ? D.air : Player.isChargedAttack ? D.charged : Player.comboStep === 3 ? D.third : D.normal;
         ptInterrupt();
         ptAddPosture(k);
         spawnSparks(p.x, Config.groundY - 105, "hit", Player.facing);
@@ -9444,6 +9491,10 @@ const Config = {
         if (!ptHittable()) return false;
         const p = Game.partner;
         if (Math.abs(sw.x - p.x) > 54 || sw.y < Config.groundY - 270 || sw.y > Config.groundY + 8) return false;
+        if (sw._ultSnapped) {
+          spawnSparks(sw.x, sw.y, "hit", -sw.dir); Sound.play("hit", 0.9, 1.25); triggerHitstopMs(45);
+          return true;
+        }
         ptInterrupt("〔折射打斷〕");
         partnerShatterShield("〔折射破盾〕");
         ptAddPosture(ptDef().hit.reflect);
@@ -9509,11 +9560,13 @@ const Config = {
       function partnerUpdate(dt) {
         const p = Game.partner; if (!p || Game.mode !== "battle") return;
         const d = ptDef(), stage = Stages[Boss.stageId];
-        if (Config.bossPhase !== Game._poolPhase) { poolsSet(stage, Config.bossPhase); hintOnce("pt_pool2", "血池擴大了！踩進去會持續扣血，用跳或瞬步越過"); }
+        Game._poolPhase = Config.bossPhase;
         const live = !Game.dir && Game.introT <= 0 && !DLG.active && !Game.cutsceneActive && Boss.hp > 0 && !Game.bossDeath && !Boss._introHide;
-        for (const z of Game.pools) {
+        for (let i = Game.pools.length - 1; i >= 0; i--) {
+          const z = Game.pools[i];
           z.t += dt;
-          if (!live) continue;
+          if (z.dur != null && z.t >= z.dur) { Game.pools.splice(i, 1); continue; }
+          if (!live || (z.dur != null && z.t >= z.dur - 0.35)) continue;
           if (Math.abs(Player.x - z.x) <= z.w * 0.5 && Player.y >= Config.groundY - 20 && Player.invulnTimer <= 0 && Player.state !== "execution") {
             z.tick -= dt;
             if (z.tick <= 0) { z.tick = 0.3; zoneDamage(stage.poolDps * 0.3, "身陷血池！"); hintOnce("pt_pool", "腳下是血池：站在裡面會持續扣血，用跳或瞬步越過"); }
@@ -9583,7 +9636,8 @@ const Config = {
           if (p.t >= P.windup + (n - 1) * P.gap + P.recover) { p.kind = "petal_done"; ptFinishCast(); }
         } else if (p.state === "ultchant") {
           p.t += dt;
-          p.facing = Boss.x >= p.x ? 1 : -1;
+          if (p.castFlashT > 0) p.castFlashT = Math.max(0, p.castFlashT - dt);
+          p.facing = (p.castFlashT > 0 ? Player.x : Boss.x) >= p.x ? 1 : -1;
         } else if (p.state === "flinch") {
           p.t -= dt; if (p.t <= 0) p.state = "idle";
         } else if (p.state === "stun") {
@@ -9602,7 +9656,7 @@ const Config = {
         if (p.state === "freed") return "09_free";
         if (p.state === "stun") return "07_stun";
         if (p.hitT > 0 || p.state === "flinch") return "06_hurt";
-        if (p.state === "ultchant") return "08_ult";
+        if (p.state === "ultchant") return p.castFlashT > 0 ? "05_petal" : "08_ult";
         if (p.state === "petal") return "05_petal";
         if (p.state === "chant") return p.kind === "heal" ? "04_chant_heal" : "03_chant_shield";
         return Math.floor(p.bob * 1.6) % 2 === 0 ? "01_float1" : "02_float2";
@@ -9613,7 +9667,8 @@ const Config = {
         if (Game.mode !== "battle" || !Game.pools || !Game.pools.length) return;
         const G = Config.groundY;
         for (const z of Game.pools) {
-          const a = Math.min(1, z.t * 1.5);
+          const fadeOut = z.dur ? Math.max(0, Math.min(1, (z.dur - z.t) / 0.55)) : 1;
+          const a = Math.min(1, z.t / 0.35) * fadeOut;
           ctx.save(); ctx.globalAlpha = a;
           const g = ctx.createRadialGradient(z.x, G + 6, 10, z.x, G + 6, z.w * 0.55);
           g.addColorStop(0, "rgba(127, 29, 29, 0.92)"); g.addColorStop(0.7, "rgba(153, 27, 27, 0.75)"); g.addColorStop(1, "rgba(153, 27, 27, 0)");
@@ -9640,17 +9695,17 @@ const Config = {
           if (fb && fb.complete && fb.naturalWidth) img = fb;
         }
         p._glDraw = p.alpha > 0.01 ? {
-          img, x: p.x, y: fy, facing: p.facing, scale: 0.44, alpha: p.alpha,
+          img, x: p.x, y: fy, facing: p.facing, scale: 0.48, alpha: p.alpha,
           hit: p.hitT > 0, stun: p.state === "stun", state: p.state, kind: p.kind, bob: p.bob, snapT: p.snapT || 0
         } : null;
         if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) return;
         if (p.alpha <= 0.01) return;
         ctx.save(); ctx.globalAlpha = p.alpha;
-        ctx.fillStyle = "rgba(0,0,0,0.28)"; ctx.beginPath(); ctx.ellipse(p.x, G + 2, 46, 9, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(0,0,0,0.28)"; ctx.beginPath(); ctx.ellipse(p.x, G + 2, 50, 10, 0, 0, Math.PI * 2); ctx.fill();
         if (Boss.hp > 0 && !Game.bossDeath && !Boss._introHide && p.state !== "stun" && p.state !== "blink" && p.state !== "freed" && p.state !== "depart" && p.state !== "gone") {
           ctx.save(); ctx.lineCap = "round";
-          const bA = [[Boss.x + Boss.facing * 50, Boss.y - 160], [Boss.x + Boss.facing * 18, Boss.y - 184], [Boss.x - Boss.facing * 18, Boss.y - 148]];
-          const mA = [[p.x - 24, fy - 118], [p.x, fy - 172], [p.x + 26, fy - 126]];
+          const bA = [[Boss.x + Boss.facing * 62, Boss.y - 198], [Boss.x + Boss.facing * 22, Boss.y - 228], [Boss.x - Boss.facing * 22, Boss.y - 182]];
+          const mA = [[p.x - 26, fy - 130], [p.x, fy - 188], [p.x + 28, fy - 138]];
           for (let ti = 0; ti < 3; ti++) {
             const mx = (bA[ti][0] + mA[ti][0]) * 0.5, my = (bA[ti][1] + mA[ti][1]) * 0.5 + 48 + ti * 14;
             ctx.strokeStyle = "rgba(185, 28, 28, 0.45)"; ctx.lineWidth = 3.5;
@@ -9663,19 +9718,19 @@ const Config = {
         if (p.state === "chant" || p.state === "ultchant") {
           const col = p.kind === "shield" ? "165, 243, 252" : "134, 239, 172", pr = Math.min(1, p.t / Math.max(0.1, p.dur));
           ctx.strokeStyle = `rgba(${col}, ${0.42 + 0.3 * Math.sin(now / 90)})`; ctx.lineWidth = 3 + pr * 5;
-          ctx.beginPath(); ctx.moveTo(p.x, fy - 125); ctx.quadraticCurveTo((p.x + Boss.x) / 2, fy - 330, Boss.x, Boss.y - 120); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(p.x, fy - 138); ctx.quadraticCurveTo((p.x + Boss.x) / 2, fy - 350, Boss.x, Boss.y - 165); ctx.stroke();
         }
         if (img) {
           ctx.save();
           if (p.hitT > 0) ctx.filter = "brightness(2.3)";
           ctx.translate(p.x, fy);
-          ctx.scale(p.facing > 0 ? 0.44 : -0.44, 0.44);
+          ctx.scale(p.facing > 0 ? 0.48 : -0.48, 0.48);
           ctx.drawImage(img, -450, -535);
           ctx.filter = "none";
           ctx.restore();
         } else {
           ctx.fillStyle = p.hitT > 0 ? "#ffffff" : "#f5d0fe";
-          ctx.fillRect(p.x - 24, fy - 160, 48, 160);
+          ctx.fillRect(p.x - 24, fy - 175, 48, 175);
         }
         ctx.restore();
       }
@@ -9687,10 +9742,10 @@ const Config = {
           const d = ptDef(), a = Math.min(1, Boss._ptShield / 1.2) * (0.55 + 0.2 * Math.sin(now / 120));
           ctx.save(); ctx.globalCompositeOperation = "lighter";
           ctx.strokeStyle = `rgba(165, 243, 252, ${a})`; ctx.lineWidth = 5;
-          ctx.beginPath(); ctx.ellipse(Boss.x, Boss.y - 105, 105, 140, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.ellipse(Boss.x, Boss.y - 165, 145, 195, 0, 0, Math.PI * 2); ctx.stroke();
           ctx.restore();
-          ctx.save(); ctx.fillStyle = "rgba(15,23,42,0.75)"; ctx.fillRect(Boss.x - 60, Boss.y - 262, 120, 6);
-          ctx.fillStyle = "#67e8f9"; ctx.fillRect(Boss.x - 60, Boss.y - 262, 120 * Math.max(0, Boss._ptShield / d.shield.dur), 6); ctx.restore();
+          ctx.save(); ctx.fillStyle = "rgba(15,23,42,0.75)"; ctx.fillRect(Boss.x - 60, Boss.y - 368, 120, 6);
+          ctx.fillStyle = "#67e8f9"; ctx.fillRect(Boss.x - 60, Boss.y - 368, 120 * Math.max(0, Boss._ptShield / d.shield.dur), 6); ctx.restore();
         }
       }
 
@@ -10763,74 +10818,202 @@ const Config = {
       };
 
       /* 第 6～9 關大招（灰盒；自 57_gult.js 拆分） */
-        /* 第 6 關 化血老祖「血神大法」：老祖蓄血神子（6.5 秒，月華護體＝無敵），魅月在主角另一側全力護法；
-           主角要先砍魅月 3 刀打到失神 → 護體碎 → 砍老祖一刀＝打斷（老祖重創、長破綻）。期間腳下不斷冒血柱（紅圈）。沒打斷＝全場血爆（只能瞬步無敵幀躲）。 */
+        /* 第 6 關 化血老祖「血神大法」（方案 C：血線操偶彈反破陣＋血神法相壓頂終結）：
+           第一拍（0..3.6s）：血月暴脹、巨型血神法相降臨；老祖強控魅月發出 3 道黃圈血刃（完美招架或直接砍魅月 2 次即震斷血線）。
+           第二拍 A（已斷線）：血線盡斷觸發水墨定格 → 老祖暴怒下壓黃圈「血神噬天爪」，招架即震碎法相重創長破綻！
+           第二拍 B（未斷線）：法相成形砸下全場紅圈「血月滅世爆」，瞬步躲避並於腳下殘留 3 秒血池。 */
       GULT.g_s6 = (U) => {
-          const ev = [], CH = 6.5, p = Game.partner, G = Config.groundY;
-          const g = { ev, dim: [[0, 0.85]], rest: [CH + 0.5, 1.2], end: () => { Boss.y = G; Boss._ultAir = false; Boss._gImm = false; Boss._ultFrame = null; Game.ultDimRGB = null; Game.ultDimY = null; } };
-          U.broken = !ptLive(); U.hp0 = Boss.hp; U.baseY = G;
-          ev.push([0.1, () => {
-            Boss._ultAir = !U.broken; Boss._gImm = !U.broken;
-            Boss._ultFrame = U.broken ? null : "u6_channel";
-            Game.ultDimRGB = "210, 32, 64"; Game.ultDimY = G - 250;
-            hintOnce("gu6", "血神大法｜先砍魅月 3 刀破護體，再砍老祖打斷血神子");
-            if (fxReady("boss6fx")) spawnFx("boss6fx", 3, Boss.x, G - 280, { w: 260, dur: 0.7, alpha: 0.85 });
-            if (ptLive()) {
+          const ev = [], B1_DUR = 3.6, p = Game.partner, G = Config.groundY;
+          U.phase = "intro"; U.broken = false; U.avatarA = 0; U.avatarShatter = 0;
+          U.climaxT = 0; U.climaxStep = 0; U.climaxParried = false; U.blastT = 0;
+          U.b1Dur = B1_DUR; U.bladeShots = 0; U.baseY = G;
+          const cleanupUltBlades = () => {
+            for (let i = Game.flyingSwords.length - 1; i >= 0; i--) {
+              const sw = Game.flyingSwords[i];
+              if (sw.ultBlade && !sw.reflected) Game.flyingSwords.splice(i, 1);
+            }
+          };
+          const fireUltBlade = () => {
+            if (U.phase !== "puppet" || !ptLive() || p.state !== "ultchant") return;
+            const dir = Player.x >= p.x ? 1 : (Player.x < p.x ? -1 : (p.facing || -1));
+            p.facing = dir; p.castFlashT = 0.28;
+            U.bladeShots++;
+            Game.flyingSwords.push({
+              x: p.x + dir * 48, y: G - 155, vx: dir * 740, vy: 0, dir,
+              damage: 115, reflected: false, life: 2.8, color: "#fda4af",
+              trajectory: "linear", kind: "petal", fromPartner: true, ultBlade: true,
+              onRefl: (sw) => {
+                sw._ultSnapped = true;
+                sw.vx = (p.x >= Player.x ? 1 : -1) * 1150;
+                sw.dir = Math.sign(sw.vx) || 1;
+                if (typeof ptUltSnapHit === "function") ptUltSnapHit(1, "〔彈反斷線！〕");
+              }
+            });
+            Sound.play("flysword", 0.85, 1.22 + U.bladeShots * 0.1);
+          };
+          const triggerThreadSnap = () => {
+            U.broken = true; U.phase = "climax_broken"; U.climaxT = U.t; U.climaxStep = 0;
+            Boss._gImm = false; Boss._ultFrame = "u6_break";
+            GU.hz.length = 0; cleanupUltBlades();
+            spawnFloatingText(Boss.x, Boss.y - 290, "〔血線盡斷・老祖反撲！準備招架！〕", "#fde047", 1.45);
+            if (fxReady("meiyuefx")) spawnFx("meiyuefx", 1, Boss.x, Boss.y - 155, { col: 3, c0: 3, nf: 1, w: 540, dur: 0.56 });
+            if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) {
+              if (Stage1GL.onS6ThreadSnap) Stage1GL.onS6ThreadSnap(Boss.x, Boss.y - 165, p ? p.x : Boss.x, G - 135);
+              else { Stage1GL.onMirrorShatter(Boss.x, Boss.y - 155, true); Stage1GL.onArmorBreak(Boss.x, Boss.y - 140, Player.facing); }
+            }
+            triggerHitstopMs(110); addTrauma(0.5); Sound.play("mikiri", 1.0, 1.1); Sound.play("parry", 0.95, 0.72);
+          };
+          const cue = () => {
+            for (const sw of Game.flyingSwords) {
+              if (!sw.ultBlade || sw.reflected) continue;
+              const dist = (Player.x - sw.x) * sw.dir;
+              if (dist > 0) {
+                const tl = dist / Math.max(1, Math.abs(sw.vx));
+                if (tl > 0 && tl <= 0.35) return { tl, row: 0 };
+              }
+            }
+            return null;
+          };
+          const g = {
+            ev, dim: [[0, 0.72]], camZ: -0.06, rest: [8.5, 1.4], cue,
+            end: () => {
+              cleanupUltBlades();
+              Boss.y = G; Boss._ultAir = false; Boss._gImm = false; Boss._ultFrame = null;
+              Game.ultDimRGB = null; Game.ultDimY = null;
+            }
+          };
+          ev.push([0.08, () => {
+            Boss._ultAir = true; Boss._gImm = true;
+            Boss._ultFrame = "u6_channel";
+            Game.ultDimRGB = "195, 16, 44"; Game.ultDimY = G - 310;
+            Sound.play("peril", 1.0, 0.62); addTrauma(0.45);
+            hintOnce("gu6", "血神大法｜彈反血刃或砍魅月2次斷線，再招架老祖！");
+            if (fxReady("boss6fx")) spawnFx("boss6fx", 3, Boss.x, G - 260, { w: 420, dur: 0.75, alpha: 0.92 });
+            if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onBossImpact(Boss.x, G - 180, true);
+            if (ptLive() && p.state !== "stun") {
               const s = Boss.x >= Player.x ? -1 : 1;
               let x = Player.x + s * 360;
               if (x < 220 || x > Config.worldWidth - 220) x = Player.x - s * 360;
-              p.x = gClampX(x); p.state = "ultchant"; p.kind = "shield"; p.t = 0; p.dur = CH; p.posture = 0; p.hitsLeft = 3; p.alpha = 1;
+              p.x = gClampX(x); p.state = "ultchant"; p.kind = "shield"; p.t = 0; p.dur = B1_DUR;
+              p.posture = 0; p.hitsLeft = 2; p.alpha = 1; p.castFlashT = 0;
               ptBlinkFx(p.x);
-              spawnFloatingText(p.x, G - 225, "魅月：……血線牽引・護法……", "#f9a8d4", 1.22);
+              spawnFloatingText(p.x, G - 245, "魅月：……血線牽魂……救我……", "#f9a8d4", 1.25);
+              U.phase = "puppet";
+            } else {
+              U.broken = true; U.phase = "climax_broken"; U.climaxT = U.t + 0.30; U.climaxStep = 0;
+              Boss._gImm = false;
+              spawnFloatingText(Boss.x, G - 290, "〔魅月失神・老祖強催血神！〕", "#fde047", 1.4);
             }
           }]);
-          for (let t = 1.0; t < CH - 0.6; t += 1.3) ev.push([t, () => {
-            if (!U.stop) guStrike({ x: Player.x, track: true, lock: 0.35, w: 150, delay: 0.80, kind: "red", dmg: 100, shape: "pillar", art: ["boss6fx", 2], label: "【血柱】", quiet: true,
+          [1.05, 1.85, 2.65].forEach(at => ev.push([at, fireUltBlade]));
+          [1.50, 2.40].forEach(at => ev.push([at, () => {
+            if (U.phase !== "puppet") return;
+            guStrike({
+              x: Player.x, track: true, lock: 0.32, w: 145, delay: 0.85, kind: "red", dmg: 100,
+              shape: "pillar", art: ["boss6fx", 2], label: "【血柱】", quiet: true,
               onFire: (h) => {
                 if (fxReady("boss6fx")) spawnFx("boss6fx", 2, h.x, groundFxY("boss6fx", 2, 420), { anchor: "b", w: 300, h: 420, dur: 0.45 });
                 if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onBossImpact(h.x, G - 50, false);
               }
             });
-          }]);
-          ev.push([CH, () => {
-            if (U.stop) return;
-            Game.flashWhiteOverlay = 0.9; triggerShake(0, 0.8, 44, 0.6); hapticBuzz([60, 30, 90]); Sound.play("execution", 0.9, 0.6); U.blastT = 0.55;
-            Boss.y = G; Boss._ultAir = false; Boss._gImm = false; Boss._ultFrame = null;
-            if (fxReady("boss6fx")) spawnFx("boss6fx", 3, Boss.x, G - 180, { col: 3, c0: 3, nf: 1, w: 900, dur: 0.65 });
-            if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) {
-              Stage1GL.onBossImpact(Boss.x, G - 140, true);
-              if (Stage1GL.spawnFissure) Stage1GL.spawnFissure(Boss.x, G, 3.6, { col: [0.92, 0.14, 0.24] });
-            }
-            if (Player.state !== "execution") { if (Player.invulnTimer > 0) perfectDodgeFx("【瞬步避過血爆】", 10); else if (!ultHardBlock(240, gSide(), "【硬接血爆】")) takeDamage(bossDmg(240), gSide(), "【血神爆】"); }
-          }]);
+          }]));
           g.tick = (dt) => {
-            if (U.blastT) U.blastT -= dt;
-            if (!U.broken && !U.stop && U.t < CH) {
-              const targetY = G - 62;
+            if (U.blastT > 0) U.blastT -= dt;
+            if (U.mv) gMove(U, dt);
+            if (U.avatarShatter > 0) {
+              U.avatarShatter = Math.min(1, U.avatarShatter + dt * 2.8);
+              U.avatarA = Math.max(0, 1 - U.avatarShatter);
+            } else if (U.phase === "puppet" || U.phase === "climax_broken" || U.phase === "climax_full") {
+              U.avatarA = Math.min(1, U.avatarA + dt * 2.2);
+            } else if (U.phase === "resolved") {
+              U.avatarA = Math.max(0, U.avatarA - dt * 2.4);
+            }
+            if (U.phase === "puppet") {
+              const targetY = G - 48;
               Boss.y += (targetY - Boss.y) * Math.min(1, dt * 4.5);
-              Game.ultDimY = Boss.y - 210;
-            }
-            if (!U.broken && ptLive() && Game.partner.state === "stun") {
-              U.broken = true; Boss._ultAir = false; Boss._gImm = false; Boss.y = G; Boss._ultFrame = "u6_break";
-              spawnFloatingText(Boss.x, Boss.y - 205, "〔護體已碎！快砍老祖！〕", "#fde047", 1.4);
-              if (fxReady("meiyuefx")) spawnFx("meiyuefx", 1, Boss.x, Boss.y - 120, { col: 3, c0: 3, nf: 1, w: 460, dur: 0.52 });
-              if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) {
-                Stage1GL.onMirrorShatter(Boss.x, Boss.y - 120, true);
-                Stage1GL.onArmorBreak(Boss.x, Boss.y - 110, Player.facing);
+              Game.ultDimY = Boss.y - 250;
+              if (!ptLive() || p.state === "stun" || p.hitsLeft <= 0) {
+                triggerThreadSnap();
+              } else if (U.t >= B1_DUR) {
+                U.phase = "climax_full"; U.climaxT = U.t; U.climaxStep = 0;
+                GU.hz.length = 0; cleanupUltBlades();
+                if (p && p.state === "ultchant") { p.state = "idle"; p.cd = 3.0; p.kind = null; }
+                spawnFloatingText(Boss.x, Boss.y - 300, "〔血神法相成形！快瞬步避開血爆！〕", "#fca5a5", 1.45);
+                if (typeof Stage1GL !== "undefined" && Stage1GL.isActive() && Stage1GL.onQianJunFlash) {
+                  Stage1GL.onQianJunFlash(Boss.x, Boss.y - 240);
+                }
+                Sound.play("peril", 1.0, 0.55);
+                guStrike({
+                  x: Player.x, track: true, lock: 0.15, w: 1500, delay: 0.85, kind: "red", dmg: 280,
+                  shape: "pillar", noDraw: true, label: "【血月滅世爆】",
+                  onFire: () => {
+                    U.blastT = 0.65; U.phase = "resolved";
+                    Boss.y = G; Boss._ultAir = false; Boss._gImm = false; Boss._ultFrame = null;
+                    Game.flashWhiteOverlay = 0.85; triggerShake(0, 0.85, 48, 0.65); hapticBuzz([60, 30, 90]); Sound.play("execution", 0.95, 0.58);
+                    if (fxReady("boss6fx")) spawnFx("boss6fx", 3, Boss.x, G - 190, { col: 3, c0: 3, nf: 1, w: 1050, dur: 0.7 });
+                    if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) {
+                      if (Stage1GL.onS6BloodClimax) Stage1GL.onS6BloodClimax(Boss.x, G, Boss.facing, false);
+                      else {
+                        Stage1GL.onBossImpact(Boss.x, G - 140, true);
+                        if (Stage1GL.spawnFissure) Stage1GL.spawnFissure(Boss.x, G, 3.8, { col: [0.92, 0.14, 0.24] });
+                      }
+                    }
+                    if (typeof spawnBloodPool === "function") spawnBloodPool(Boss.x, 320, 3.0);
+                    g.rest = [U.t + 0.40, 1.4];
+                  }
+                });
               }
-              Sound.play("parry", 0.95, 0.72);
-            }
-            if (U.broken && !U.stop && U.t < CH && Boss.hp < U.hp0 - 0.5) {
-              U.stop = true; Boss.y = G; Boss._ultAir = false; Boss._gImm = false; Boss._ultFrame = "16_stagger";
-              g.rest = [U.t, 3.2]; g.restText = "〔血神子潰散・老祖重創〕"; GU.hz.length = 0;
-              if (fxReady("boss6fx")) spawnFx("boss6fx", 3, Boss.x, Boss.y - 210, { col: 3, c0: 3, nf: 1, w: 560, dur: 0.55 });
-              if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) {
-                Stage1GL.onBossImpact(Boss.x, G - 80, true);
-                if (Stage1GL.spawnFissure) Stage1GL.spawnFissure(Boss.x, G, 3.4, { col: [0.92, 0.14, 0.24] });
+            } else if (U.phase === "climax_broken") {
+              const el = U.t - U.climaxT;
+              if (el < 0.48) {
+                if (el >= 0) {
+                  Boss.y += ((G - 18) - Boss.y) * Math.min(1, dt * 8.0);
+                  Boss.facing = gSide();
+                  Boss._ultFrame = el < 0.25 ? "u6_break" : "07_windup";
+                }
+                if (U.climaxStep === 0 && el >= 0.30) {
+                  U.climaxStep = 1;
+                  if (typeof Stage1GL !== "undefined" && Stage1GL.isActive() && Stage1GL.onQianJunFlash) {
+                    Stage1GL.onQianJunFlash(Boss.x, Boss.y - 200);
+                  }
+                  Sound.play("peril", 0.9, 0.85);
+                }
+              } else if (U.climaxStep < 2) {
+                U.climaxStep = 2;
+                const dir = gSide(); Boss.facing = dir;
+                U.mv = { x0: Boss.x, y0: Boss.y, x1: gClampX(Player.x - dir * 145), y1: G, t: 0, dur: 0.45, ease: "in", trail: true };
+                guStrike({
+                  x: Player.x, track: true, lock: 0.24, w: 380, delay: 0.68, kind: "parry", dmg: 260, post: 55,
+                  srcBoss: true, shape: "cross", noDraw: true, label: "【血神噬天爪】",
+                  onParry: () => {
+                    U.climaxParried = true; U.stop = true; U.phase = "resolved"; U.avatarShatter = 0.001;
+                    U.mv = null; Boss.y = G; Boss._ultAir = false; Boss._gImm = false; Boss._ultFrame = "16_stagger";
+                    if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) {
+                      if (Stage1GL.onS6BloodClimax) Stage1GL.onS6BloodClimax(Boss.x, G, Boss.facing, true);
+                      else Stage1GL.onBossImpact(Boss.x, G - 100, true);
+                    }
+                    Boss.hp = Math.max(1, Boss.hp - 220); damageBossPosture(65, null);
+                    g.rest = [U.t, 3.2]; g.restText = "〔血神法相崩碎・老祖重創！〕";
+                    triggerHitstopMs(140); addTrauma(0.75); Sound.play("execution", 0.9, 0.75); Sound.play("mikiri", 1.0, 0.85);
+                  },
+                  onFire: () => {
+                    U.mv = null; Boss.y = G; Boss._ultAir = false; Boss._gImm = false;
+                    if (!U.climaxParried) {
+                      Boss._ultFrame = "09_slash";
+                      if (fxReady("boss6fx")) spawnFx("boss6fx", 0, Boss.x + Boss.facing * 120, G - 150, { w: 580, dur: 0.42, facing: Boss.facing });
+                      if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) {
+                        if (Stage1GL.onS6BloodClimax) Stage1GL.onS6BloodClimax(Boss.x, G, Boss.facing, false);
+                        else Stage1GL.onBossImpact(Boss.x, G - 100, true);
+                      }
+                      Sound.play("execution", 0.8, 0.6);
+                      U.phase = "resolved"; g.rest = [U.t + 0.38, 1.4]; g.restText = "〔血氣反噬・收勢〕";
+                    }
+                  }
+                });
+              } else if (el >= 0.83 && !U.climaxParried && U.phase === "climax_broken") {
+                Boss._ultFrame = "09_slash";
               }
-              damageBossPosture(55, null); triggerHitstopMs(115); addTrauma(0.55); Sound.play("mikiri", 1.0, 0.8);
             }
-            U.hp0 = Boss.hp;
           };
           return g;
       };
@@ -14681,7 +14864,7 @@ const Config = {
               ["arena5_25d_sky", "arena5_25d_mid", "arena5_25d_floor", "arena5_fg"].forEach(getBgArt);
             }
             if (stId === 6 || isH) {
-              ["arena6_25d_sky", "arena6_25d_mid", "arena6_25d_floor", "arena6_fg"].forEach(getBgArt);
+              ["arena6_25d_sky", "arena6_25d_mid", "arena6_25d_floor", "arena6_fg", "arena6_25d_avatar"].forEach(getBgArt);
             }
           }
           if (preload && typeof fxSheet === "function") {
@@ -15070,6 +15253,50 @@ const Config = {
             spawnStarburst(wx, wy, 0.22, 0.78, [0.82, 0.96, 1.0, 0.96], 0.24);
             fx.chroma = Math.max(fx.chroma, 0.62);
           }
+        }
+        function onS6ThreadSnap(bx, by, mx, my) {
+          if (!isActive()) return;
+          onMirrorShatter(bx, by, true);
+          const midX = (bx + mx) * 0.5, midY = (by + my) * 0.5;
+          spawnRendSlash(mx, my, bx, by, 0.24, [1.0, 0.82, 0.34, 0.96], 0.42, 0.42);
+          spawnRendSlash(mx, my + 24, bx, by - 18, 0.23, [0.98, 0.22, 0.32, 0.94], 0.34, 0.40);
+          spawnInkArcs(midX, midY, 0.22, { radius: 1.85, count: 8, dur: 0.40, accentCol: [1.0, 0.78, 0.32, 0.92] });
+          spawnShock(bx, by, 1.18, 0.72, 0.46);
+          spawnShock(mx, my, 0.92, 0.56, 0.38);
+          spawnSparks3D(midX, midY, 0.20, 26, [1.0, 0.28, 0.32, 1.0], 4.5, 13, 0);
+          spawnSparks3D(midX, midY, 0.20, 20, [1.0, 0.86, 0.36, 1.0], 4.0, 11.5, 0);
+          addLight(midX, midY, 0.70, 1.15, 0.52, 0.36, 8.2, 0.42);
+          addImpact(0.085, 1);
+          fx.chroma = Math.max(fx.chroma, 0.95);
+          fx.zoomBlur = Math.max(fx.zoomBlur, 0.62);
+          fx.flashWhite = Math.max(fx.flashWhite, 0.32);
+          fx.zoomBoost = Math.max(fx.zoomBoost, 0.12);
+        }
+        function onS6BloodClimax(wx, gy, facing, parried) {
+          if (!isActive()) return;
+          const f = facing || 1, cx3 = to3DX(wx);
+          spawnShock(wx, gy - 55, 1.65, 1.22, 0.76);
+          spawnShock(wx, gy - 175, 1.25, 0.62, 0.48);
+          spawnInkArcs(wx, gy - 105, 0.22, { radius: 2.25, count: 10, dur: 0.48, accentCol: parried ? [1.0, 0.90, 0.44, 0.94] : [0.98, 0.20, 0.28, 0.94] });
+          spawnFissure(wx, gy, 4.0, { col: [0.95, 0.14, 0.24], dur: 2.2 });
+          if (Tune.v("s1_ribbon") >= 0.5) {
+            spawnLineRibbon(cx3, 6.8, 0.24, cx3, 0.05, 0.24, parried ? [1.0, 0.92, 0.48, 1.0] : [0.98, 0.22, 0.30, 1.0], 0.90, 0.56, { mode: 2, add: true });
+            spawnArcRibbon(cx3 - f * 0.45, 1.75, 0.26, 3.55, 2.75, 1.70, -0.58, f, parried ? [1.0, 0.86, 0.36, 1.0] : [0.96, 0.16, 0.26, 1.0], 0.84, 0.50, 1.15, { mode: 2, add: true });
+            spawnLineRibbon(cx3, 0.16, 0.22, cx3 + 4.8, 0.18, 0.22, [0.95, 0.22, 0.28, 0.98], 0.46, 0.46);
+            spawnLineRibbon(cx3, 0.16, 0.22, cx3 - 4.8, 0.18, 0.22, [0.95, 0.22, 0.28, 0.98], 0.46, 0.46);
+          }
+          spawnStarburst(wx, gy - 125, 0.30, 1.75, parried ? [1.0, 0.94, 0.58, 1.0] : [1.0, 0.40, 0.40, 1.0], 0.36);
+          spawnSparks3D(wx, gy - 65, 0.18, 34, [0.98, 0.24, 0.30, 1.0], 5, 15.5, 0);
+          spawnSparks3D(wx, gy - 115, 0.20, 22, parried ? [1.0, 0.90, 0.42, 1.0] : [1.0, 0.55, 0.45, 1.0], 4, 13, 0);
+          spawnSparks3D(wx, gy - 45, 0.12, 16, [0.06, 0.03, 0.06, 0.92], 2.5, 10.5, 1);
+          addLight(wx, gy - 210, 0.78, 1.35, 0.28, 0.32, 11.2, 0.58);
+          addLight(wx, gy - 35, 0.65, parried ? 1.28 : 1.15, parried ? 0.96 : 0.20, parried ? 0.36 : 0.24, 9.6, 0.70);
+          addImpact(parried ? 0.115 : 0.085, parried ? 1 : 0);
+          fx.chroma = 1.0;
+          fx.zoomBlur = 0.80;
+          fx.flashWhite = parried ? 0.56 : 0.34;
+          fx.zoomBoost = Math.max(fx.zoomBoost, 0.14);
+          fx.yawKick = -f * 0.06;
         }
         function onSparks(wx, wy, type, dirX) {
           if (!isActive() || Tune.v("s1_ribbon") < 0.5) return;
@@ -15805,6 +16032,9 @@ const Config = {
           const s5DirDim = (s5DirKind === "wolf" || s5DirKind === "morph") ? (Game.dir.dim || 0) : 0;
           const s6DirDim = isS6 && Game.dir && Game.dir.c && (Game.dir.c.kind === "bloodmoon" || Game.dir.kind === "phase") ? (Game.dir.a || 0) : 0;
           const s6BloodMix = isS6 ? clamp(Math.max(Config.bossPhase === 2 ? 1.0 : 0.0, (Game.dir && Game.dir.kind === "phase") ? clamp(Game.dir.t / 1.35, 0, 1) : 0.0, (Boss._ult && Boss._ult.kind === "g_s6") ? 1.0 : 0.0), 0, 1) : 0.0;
+          const s6U = (isS6 && Boss._ult && Boss._ult.kind === "g_s6") ? Boss._ult : null;
+          const s6AvA = s6U ? clamp(s6U.avatarA || 0, 0, 1) : 0.0;
+          const s6ShK = s6U ? clamp(s6U.avatarShatter || 0, 0, 1) : 0.0;
           const b2UltDim = (Boss._ult && Boss._ult.kind === "b2sword") ? 0.38 : 0;
           const darkAmt = clamp(Math.max(
             (Game.ultDim || 0) * 0.78,
@@ -16043,10 +16273,12 @@ const Config = {
             gl.uniform1f(uWorld.uIsShadow, 5.0);
             gl.uniform1f(uWorld.uLightOn, 0.0);
             gl.uniform1f(uWorld.uFogAmt, 0.0);
-            gl.uniform1f(uWorld.uAlpha, s6Mix * lerp(0.95, 0.82, darkAmt));
-            gl.uniform4f(uWorld.uTint, lerp(0.94, 1.0, s6BloodMix), lerp(0.98, 0.30, s6BloodMix), lerp(1.0, 0.26, s6BloodMix), 1.0);
-            gl.uniform3f(uWorld.uAmbient, lerp(0.58, 0.82, s6BloodMix), lerp(0.68, 0.14, s6BloodMix), lerp(0.88, 0.22, s6BloodMix));
-            drawQuad(-3.45, -0.45, -11.15, 2.75, -0.45, -11.15, -3.45, 5.75, -11.15, 2.75, 5.75, -11.15, 0, 0, 1, 1);
+            gl.uniform1f(uWorld.uAlpha, s6Mix * lerp(0.95, 0.88, Math.max(0, darkAmt - s6AvA * 0.6)));
+            gl.uniform4f(uWorld.uTint, lerp(0.94, 1.0, s6BloodMix), lerp(0.98, lerp(0.30, 0.16, s6AvA), s6BloodMix), lerp(1.0, lerp(0.26, 0.16, s6AvA), s6BloodMix), 1.0);
+            gl.uniform3f(uWorld.uAmbient, lerp(0.58, lerp(0.82, 1.05, s6AvA), s6BloodMix), lerp(0.68, lerp(0.14, 0.10, s6AvA), s6BloodMix), lerp(0.88, lerp(0.22, 0.14, s6AvA), s6BloodMix));
+            const mHs = lerp(3.10, 5.75, s6AvA);
+            const mCy = lerp(2.65, 3.10, s6AvA);
+            drawQuad(-0.35 - mHs, mCy - mHs, -11.15, -0.35 + mHs, mCy - mHs, -11.15, -0.35 - mHs, mCy + mHs, -11.15, -0.35 + mHs, mCy + mHs, -11.15, 0, 0, 1, 1);
             gl.uniform1f(uWorld.uIsShadow, 0.0);
           }
 
@@ -16363,10 +16595,12 @@ const Config = {
             gl.uniform1f(uWorld.uIsShadow, 7.0);
             gl.uniform4f(uWorld.uTint, lerp(0.95, 1.0, s6BloodMix), lerp(0.24, 0.18, s6BloodMix), lerp(0.28, 0.22, s6BloodMix), 1.0);
             for (const z6 of (Game.pools || [])) {
-              const cx6 = to3DX(z6.x), hw6 = (z6.w * 0.54) / PPU;
-              const a6 = clamp((z6.t || 0.8) * 1.5, 0, 1);
-              gl.uniform1f(uWorld.uAlpha, a6 * s6Mix);
-              drawQuad(cx6 - hw6, 0.012, 0.96, cx6 + hw6, 0.012, 0.96, cx6 - hw6, 0.012, -0.88, cx6 + hw6, 0.012, -0.88, 0, 0, 1, 1);
+              const fadeIn = clamp((z6.t || 0) / 0.35, 0, 1);
+              const fadeOut = z6.dur ? clamp((z6.dur - z6.t) / 0.55, 0, 1) : 1;
+              const cx6 = to3DX(z6.x), hw6 = ((z6.w * 0.54) / PPU) * lerp(0.68, 1.0, fadeOut);
+              const hz6 = lerp(0.55, 0.92, fadeOut);
+              gl.uniform1f(uWorld.uAlpha, fadeIn * fadeOut * s6Mix);
+              drawQuad(cx6 - hw6, 0.012, hz6 + 0.04, cx6 + hw6, 0.012, hz6 + 0.04, cx6 - hw6, 0.012, -hz6 + 0.04, cx6 + hw6, 0.012, -hz6 + 0.04, 0, 0, 1, 1);
             }
             if (Game.bossDeath && Game.bossDeath.out) {
               const e6 = Math.max(0, (performance.now() - Game.bossDeath.t0) / 1000);
@@ -16426,6 +16660,9 @@ const Config = {
               const isGiant = Boss.stance === "B";
               bRx = (isGiant ? 2.65 : 1.35) * sm;
               bRz = (isGiant ? 1.15 : 0.78) * sm;
+            } else if (isS6) {
+              bRx = 1.65;
+              bRz = 0.98;
             }
             drawShadow(Boss.x, Config.groundY - Boss.y, bRx, bRz, (useLights ? 0.46 : 0.68) * (1 - s6HideSh));
           }
@@ -16495,7 +16732,7 @@ const Config = {
           // 6) 3D Ground Reflections (Wet-Stone in S1 / Mirror-Jade in S2)
           const pt6Gl = isS6 && Game.partner && Game.partner._glDraw;
           if (pt6Gl && pt6Gl.alpha > 0.05) {
-            drawShadow(pt6Gl.x, Math.max(24, Config.groundY - pt6Gl.y + 32), 0.72, 0.30, 0.34 * pt6Gl.alpha);
+            drawShadow(pt6Gl.x, Math.max(24, Config.groundY - pt6Gl.y + 32), 0.78, 0.32, 0.34 * pt6Gl.alpha);
           }
           const fMul = 0.35 + 0.65 * ambMul;
           const d23Mix = clamp(s2Mix + s3Mix, 0, 1);
@@ -17313,6 +17550,63 @@ const Config = {
             }
           }
 
+          // 10c) Stage 6 Colossal Blood-Demon Avatar, Blood-Moon Light Shaft & Giant Swirling Vortex
+          if (isS6 && s6AvA > 0.01) {
+            const avB = getBgArt("arena6_25d_avatar");
+            const avImg = avB && avB.ok ? avB.img : null;
+            const avBob = Math.sin(fx.time * 2.2) * 18;
+            const avH = lerp(460, 610, s6AvA) * (1 + 0.35 * s6ShK);
+            const avW = avImg ? avH * (avImg.naturalWidth / Math.max(1, avImg.naturalHeight)) : avH;
+            const avFootY = lerp(Config.groundY + 75, Config.groundY + 35, s6AvA) + avBob;
+            const avAlpha = s6AvA * 0.92;
+            if (fxReady("boss6fx")) {
+              const shB6A = fxSheet("boss6fx").img;
+              // Vertical crimson blood-moon shaft descending onto Boss
+              drawSprite2DIn3D(shB6A, 2 * 256, 2 * 256, 256, 256, a2d.trans(a2d.id(), Boss.x, Config.groundY + 25), -260, -980, 520, 980, -0.42, {
+                add: true, alpha: s6AvA * (0.28 + 0.08 * Math.sin(fx.time * 4.5))
+              });
+            }
+            if (avImg) {
+              const avMat = a2d.trans(a2d.id(), Boss.x, avFootY);
+              drawSprite2DIn3D(avImg, 0, 0, avImg.naturalWidth, avImg.naturalHeight, avMat, -avW * 0.5, -avH, avW, avH, -0.36, {
+                alpha: avAlpha,
+                ambient: [1.0, lerp(0.76, 0.96, s6ShK), lerp(0.78, 0.96, s6ShK)],
+                flash: s6ShK * 0.85,
+                lightOn: false
+              });
+              drawSprite2DIn3D(avImg, 0, 0, avImg.naturalWidth, avImg.naturalHeight, avMat, -avW * 0.515, -avH * 1.015, avW * 1.03, avH * 1.03, -0.34, {
+                add: true,
+                alpha: s6AvA * (0.26 + 0.14 * Math.sin(fx.time * 6.5)),
+                tint: [1.0, 0.20, 0.22, 0.55],
+                ambient: [1.0, 0.32, 0.34],
+                lightOn: false
+              });
+            }
+            if (fxReady("boss6fx")) {
+              const shB6V = fxSheet("boss6fx").img;
+              const colV = Math.floor(fx.time * 8) % 3;
+              const szV = 420 + 260 * s6AvA;
+              const vm = a2d.rot(a2d.trans(a2d.id(), Boss.x, Boss.y - 175), fx.time * 1.4);
+              drawSprite2DIn3D(shB6V, colV * 256, 3 * 256, 256, 256, vm, -szV * 0.5, -szV * 0.5, szV, szV, -0.22, {
+                add: true, alpha: s6AvA * (0.48 + 0.12 * Math.sin(fx.time * 7.2))
+              });
+            }
+            if (s6AvA > 0.25 && Math.random() < 0.65 && fx.particles.length < 220) {
+              fx.particles.push({
+                x: to3DX(Boss.x) + (Math.random() - 0.5) * 6.5,
+                y: 0.1 + Math.random() * 1.2,
+                z: -0.30 + (Math.random() - 0.5) * 0.8,
+                vx: (Math.random() - 0.5) * 0.85,
+                vy: 1.4 + Math.random() * 1.8,
+                vz: (Math.random() - 0.5) * 0.3,
+                size: 0.09 + Math.random() * 0.10,
+                stretch: 0.06, life: 1.15, maxLife: 1.15,
+                col: Math.random() < 0.35 ? [1.0, 0.62, 0.38] : [0.96, 0.18, 0.26],
+                kind: 1, grav: -0.2, bounce: false
+              });
+            }
+          }
+
           // 11) Upright Fighters (Meiyue behind, Boss mid, Mo Chen in front)
           if (pt6Gl && pt6Gl.img && pt6Gl.alpha > 0.05) {
             if (isS6 && pt6Gl.state === "depart" && Math.random() < 0.45 && fx.particles.length < 220) {
@@ -17401,14 +17695,14 @@ const Config = {
             const shM = fxSheet("meiyuefx").img;
             const colM = Math.floor(fx.time * 6) % 3;
             const shA = Boss._ptShield > 0 ? clamp(Boss._ptShield / 1.0, 0.35, 1) * 0.80 : 0.84;
-            drawSprite2DIn3D(shM, colM * 256, 1 * 256, 256, 256, a2d.trans(a2d.id(), Boss.x, Boss.y - 125), -165, -165, 330, 330, 0.032, { add: true, alpha: shA });
+            drawSprite2DIn3D(shM, colM * 256, 1 * 256, 256, 256, a2d.trans(a2d.id(), Boss.x, Boss.y - 176), -218, -218, 436, 436, 0.032, { add: true, alpha: shA });
           }
-          if (isS6 && Boss._ult && Boss._ult.kind === "g_s6" && !Boss._ult.stop && fxReady("boss6fx")) {
+          if (isS6 && Boss._ult && Boss._ult.kind === "g_s6" && Boss._ult.phase === "climax_full" && fxReady("boss6fx")) {
             const U6 = Boss._ult, shB6 = fxSheet("boss6fx").img;
-            const pr6 = clamp((U6.t || 0) / 6.5, 0, 1);
-            const sz6 = 155 + 165 * pr6;
-            const colB6 = Math.floor(fx.time * 8) % 3;
-            drawSprite2DIn3D(shB6, colB6 * 256, 3 * 256, 256, 256, a2d.trans(a2d.id(), Boss.x, Boss.y - 265), -sz6 * 0.5, -sz6 * 0.5, sz6, sz6, 0.036, { add: true, alpha: 0.90 + 0.10 * Math.sin(fx.time * 10) });
+            const pr6 = clamp(((U6.t || 0) - (U6.climaxT || 0)) / 0.85, 0, 1);
+            const sz6 = 220 + 300 * pr6;
+            const colB6 = Math.floor(fx.time * 10) % 3;
+            drawSprite2DIn3D(shB6, colB6 * 256, 3 * 256, 256, 256, a2d.trans(a2d.id(), Boss.x, Boss.y - 315), -sz6 * 0.5, -sz6 * 0.5, sz6, sz6, 0.036, { add: true, alpha: 0.94 });
           }
           if (isS6) drawFlyingSwords3D(0.038);
           if (chg && chg.blade && fxReady("mc_charge")) {
@@ -18153,14 +18447,14 @@ const Config = {
             const puppetOn = Boss.hp > 0 && !Game.bossDeath && !Boss._introHide &&
               p6.state !== "stun" && p6.state !== "blink" && p6.state !== "freed" && p6.state !== "depart" && p6.state !== "gone";
             const bAnchors = [
-              [Boss.x + Boss.facing * 50, Boss.y - 160],
-              [Boss.x + Boss.facing * 18, Boss.y - 184],
-              [Boss.x - Boss.facing * 18, Boss.y - 148]
+              [Boss.x + Boss.facing * 62, Boss.y - 198],
+              [Boss.x + Boss.facing * 22, Boss.y - 228],
+              [Boss.x - Boss.facing * 22, Boss.y - 182]
             ];
             const mAnchors = [
-              [p6.x - 24, fy6 - 118],
-              [p6.x, fy6 - 172],
-              [p6.x + 26, fy6 - 126]
+              [p6.x - 26, fy6 - 130],
+              [p6.x, fy6 - 188],
+              [p6.x + 28, fy6 - 138]
             ];
             if (puppetOn) {
               const taut = (p6.state === "chant" || p6.state === "ultchant" || p6.state === "petal") ? 1 : 0;
@@ -18204,9 +18498,9 @@ const Config = {
               const isUlt6 = p6.state === "ultchant", isHeal6 = p6.kind === "heal";
               const rgb = isUlt6 ? "244, 114, 182" : isHeal6 ? "134, 239, 172" : "165, 243, 252";
               const pr6 = clamp((p6.t || 0) / Math.max(0.1, p6.dur || 2.5), 0, 1);
-              const pHand = project(p6.x + p6.facing * 26, fy6 - 125, 0.05);
-              const pMid = project((p6.x + Boss.x) * 0.5, Math.min(fy6, Boss.y) - 300, 0.05);
-              const pBoss = project(Boss.x, Boss.y - 130, 0.05);
+              const pHand = project(p6.x + p6.facing * 28, fy6 - 138, 0.05);
+              const pMid = project((p6.x + Boss.x) * 0.5, Math.min(fy6, Boss.y) - 320, 0.05);
+              const pBoss = project(Boss.x, Boss.y - 165, 0.05);
               c.save();
               c.lineCap = "round";
               c.globalCompositeOperation = "lighter";
@@ -18221,12 +18515,12 @@ const Config = {
               const pFoot = project(p6.x, G6 + 2, 0.04);
               c.strokeStyle = `rgba(${rgb}, ${0.65 + 0.25 * Math.sin(now6 / 90)})`;
               c.lineWidth = 3.5 * pFoot.scale;
-              c.beginPath(); c.ellipse(pFoot.x, pFoot.y, (72 + 28 * pr6) * pFoot.scale, (15 + 6 * pr6) * pFoot.scale, 0, 0, Math.PI * 2); c.stroke();
+              c.beginPath(); c.ellipse(pFoot.x, pFoot.y, (76 + 28 * pr6) * pFoot.scale, (15 + 6 * pr6) * pFoot.scale, 0, 0, Math.PI * 2); c.stroke();
               c.restore();
             }
             // Meiyue Overhead HUD
             if (d6 && p6.state !== "gone" && p6.state !== "freed" && p6.state !== "depart") {
-              const pTop = project(p6.x, fy6 - 230, 0.08);
+              const pTop = project(p6.x, fy6 - 248, 0.08);
               const sc6 = clamp(pTop.scale, 0.65, 1.35);
               if (pTop.x >= -60 && pTop.x <= w + 60) {
                 const bw = 96 * sc6, bh = Math.max(5, 7 * sc6);
@@ -18234,15 +18528,14 @@ const Config = {
                 c.save();
                 c.textAlign = "center";
                 if (p6.state === "stun") {
-                  c.font = `800 ${Math.round(20 * sc6)}px 'Noto Serif TC', serif`;
+                  c.font = `800 ${Math.round(18 * sc6)}px 'Noto Serif TC', serif`;
                   c.fillStyle = "#fde047"; c.shadowColor = "rgba(0,0,0,0.9)"; c.shadowBlur = 6;
-                  c.fillText("失神 " + Math.ceil(p6.t), pTop.x, py - 10 * sc6);
-                  py -= 24 * sc6;
+                  c.fillText("失神 " + Math.ceil(p6.t), pTop.x, py - 32 * sc6);
                 }
                 if (p6.state === "ultchant") {
-                  const left = p6.hitsLeft != null ? p6.hitsLeft : Math.max(0, Math.ceil((d6.maxPosture - p6.posture) / 34));
-                  const gp = 20 * sc6, x0 = pTop.x - gp;
-                  for (let i = 0; i < 3; i++) {
+                  const left = p6.hitsLeft != null ? p6.hitsLeft : Math.max(0, Math.ceil((d6.maxPosture - p6.posture) / 50));
+                  const gp = 22 * sc6, x0 = pTop.x - gp * 0.5;
+                  for (let i = 0; i < 2; i++) {
                     const lit = i < left;
                     c.save();
                     c.translate(x0 + i * gp, py - 32 * sc6);
@@ -18250,13 +18543,13 @@ const Config = {
                     c.fillStyle = lit ? "#f9a8d4" : "rgba(30, 41, 59, 0.72)";
                     c.strokeStyle = lit ? "#fef08a" : "#64748b";
                     c.lineWidth = 2;
-                    const s = (lit ? 6.5 : 5) * sc6;
+                    const s = (lit ? 6.8 : 5.2) * sc6;
                     c.fillRect(-s, -s, s * 2, s * 2); c.strokeRect(-s, -s, s * 2, s * 2);
                     c.restore();
                   }
                   c.font = `800 ${Math.round(13 * sc6)}px 'Noto Serif TC', serif`;
                   c.fillStyle = "#fde047"; c.shadowColor = "rgba(0,0,0,0.9)"; c.shadowBlur = 5;
-                  c.fillText(`破陣 ${left}/3`, pTop.x, py - 46 * sc6);
+                  c.fillText(`破陣 ${left}/2`, pTop.x, py - 46 * sc6);
                 }
                 c.font = `700 ${Math.round(14 * sc6)}px 'Noto Serif TC', serif`;
                 c.fillStyle = "#f5d0fe"; c.shadowColor = "rgba(0,0,0,0.9)"; c.shadowBlur = 5;
@@ -18289,7 +18582,7 @@ const Config = {
             }
             // Boss Moon Shield Timer Bar
             if (Boss._ptShield > 0 && Boss.hp > 0 && d6) {
-              const pb = project(Boss.x, Boss.y - 268, 0.08);
+              const pb = project(Boss.x, Boss.y - 368, 0.08);
               const bw = 128 * clamp(pb.scale, 0.7, 1.3);
               c.save();
               c.fillStyle = "rgba(15,23,42,0.78)"; c.fillRect(pb.x - bw * 0.5, pb.y, bw, 7);
@@ -18299,21 +18592,32 @@ const Config = {
               c.fillText("月華護體", pb.x, pb.y - 6);
               c.restore();
             }
-            // g_s6 Charge Bar & Clear Callout
+            // g_s6 Phase-Aware Charge Bar & Callout (under Boss feet so Avatar crown & eyes remain unobstructed)
             if (U6 && Boss.state === "ult") {
-              const prU = clamp((U6.t || 0) / 6.5, 0, 1);
-              const pu6 = project(Boss.x, Boss.y - 265, 0.08);
-              const scU = clamp(pu6.scale, 0.72, 1.3), bw = 196 * scU;
+              const isBrk = U6.phase === "climax_broken";
+              const isFull = U6.phase === "climax_full";
+              const prU = isFull
+                ? clamp(((U6.t || 0) - (U6.climaxT || 0)) / 0.85, 0, 1)
+                : isBrk ? clamp(((U6.t || 0) - (U6.climaxT || 0)) / 1.16, 0, 1)
+                : clamp((U6.t || 0) / (U6.b1Dur || 3.6), 0, 1);
+              const pu6 = project(Boss.x, Config.groundY + 26, 0.08);
+              const scU = clamp(pu6.scale, 0.72, 1.3), bw = 216 * scU;
+              const colBar = isBrk ? "#fde047" : (isFull || prU > 0.75) ? "#f87171" : "#f97316";
+              const colTxt = isBrk ? "#fde047" : isFull ? "#f87171" : "#fecaca";
+              const labelU = isBrk
+                ? "血線已斷！招架老祖血神爪！"
+                : isFull ? "血神降臨！瞬步避開血爆！"
+                : "血神大法｜彈反血刃或砍魅月 2 次斷線";
               c.save();
               c.fillStyle = "rgba(15,23,42,0.88)"; c.fillRect(pu6.x - bw * 0.5, pu6.y, bw, 12 * scU);
-              c.fillStyle = U6.broken ? "#fde047" : (prU > 0.75 ? "#ef4444" : "#f97316");
+              c.fillStyle = colBar;
               c.fillRect(pu6.x - bw * 0.5, pu6.y, bw * prU, 12 * scU);
-              c.strokeStyle = U6.broken ? "#fde047" : "#fecaca"; c.lineWidth = 1.5;
+              c.strokeStyle = colTxt; c.lineWidth = 1.5;
               c.strokeRect(pu6.x - bw * 0.5, pu6.y, bw, 12 * scU);
-              c.font = `800 ${Math.round(16 * scU)}px 'Noto Serif TC', serif`;
-              c.textAlign = "center"; c.fillStyle = U6.broken ? "#fde047" : "#fecaca";
+              c.font = `800 ${Math.round(15 * scU)}px 'Noto Serif TC', serif`;
+              c.textAlign = "center"; c.fillStyle = colTxt;
               c.shadowColor = "rgba(0,0,0,0.92)"; c.shadowBlur = 6;
-              c.fillText(U6.broken ? "護體已碎：快砍老祖！" : "血神大法蓄力中（破魅月護法！）", pu6.x, pu6.y - 8 * scU);
+              c.fillText(labelU, pu6.x, pu6.y + 30 * scU);
               c.restore();
             }
           }
@@ -18565,6 +18869,8 @@ const Config = {
           onQianJunCleave,
           onBeamSplit,
           onMirrorShatter,
+          onS6ThreadSnap,
+          onS6BloodClimax,
           spawnInkArcs,
           spawnRendSlash,
           spawnFissure,
@@ -19058,7 +19364,7 @@ const Config = {
         if (stage.bgSky) getBgArt(stage.bgSky);
         prefetchStageArt(stageId); /* v0.8.156 這關資料裡提到的圖全部先載（招式關鍵格、特效、部位圖），不等打到才載 */
         IMGQ.mark();
-        Boss.maxHp = stage.maxHp; Boss._hpt = {}; /* 血量門檻招式重置 */
+        Boss.maxHp = stage.maxHp; Boss._hpt = {}; Boss._moveCd = {}; /* 血量門檻與招式冷卻重置 */
         Boss.maxHp2 = 0; Boss._fillT = 0; Boss._hpOut = false; Boss._split = !!(stage.hpSplit && !stage.parts);
         if (stage.hpSplit && !stage.parts) { Boss.maxHp = Math.round(stage.maxHp * stage.hpSplit[0]); Boss.maxHp2 = Math.round(stage.maxHp * stage.hpSplit[1]); } /* v0.8.151 一階段血條；二階段進場時補滿成 maxHp2 */
         Boss.hp = Boss.maxHp;

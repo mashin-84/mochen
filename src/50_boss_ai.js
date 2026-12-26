@@ -62,7 +62,10 @@
         const noR = Stages[Boss.stageId] && Stages[Boss.stageId].noReader; /* v0.8.183 第 1 關（教學）不讀玩家習慣 */
         const parry = noR ? 0 : Reader.count("parry", 8), dash = noR ? 0 : Reader.count("dash", 8), near = noR ? 0 : Reader.nearAvg;
         const uMax = Stages[Boss.stageId] && Stages[Boss.stageId].ultMax; /* v0.8.249 每場大招次數上限 */
-        const pp = list.filter(e => moves[e[0].split("+")[0]] && !(moves[e[0].split("+")[0]].ult && combatNow() < (Boss._sigNext || 0)) && !(uMax && uMax[e[0]] != null && ((Boss._ultN || {})[e[0]] || 0) >= uMax[e[0]])).map(e => { /* v0.8.171 招牌大招冷卻（v0.8.172 改 15 秒；血量門檻必放不受影響） */
+        const nowMs = combatNow();
+        const rawPp = list.filter(e => moves[e[0].split("+")[0]] && !(moves[e[0].split("+")[0]].ult && nowMs < (Boss._sigNext || 0)) && !(uMax && uMax[e[0]] != null && ((Boss._ultN || {})[e[0]] || 0) >= uMax[e[0]]));
+        const cdPp = rawPp.filter(e => !(Boss._moveCd && Boss._moveCd[e[0].split("+")[0]] > nowMs));
+        const pp = (cdPp.length ? cdPp : rawPp).map(e => { /* v0.8.171 招牌大招冷卻（v0.8.172 改 15 秒；血量門檻必放不受影響） */
           let w = e[1]; const tag = e[2];
           if (tag === "break" && parry >= 3) w *= 2.5;
           if ((tag === "ranged" || tag === "chase") && dash >= 3) w *= 2.2;
@@ -212,6 +215,7 @@
         if (m.isSplit && illusionsAlive()) { triggerBossMove(stage.splitFallback || "slash1", queue); return; }
         illusionFaceAll(); Boss._ilStruck = false;
         Boss.moveType = moveKey;
+        if (m.cd) { Boss._moveCd = Boss._moveCd || {}; Boss._moveCd[moveKey] = combatNow() + m.cd * 1000; }
         summonSwordsFx(stage, m);
         Boss.landedHit = false;
         if (m.isRage && Boss.stageId === 1 && fxReady("boss2")) spawnFx("boss2", 3, Boss.x, Boss.y + 12, { anchor: "b", w: 380, dur: m.windup + m.active + 0.5, loop: true, fps: 10, follow: () => ({ x: Boss.x, y: Boss.y + 12 }) });
@@ -583,7 +587,8 @@
                 type: move.zoneType || "fire",
                 damagePerSec: move.zoneDamagePerSec || 150,
                 warningTimer: move.zoneWarn != null ? move.zoneWarn : 0.5,
-                tall: !!move.zoneTall, noDraw: !!move.zoneNoDraw
+                tall: !!move.zoneTall, noDraw: !!move.zoneNoDraw,
+                poolDur: move.poolDur || 0
               });
               Sound.play("peril", 0.85, 1.3);
               if (move.beam && fxReady("boss5beam")) { /* 火柱：從嘴巴射出（整段循環），結尾由 updateBossAI 的 beamTick 換收尾格；噴口爆發＋火柱外覆翻騰煙團 */
@@ -596,7 +601,7 @@
                 Boss._beamOn = true; Boss._beamT = Boss.stateTimer; Boss._beamEnded = false; Boss._beamCfg = bm; Boss._beamHap = 0;
                 screenFlash("rgba(210,160,255,0.55)", 0.4, 0.3); addTrauma(0.6); triggerHitstopMs(70); Sound.play("execution", 0.8, 0.5); Sound.play("m_roar", 1.0, 0.8);
               }
-              spawnFloatingText(zX, Config.groundY - 50, "【煞氣絕地形成】！", "#f87171", 1.15);
+              spawnFloatingText(zX, Config.groundY - 50, (Boss.stageId === 6 && move.poolDur) ? "【血泉湧】" : "【煞氣絕地形成】！", "#f87171", 1.15);
             }
 
             if (!move.isRanged && !move.isZone && !move.isCounter && !move.isHeal && !move.isSwitch && !move.isMobility && !move.isLeap && !move.isSplit) {
@@ -869,7 +874,11 @@
           /* v0.7.2 遠距招式：stage.farMoves（兩階段）＋ stage.farMovesP2（僅二階段），約每 0.5 秒一次機會 */
           const farBase = stn ? (stn.far || []) : (stage.farMoves || []);
           const farP2 = stn ? (stn.farP2 || []) : (stage.farMovesP2 || []);
-          const farList = farBase.concat(Config.bossPhase === 2 ? farP2 : []).filter(k => stage.moves[k.split("+")[0]]);
+          const farNow = combatNow();
+          const farList = farBase.concat(Config.bossPhase === 2 ? farP2 : []).filter(k => {
+            const k0 = k.split("+")[0];
+            return stage.moves[k0] && !(Boss._moveCd && Boss._moveCd[k0] > farNow);
+          });
           if (farList.length && Boss.aiCooldown <= 0 && Math.random() < dt * 2) {
             triggerMacro(farList[Math.floor(Math.random() * farList.length)]);
             return;

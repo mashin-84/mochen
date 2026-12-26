@@ -420,9 +420,9 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
         S6.name = "化血老祖＋魅月仙子"; S6.artId = 9; S6.arenaName = "陰月血壇"; S6.realmBadge = "元神後期・萬毒魔宗";
         S6.sprite = "boss6"; S6.spriteExtras = ["u6_channel", "u6_break"];
         S6.walkSeq = ["03_walk1", "04_walk2", "05_walk3", "06_walk4"];
-        S6.spriteScale = 0.56; S6.spriteStride = 200; S6.introName = "assets/boss6/name.webp";
+        S6.spriteScale = 0.69; S6.spriteStride = 230; S6.introName = "assets/boss6/name.webp";
         S6.bg = "arena6_25d_sky";
-        S6.art25d = { sky: "arena6_25d_sky", mid: "arena6_25d_mid", floor: "arena6_25d_floor", fg: "arena6_fg" };
+        S6.art25d = { sky: "arena6_25d_sky", mid: "arena6_25d_mid", floor: "arena6_25d_floor", fg: "arena6_fg", avatar: "arena6_25d_avatar" };
         S6.fxSheets = ["boss6fx", "meiyuefx", "dir1", "land", "cue"];
         S6.zoneArt = { fire: ["boss6fx", 2, "up"] };
         S6.bulletArts = {
@@ -437,13 +437,13 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
           blood_bolt: { name: "腐骨血錐・三連 (可折射)", isRanged: true, bulletKind: "blood_bolt", bulletCount: 3, bulletGap: 0.42, bulletSpeed: 720, bulletTrajectory: "linear", bulletColor: "#ef4444", windup: 0.55, active: 0.95, recover: 0.5, range: 620, lunge: 0, damage: 100, parryPostureDmg: 16 },
           thrust_peril: { name: "【危】魔煞血河刺 (前閃看破)", pose: "thrust", windup: 0.66, active: 0.2, recover: 0.7, range: 290, lunge: 920, damage: 300, isPerilous: true, perilType: "thrust" },
           sweep_peril: { name: "【危】萬毒化骨掃 (起跳踩頭)", pose: "sweep", windup: 0.66, active: 0.22, recover: 0.66, range: 245, lunge: 280, damage: 280, isPerilous: true, perilType: "sweep" },
-          blood_spring: { name: "血泉湧 (離開紅圈)", isZone: true, zoneType: "fire", zoneWidth: 300, zoneDuration: 2.4, zoneDamagePerSec: 150, zoneTargetPlayer: true, zoneWarn: 0.75, windup: 0.6, active: 0.3, recover: 0.6, range: 600, lunge: 0, damage: 0 },
+          blood_spring: { name: "血泉湧 (離開紅圈)", isZone: true, zoneType: "fire", zoneWidth: 280, zoneDuration: 1.10, zoneDamagePerSec: 120, zoneTargetPlayer: true, zoneWarn: 0.75, poolDur: 3.0, cd: 13, windup: 0.6, active: 0.3, recover: 0.6, range: 600, lunge: 0, damage: 0 },
           grab_peril: { name: "【危】血海擒拿 (極限側閃)", windup: 0.72, active: 0.16, recover: 0.75, range: 175, lunge: 0, damage: 340, isPerilous: true, perilType: "grab" }
         };
         Object.values(S6.moves).forEach(m => { if (m.range) m.range = Math.round(m.range * CHAR_K); });
-        S6.pool = [["claw", 26], ["claw3", 22], ["thrust_peril", 14], ["sweep_peril", 12], ["blood_bolt", 12, "ranged"]];
-        S6.poolP2 = [["claw", 20], ["claw3", 20], ["thrust_peril", 13], ["sweep_peril", 12], ["blood_bolt", 10, "ranged"], ["blood_spring", 13, "ranged"], ["grab_peril", 10]];
-        S6.farMoves = ["blood_bolt"]; S6.farMovesP2 = ["blood_spring"];
+        S6.pool = [["claw", 26], ["claw3", 22], ["thrust_peril", 14], ["sweep_peril", 12], ["blood_bolt", 12, "ranged"], ["blood_spring", 6, "ranged"]];
+        S6.poolP2 = [["claw", 22], ["claw3", 21], ["thrust_peril", 14], ["sweep_peril", 12], ["blood_bolt", 11, "ranged"], ["blood_spring", 7, "ranged"], ["grab_peril", 11]];
+        S6.farMoves = ["blood_bolt"]; S6.farMovesP2 = ["blood_bolt"];
         S6.sfxClass = "heavy";
         S6.partner = {
           name: "魅月仙子", sprite: "meiyue", maxPosture: 100, decay: 4, /* 心神每秒回 4 */
@@ -455,7 +455,7 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
           petal: { windup: 0.65, count: 2, countP2: 3, gap: 0.48, recover: 0.55, speed: 640, damage: 90 }, /* 飛花：每發間隔 0.48 秒，可折射破盾 */
           hit: { normal: 28, third: 42, charged: 100, air: 36, reflect: 55 }
         };
-        S6.pools = { 1: [[1600, 290]], 2: [[1160, 290], [2040, 290]] }; /* 固定血池 [中心 x, 寬]；主角跳躍或瞬步可越過 */
+        S6.pools = {}; /* 取消開場／二階段常駐血池；改由血泉湧生成持續 3 秒的限時血池 */
         S6.poolDps = 105;
         S6.dialogue = {
           pre: [
@@ -502,7 +502,7 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
         S5.stances.B.extras = S5.stances.B.extras.concat(["u5_turn", "u5_spent", "u5_lowgather", "u5_firedown", "u5_fireup", "u5_recoil", "u5_raise1", "u5_raise2", "u5_raise3", "u5_raise4", "u5_raise5", "u5_raise6"]); /* v0.8.273 大狼大招關鍵格 */ /* 舊 b_breath 留著（火柱資料共用），不再出現在招式池 */
         /* 第 6 關 化血老祖＋魅月 */
         const S6 = Stages[6];
-        S6.moves.u_xueshen = U("血神大法", "g_s6", 7.0);
+        S6.moves.u_xueshen = U("血神大法", "g_s6", 6.2);
         S6.hpTriggers = [{ move: "u_xueshen", at: 0.5, phase: 2 }]; S6.sigMove = "u_xueshen";
         S6.poolP2.push(["u_xueshen", 4]); addCue(S6);
 

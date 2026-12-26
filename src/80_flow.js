@@ -113,7 +113,7 @@
         if (stage.bgSky) getBgArt(stage.bgSky);
         prefetchStageArt(stageId); /* v0.8.156 這關資料裡提到的圖全部先載（招式關鍵格、特效、部位圖），不等打到才載 */
         IMGQ.mark();
-        Boss.maxHp = stage.maxHp; Boss._hpt = {}; /* 血量門檻招式重置 */
+        Boss.maxHp = stage.maxHp; Boss._hpt = {}; Boss._moveCd = {}; /* 血量門檻與招式冷卻重置 */
         Boss.maxHp2 = 0; Boss._fillT = 0; Boss._hpOut = false; Boss._split = !!(stage.hpSplit && !stage.parts);
         if (stage.hpSplit && !stage.parts) { Boss.maxHp = Math.round(stage.maxHp * stage.hpSplit[0]); Boss.maxHp2 = Math.round(stage.maxHp * stage.hpSplit[1]); } /* v0.8.151 一階段血條；二階段進場時補滿成 maxHp2 */
         Boss.hp = Boss.maxHp;

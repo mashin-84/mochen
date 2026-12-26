@@ -1106,7 +1106,7 @@
               ["arena5_25d_sky", "arena5_25d_mid", "arena5_25d_floor", "arena5_fg"].forEach(getBgArt);
             }
             if (stId === 6 || isH) {
-              ["arena6_25d_sky", "arena6_25d_mid", "arena6_25d_floor", "arena6_fg"].forEach(getBgArt);
+              ["arena6_25d_sky", "arena6_25d_mid", "arena6_25d_floor", "arena6_fg", "arena6_25d_avatar"].forEach(getBgArt);
             }
           }
           if (preload && typeof fxSheet === "function") {
@@ -1495,6 +1495,50 @@
             spawnStarburst(wx, wy, 0.22, 0.78, [0.82, 0.96, 1.0, 0.96], 0.24);
             fx.chroma = Math.max(fx.chroma, 0.62);
           }
+        }
+        function onS6ThreadSnap(bx, by, mx, my) {
+          if (!isActive()) return;
+          onMirrorShatter(bx, by, true);
+          const midX = (bx + mx) * 0.5, midY = (by + my) * 0.5;
+          spawnRendSlash(mx, my, bx, by, 0.24, [1.0, 0.82, 0.34, 0.96], 0.42, 0.42);
+          spawnRendSlash(mx, my + 24, bx, by - 18, 0.23, [0.98, 0.22, 0.32, 0.94], 0.34, 0.40);
+          spawnInkArcs(midX, midY, 0.22, { radius: 1.85, count: 8, dur: 0.40, accentCol: [1.0, 0.78, 0.32, 0.92] });
+          spawnShock(bx, by, 1.18, 0.72, 0.46);
+          spawnShock(mx, my, 0.92, 0.56, 0.38);
+          spawnSparks3D(midX, midY, 0.20, 26, [1.0, 0.28, 0.32, 1.0], 4.5, 13, 0);
+          spawnSparks3D(midX, midY, 0.20, 20, [1.0, 0.86, 0.36, 1.0], 4.0, 11.5, 0);
+          addLight(midX, midY, 0.70, 1.15, 0.52, 0.36, 8.2, 0.42);
+          addImpact(0.085, 1);
+          fx.chroma = Math.max(fx.chroma, 0.95);
+          fx.zoomBlur = Math.max(fx.zoomBlur, 0.62);
+          fx.flashWhite = Math.max(fx.flashWhite, 0.32);
+          fx.zoomBoost = Math.max(fx.zoomBoost, 0.12);
+        }
+        function onS6BloodClimax(wx, gy, facing, parried) {
+          if (!isActive()) return;
+          const f = facing || 1, cx3 = to3DX(wx);
+          spawnShock(wx, gy - 55, 1.65, 1.22, 0.76);
+          spawnShock(wx, gy - 175, 1.25, 0.62, 0.48);
+          spawnInkArcs(wx, gy - 105, 0.22, { radius: 2.25, count: 10, dur: 0.48, accentCol: parried ? [1.0, 0.90, 0.44, 0.94] : [0.98, 0.20, 0.28, 0.94] });
+          spawnFissure(wx, gy, 4.0, { col: [0.95, 0.14, 0.24], dur: 2.2 });
+          if (Tune.v("s1_ribbon") >= 0.5) {
+            spawnLineRibbon(cx3, 6.8, 0.24, cx3, 0.05, 0.24, parried ? [1.0, 0.92, 0.48, 1.0] : [0.98, 0.22, 0.30, 1.0], 0.90, 0.56, { mode: 2, add: true });
+            spawnArcRibbon(cx3 - f * 0.45, 1.75, 0.26, 3.55, 2.75, 1.70, -0.58, f, parried ? [1.0, 0.86, 0.36, 1.0] : [0.96, 0.16, 0.26, 1.0], 0.84, 0.50, 1.15, { mode: 2, add: true });
+            spawnLineRibbon(cx3, 0.16, 0.22, cx3 + 4.8, 0.18, 0.22, [0.95, 0.22, 0.28, 0.98], 0.46, 0.46);
+            spawnLineRibbon(cx3, 0.16, 0.22, cx3 - 4.8, 0.18, 0.22, [0.95, 0.22, 0.28, 0.98], 0.46, 0.46);
+          }
+          spawnStarburst(wx, gy - 125, 0.30, 1.75, parried ? [1.0, 0.94, 0.58, 1.0] : [1.0, 0.40, 0.40, 1.0], 0.36);
+          spawnSparks3D(wx, gy - 65, 0.18, 34, [0.98, 0.24, 0.30, 1.0], 5, 15.5, 0);
+          spawnSparks3D(wx, gy - 115, 0.20, 22, parried ? [1.0, 0.90, 0.42, 1.0] : [1.0, 0.55, 0.45, 1.0], 4, 13, 0);
+          spawnSparks3D(wx, gy - 45, 0.12, 16, [0.06, 0.03, 0.06, 0.92], 2.5, 10.5, 1);
+          addLight(wx, gy - 210, 0.78, 1.35, 0.28, 0.32, 11.2, 0.58);
+          addLight(wx, gy - 35, 0.65, parried ? 1.28 : 1.15, parried ? 0.96 : 0.20, parried ? 0.36 : 0.24, 9.6, 0.70);
+          addImpact(parried ? 0.115 : 0.085, parried ? 1 : 0);
+          fx.chroma = 1.0;
+          fx.zoomBlur = 0.80;
+          fx.flashWhite = parried ? 0.56 : 0.34;
+          fx.zoomBoost = Math.max(fx.zoomBoost, 0.14);
+          fx.yawKick = -f * 0.06;
         }
         function onSparks(wx, wy, type, dirX) {
           if (!isActive() || Tune.v("s1_ribbon") < 0.5) return;
@@ -2230,6 +2274,9 @@
           const s5DirDim = (s5DirKind === "wolf" || s5DirKind === "morph") ? (Game.dir.dim || 0) : 0;
           const s6DirDim = isS6 && Game.dir && Game.dir.c && (Game.dir.c.kind === "bloodmoon" || Game.dir.kind === "phase") ? (Game.dir.a || 0) : 0;
           const s6BloodMix = isS6 ? clamp(Math.max(Config.bossPhase === 2 ? 1.0 : 0.0, (Game.dir && Game.dir.kind === "phase") ? clamp(Game.dir.t / 1.35, 0, 1) : 0.0, (Boss._ult && Boss._ult.kind === "g_s6") ? 1.0 : 0.0), 0, 1) : 0.0;
+          const s6U = (isS6 && Boss._ult && Boss._ult.kind === "g_s6") ? Boss._ult : null;
+          const s6AvA = s6U ? clamp(s6U.avatarA || 0, 0, 1) : 0.0;
+          const s6ShK = s6U ? clamp(s6U.avatarShatter || 0, 0, 1) : 0.0;
           const b2UltDim = (Boss._ult && Boss._ult.kind === "b2sword") ? 0.38 : 0;
           const darkAmt = clamp(Math.max(
             (Game.ultDim || 0) * 0.78,
@@ -2468,10 +2515,12 @@
             gl.uniform1f(uWorld.uIsShadow, 5.0);
             gl.uniform1f(uWorld.uLightOn, 0.0);
             gl.uniform1f(uWorld.uFogAmt, 0.0);
-            gl.uniform1f(uWorld.uAlpha, s6Mix * lerp(0.95, 0.82, darkAmt));
-            gl.uniform4f(uWorld.uTint, lerp(0.94, 1.0, s6BloodMix), lerp(0.98, 0.30, s6BloodMix), lerp(1.0, 0.26, s6BloodMix), 1.0);
-            gl.uniform3f(uWorld.uAmbient, lerp(0.58, 0.82, s6BloodMix), lerp(0.68, 0.14, s6BloodMix), lerp(0.88, 0.22, s6BloodMix));
-            drawQuad(-3.45, -0.45, -11.15, 2.75, -0.45, -11.15, -3.45, 5.75, -11.15, 2.75, 5.75, -11.15, 0, 0, 1, 1);
+            gl.uniform1f(uWorld.uAlpha, s6Mix * lerp(0.95, 0.88, Math.max(0, darkAmt - s6AvA * 0.6)));
+            gl.uniform4f(uWorld.uTint, lerp(0.94, 1.0, s6BloodMix), lerp(0.98, lerp(0.30, 0.16, s6AvA), s6BloodMix), lerp(1.0, lerp(0.26, 0.16, s6AvA), s6BloodMix), 1.0);
+            gl.uniform3f(uWorld.uAmbient, lerp(0.58, lerp(0.82, 1.05, s6AvA), s6BloodMix), lerp(0.68, lerp(0.14, 0.10, s6AvA), s6BloodMix), lerp(0.88, lerp(0.22, 0.14, s6AvA), s6BloodMix));
+            const mHs = lerp(3.10, 5.75, s6AvA);
+            const mCy = lerp(2.65, 3.10, s6AvA);
+            drawQuad(-0.35 - mHs, mCy - mHs, -11.15, -0.35 + mHs, mCy - mHs, -11.15, -0.35 - mHs, mCy + mHs, -11.15, -0.35 + mHs, mCy + mHs, -11.15, 0, 0, 1, 1);
             gl.uniform1f(uWorld.uIsShadow, 0.0);
           }
 
@@ -2788,10 +2837,12 @@
             gl.uniform1f(uWorld.uIsShadow, 7.0);
             gl.uniform4f(uWorld.uTint, lerp(0.95, 1.0, s6BloodMix), lerp(0.24, 0.18, s6BloodMix), lerp(0.28, 0.22, s6BloodMix), 1.0);
             for (const z6 of (Game.pools || [])) {
-              const cx6 = to3DX(z6.x), hw6 = (z6.w * 0.54) / PPU;
-              const a6 = clamp((z6.t || 0.8) * 1.5, 0, 1);
-              gl.uniform1f(uWorld.uAlpha, a6 * s6Mix);
-              drawQuad(cx6 - hw6, 0.012, 0.96, cx6 + hw6, 0.012, 0.96, cx6 - hw6, 0.012, -0.88, cx6 + hw6, 0.012, -0.88, 0, 0, 1, 1);
+              const fadeIn = clamp((z6.t || 0) / 0.35, 0, 1);
+              const fadeOut = z6.dur ? clamp((z6.dur - z6.t) / 0.55, 0, 1) : 1;
+              const cx6 = to3DX(z6.x), hw6 = ((z6.w * 0.54) / PPU) * lerp(0.68, 1.0, fadeOut);
+              const hz6 = lerp(0.55, 0.92, fadeOut);
+              gl.uniform1f(uWorld.uAlpha, fadeIn * fadeOut * s6Mix);
+              drawQuad(cx6 - hw6, 0.012, hz6 + 0.04, cx6 + hw6, 0.012, hz6 + 0.04, cx6 - hw6, 0.012, -hz6 + 0.04, cx6 + hw6, 0.012, -hz6 + 0.04, 0, 0, 1, 1);
             }
             if (Game.bossDeath && Game.bossDeath.out) {
               const e6 = Math.max(0, (performance.now() - Game.bossDeath.t0) / 1000);
@@ -2851,6 +2902,9 @@
               const isGiant = Boss.stance === "B";
               bRx = (isGiant ? 2.65 : 1.35) * sm;
               bRz = (isGiant ? 1.15 : 0.78) * sm;
+            } else if (isS6) {
+              bRx = 1.65;
+              bRz = 0.98;
             }
             drawShadow(Boss.x, Config.groundY - Boss.y, bRx, bRz, (useLights ? 0.46 : 0.68) * (1 - s6HideSh));
           }
@@ -2920,7 +2974,7 @@
           // 6) 3D Ground Reflections (Wet-Stone in S1 / Mirror-Jade in S2)
           const pt6Gl = isS6 && Game.partner && Game.partner._glDraw;
           if (pt6Gl && pt6Gl.alpha > 0.05) {
-            drawShadow(pt6Gl.x, Math.max(24, Config.groundY - pt6Gl.y + 32), 0.72, 0.30, 0.34 * pt6Gl.alpha);
+            drawShadow(pt6Gl.x, Math.max(24, Config.groundY - pt6Gl.y + 32), 0.78, 0.32, 0.34 * pt6Gl.alpha);
           }
           const fMul = 0.35 + 0.65 * ambMul;
           const d23Mix = clamp(s2Mix + s3Mix, 0, 1);
@@ -3738,6 +3792,63 @@
             }
           }
 
+          // 10c) Stage 6 Colossal Blood-Demon Avatar, Blood-Moon Light Shaft & Giant Swirling Vortex
+          if (isS6 && s6AvA > 0.01) {
+            const avB = getBgArt("arena6_25d_avatar");
+            const avImg = avB && avB.ok ? avB.img : null;
+            const avBob = Math.sin(fx.time * 2.2) * 18;
+            const avH = lerp(460, 610, s6AvA) * (1 + 0.35 * s6ShK);
+            const avW = avImg ? avH * (avImg.naturalWidth / Math.max(1, avImg.naturalHeight)) : avH;
+            const avFootY = lerp(Config.groundY + 75, Config.groundY + 35, s6AvA) + avBob;
+            const avAlpha = s6AvA * 0.92;
+            if (fxReady("boss6fx")) {
+              const shB6A = fxSheet("boss6fx").img;
+              // Vertical crimson blood-moon shaft descending onto Boss
+              drawSprite2DIn3D(shB6A, 2 * 256, 2 * 256, 256, 256, a2d.trans(a2d.id(), Boss.x, Config.groundY + 25), -260, -980, 520, 980, -0.42, {
+                add: true, alpha: s6AvA * (0.28 + 0.08 * Math.sin(fx.time * 4.5))
+              });
+            }
+            if (avImg) {
+              const avMat = a2d.trans(a2d.id(), Boss.x, avFootY);
+              drawSprite2DIn3D(avImg, 0, 0, avImg.naturalWidth, avImg.naturalHeight, avMat, -avW * 0.5, -avH, avW, avH, -0.36, {
+                alpha: avAlpha,
+                ambient: [1.0, lerp(0.76, 0.96, s6ShK), lerp(0.78, 0.96, s6ShK)],
+                flash: s6ShK * 0.85,
+                lightOn: false
+              });
+              drawSprite2DIn3D(avImg, 0, 0, avImg.naturalWidth, avImg.naturalHeight, avMat, -avW * 0.515, -avH * 1.015, avW * 1.03, avH * 1.03, -0.34, {
+                add: true,
+                alpha: s6AvA * (0.26 + 0.14 * Math.sin(fx.time * 6.5)),
+                tint: [1.0, 0.20, 0.22, 0.55],
+                ambient: [1.0, 0.32, 0.34],
+                lightOn: false
+              });
+            }
+            if (fxReady("boss6fx")) {
+              const shB6V = fxSheet("boss6fx").img;
+              const colV = Math.floor(fx.time * 8) % 3;
+              const szV = 420 + 260 * s6AvA;
+              const vm = a2d.rot(a2d.trans(a2d.id(), Boss.x, Boss.y - 175), fx.time * 1.4);
+              drawSprite2DIn3D(shB6V, colV * 256, 3 * 256, 256, 256, vm, -szV * 0.5, -szV * 0.5, szV, szV, -0.22, {
+                add: true, alpha: s6AvA * (0.48 + 0.12 * Math.sin(fx.time * 7.2))
+              });
+            }
+            if (s6AvA > 0.25 && Math.random() < 0.65 && fx.particles.length < 220) {
+              fx.particles.push({
+                x: to3DX(Boss.x) + (Math.random() - 0.5) * 6.5,
+                y: 0.1 + Math.random() * 1.2,
+                z: -0.30 + (Math.random() - 0.5) * 0.8,
+                vx: (Math.random() - 0.5) * 0.85,
+                vy: 1.4 + Math.random() * 1.8,
+                vz: (Math.random() - 0.5) * 0.3,
+                size: 0.09 + Math.random() * 0.10,
+                stretch: 0.06, life: 1.15, maxLife: 1.15,
+                col: Math.random() < 0.35 ? [1.0, 0.62, 0.38] : [0.96, 0.18, 0.26],
+                kind: 1, grav: -0.2, bounce: false
+              });
+            }
+          }
+
           // 11) Upright Fighters (Meiyue behind, Boss mid, Mo Chen in front)
           if (pt6Gl && pt6Gl.img && pt6Gl.alpha > 0.05) {
             if (isS6 && pt6Gl.state === "depart" && Math.random() < 0.45 && fx.particles.length < 220) {
@@ -3826,14 +3937,14 @@
             const shM = fxSheet("meiyuefx").img;
             const colM = Math.floor(fx.time * 6) % 3;
             const shA = Boss._ptShield > 0 ? clamp(Boss._ptShield / 1.0, 0.35, 1) * 0.80 : 0.84;
-            drawSprite2DIn3D(shM, colM * 256, 1 * 256, 256, 256, a2d.trans(a2d.id(), Boss.x, Boss.y - 125), -165, -165, 330, 330, 0.032, { add: true, alpha: shA });
+            drawSprite2DIn3D(shM, colM * 256, 1 * 256, 256, 256, a2d.trans(a2d.id(), Boss.x, Boss.y - 176), -218, -218, 436, 436, 0.032, { add: true, alpha: shA });
           }
-          if (isS6 && Boss._ult && Boss._ult.kind === "g_s6" && !Boss._ult.stop && fxReady("boss6fx")) {
+          if (isS6 && Boss._ult && Boss._ult.kind === "g_s6" && Boss._ult.phase === "climax_full" && fxReady("boss6fx")) {
             const U6 = Boss._ult, shB6 = fxSheet("boss6fx").img;
-            const pr6 = clamp((U6.t || 0) / 6.5, 0, 1);
-            const sz6 = 155 + 165 * pr6;
-            const colB6 = Math.floor(fx.time * 8) % 3;
-            drawSprite2DIn3D(shB6, colB6 * 256, 3 * 256, 256, 256, a2d.trans(a2d.id(), Boss.x, Boss.y - 265), -sz6 * 0.5, -sz6 * 0.5, sz6, sz6, 0.036, { add: true, alpha: 0.90 + 0.10 * Math.sin(fx.time * 10) });
+            const pr6 = clamp(((U6.t || 0) - (U6.climaxT || 0)) / 0.85, 0, 1);
+            const sz6 = 220 + 300 * pr6;
+            const colB6 = Math.floor(fx.time * 10) % 3;
+            drawSprite2DIn3D(shB6, colB6 * 256, 3 * 256, 256, 256, a2d.trans(a2d.id(), Boss.x, Boss.y - 315), -sz6 * 0.5, -sz6 * 0.5, sz6, sz6, 0.036, { add: true, alpha: 0.94 });
           }
           if (isS6) drawFlyingSwords3D(0.038);
           if (chg && chg.blade && fxReady("mc_charge")) {
@@ -4578,14 +4689,14 @@
             const puppetOn = Boss.hp > 0 && !Game.bossDeath && !Boss._introHide &&
               p6.state !== "stun" && p6.state !== "blink" && p6.state !== "freed" && p6.state !== "depart" && p6.state !== "gone";
             const bAnchors = [
-              [Boss.x + Boss.facing * 50, Boss.y - 160],
-              [Boss.x + Boss.facing * 18, Boss.y - 184],
-              [Boss.x - Boss.facing * 18, Boss.y - 148]
+              [Boss.x + Boss.facing * 62, Boss.y - 198],
+              [Boss.x + Boss.facing * 22, Boss.y - 228],
+              [Boss.x - Boss.facing * 22, Boss.y - 182]
             ];
             const mAnchors = [
-              [p6.x - 24, fy6 - 118],
-              [p6.x, fy6 - 172],
-              [p6.x + 26, fy6 - 126]
+              [p6.x - 26, fy6 - 130],
+              [p6.x, fy6 - 188],
+              [p6.x + 28, fy6 - 138]
             ];
             if (puppetOn) {
               const taut = (p6.state === "chant" || p6.state === "ultchant" || p6.state === "petal") ? 1 : 0;
@@ -4629,9 +4740,9 @@
               const isUlt6 = p6.state === "ultchant", isHeal6 = p6.kind === "heal";
               const rgb = isUlt6 ? "244, 114, 182" : isHeal6 ? "134, 239, 172" : "165, 243, 252";
               const pr6 = clamp((p6.t || 0) / Math.max(0.1, p6.dur || 2.5), 0, 1);
-              const pHand = project(p6.x + p6.facing * 26, fy6 - 125, 0.05);
-              const pMid = project((p6.x + Boss.x) * 0.5, Math.min(fy6, Boss.y) - 300, 0.05);
-              const pBoss = project(Boss.x, Boss.y - 130, 0.05);
+              const pHand = project(p6.x + p6.facing * 28, fy6 - 138, 0.05);
+              const pMid = project((p6.x + Boss.x) * 0.5, Math.min(fy6, Boss.y) - 320, 0.05);
+              const pBoss = project(Boss.x, Boss.y - 165, 0.05);
               c.save();
               c.lineCap = "round";
               c.globalCompositeOperation = "lighter";
@@ -4646,12 +4757,12 @@
               const pFoot = project(p6.x, G6 + 2, 0.04);
               c.strokeStyle = `rgba(${rgb}, ${0.65 + 0.25 * Math.sin(now6 / 90)})`;
               c.lineWidth = 3.5 * pFoot.scale;
-              c.beginPath(); c.ellipse(pFoot.x, pFoot.y, (72 + 28 * pr6) * pFoot.scale, (15 + 6 * pr6) * pFoot.scale, 0, 0, Math.PI * 2); c.stroke();
+              c.beginPath(); c.ellipse(pFoot.x, pFoot.y, (76 + 28 * pr6) * pFoot.scale, (15 + 6 * pr6) * pFoot.scale, 0, 0, Math.PI * 2); c.stroke();
               c.restore();
             }
             // Meiyue Overhead HUD
             if (d6 && p6.state !== "gone" && p6.state !== "freed" && p6.state !== "depart") {
-              const pTop = project(p6.x, fy6 - 230, 0.08);
+              const pTop = project(p6.x, fy6 - 248, 0.08);
               const sc6 = clamp(pTop.scale, 0.65, 1.35);
               if (pTop.x >= -60 && pTop.x <= w + 60) {
                 const bw = 96 * sc6, bh = Math.max(5, 7 * sc6);
@@ -4659,15 +4770,14 @@
                 c.save();
                 c.textAlign = "center";
                 if (p6.state === "stun") {
-                  c.font = `800 ${Math.round(20 * sc6)}px 'Noto Serif TC', serif`;
+                  c.font = `800 ${Math.round(18 * sc6)}px 'Noto Serif TC', serif`;
                   c.fillStyle = "#fde047"; c.shadowColor = "rgba(0,0,0,0.9)"; c.shadowBlur = 6;
-                  c.fillText("失神 " + Math.ceil(p6.t), pTop.x, py - 10 * sc6);
-                  py -= 24 * sc6;
+                  c.fillText("失神 " + Math.ceil(p6.t), pTop.x, py - 32 * sc6);
                 }
                 if (p6.state === "ultchant") {
-                  const left = p6.hitsLeft != null ? p6.hitsLeft : Math.max(0, Math.ceil((d6.maxPosture - p6.posture) / 34));
-                  const gp = 20 * sc6, x0 = pTop.x - gp;
-                  for (let i = 0; i < 3; i++) {
+                  const left = p6.hitsLeft != null ? p6.hitsLeft : Math.max(0, Math.ceil((d6.maxPosture - p6.posture) / 50));
+                  const gp = 22 * sc6, x0 = pTop.x - gp * 0.5;
+                  for (let i = 0; i < 2; i++) {
                     const lit = i < left;
                     c.save();
                     c.translate(x0 + i * gp, py - 32 * sc6);
@@ -4675,13 +4785,13 @@
                     c.fillStyle = lit ? "#f9a8d4" : "rgba(30, 41, 59, 0.72)";
                     c.strokeStyle = lit ? "#fef08a" : "#64748b";
                     c.lineWidth = 2;
-                    const s = (lit ? 6.5 : 5) * sc6;
+                    const s = (lit ? 6.8 : 5.2) * sc6;
                     c.fillRect(-s, -s, s * 2, s * 2); c.strokeRect(-s, -s, s * 2, s * 2);
                     c.restore();
                   }
                   c.font = `800 ${Math.round(13 * sc6)}px 'Noto Serif TC', serif`;
                   c.fillStyle = "#fde047"; c.shadowColor = "rgba(0,0,0,0.9)"; c.shadowBlur = 5;
-                  c.fillText(`破陣 ${left}/3`, pTop.x, py - 46 * sc6);
+                  c.fillText(`破陣 ${left}/2`, pTop.x, py - 46 * sc6);
                 }
                 c.font = `700 ${Math.round(14 * sc6)}px 'Noto Serif TC', serif`;
                 c.fillStyle = "#f5d0fe"; c.shadowColor = "rgba(0,0,0,0.9)"; c.shadowBlur = 5;
@@ -4714,7 +4824,7 @@
             }
             // Boss Moon Shield Timer Bar
             if (Boss._ptShield > 0 && Boss.hp > 0 && d6) {
-              const pb = project(Boss.x, Boss.y - 268, 0.08);
+              const pb = project(Boss.x, Boss.y - 368, 0.08);
               const bw = 128 * clamp(pb.scale, 0.7, 1.3);
               c.save();
               c.fillStyle = "rgba(15,23,42,0.78)"; c.fillRect(pb.x - bw * 0.5, pb.y, bw, 7);
@@ -4724,21 +4834,32 @@
               c.fillText("月華護體", pb.x, pb.y - 6);
               c.restore();
             }
-            // g_s6 Charge Bar & Clear Callout
+            // g_s6 Phase-Aware Charge Bar & Callout (under Boss feet so Avatar crown & eyes remain unobstructed)
             if (U6 && Boss.state === "ult") {
-              const prU = clamp((U6.t || 0) / 6.5, 0, 1);
-              const pu6 = project(Boss.x, Boss.y - 265, 0.08);
-              const scU = clamp(pu6.scale, 0.72, 1.3), bw = 196 * scU;
+              const isBrk = U6.phase === "climax_broken";
+              const isFull = U6.phase === "climax_full";
+              const prU = isFull
+                ? clamp(((U6.t || 0) - (U6.climaxT || 0)) / 0.85, 0, 1)
+                : isBrk ? clamp(((U6.t || 0) - (U6.climaxT || 0)) / 1.16, 0, 1)
+                : clamp((U6.t || 0) / (U6.b1Dur || 3.6), 0, 1);
+              const pu6 = project(Boss.x, Config.groundY + 26, 0.08);
+              const scU = clamp(pu6.scale, 0.72, 1.3), bw = 216 * scU;
+              const colBar = isBrk ? "#fde047" : (isFull || prU > 0.75) ? "#f87171" : "#f97316";
+              const colTxt = isBrk ? "#fde047" : isFull ? "#f87171" : "#fecaca";
+              const labelU = isBrk
+                ? "血線已斷！招架老祖血神爪！"
+                : isFull ? "血神降臨！瞬步避開血爆！"
+                : "血神大法｜彈反血刃或砍魅月 2 次斷線";
               c.save();
               c.fillStyle = "rgba(15,23,42,0.88)"; c.fillRect(pu6.x - bw * 0.5, pu6.y, bw, 12 * scU);
-              c.fillStyle = U6.broken ? "#fde047" : (prU > 0.75 ? "#ef4444" : "#f97316");
+              c.fillStyle = colBar;
               c.fillRect(pu6.x - bw * 0.5, pu6.y, bw * prU, 12 * scU);
-              c.strokeStyle = U6.broken ? "#fde047" : "#fecaca"; c.lineWidth = 1.5;
+              c.strokeStyle = colTxt; c.lineWidth = 1.5;
               c.strokeRect(pu6.x - bw * 0.5, pu6.y, bw, 12 * scU);
-              c.font = `800 ${Math.round(16 * scU)}px 'Noto Serif TC', serif`;
-              c.textAlign = "center"; c.fillStyle = U6.broken ? "#fde047" : "#fecaca";
+              c.font = `800 ${Math.round(15 * scU)}px 'Noto Serif TC', serif`;
+              c.textAlign = "center"; c.fillStyle = colTxt;
               c.shadowColor = "rgba(0,0,0,0.92)"; c.shadowBlur = 6;
-              c.fillText(U6.broken ? "護體已碎：快砍老祖！" : "血神大法蓄力中（破魅月護法！）", pu6.x, pu6.y - 8 * scU);
+              c.fillText(labelU, pu6.x, pu6.y + 30 * scU);
               c.restore();
             }
           }
@@ -4990,6 +5111,8 @@
           onQianJunCleave,
           onBeamSplit,
           onMirrorShatter,
+          onS6ThreadSnap,
+          onS6BloodClimax,
           spawnInkArcs,
           spawnRendSlash,
           spawnFissure,

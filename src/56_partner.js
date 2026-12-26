@@ -34,6 +34,12 @@
         Game.pools = L.map(p => ({ x: p[0], w: p[1], t: 0, tick: 0 }));
         Game._poolPhase = phase;
       }
+      function spawnBloodPool(x, w, dur) {
+        const cx = Math.max(160, Math.min(Config.worldWidth - 160, x));
+        Game.pools = Game.pools || [];
+        Game.pools.push({ x: cx, w: w || 280, t: 0, dur: dur || 3.0, tick: 0.2 });
+        while (Game.pools.length > 2) Game.pools.shift();
+      }
       function ptFarX() { /* 魅月想站的位置：盡量留在鏡頭可視範圍內（離主角 keep，隔著老祖） */
         const d = ptDef(), W = Config.worldWidth;
         const cam = Game.camera;
@@ -76,14 +82,32 @@
         const p = Game.partner, d = ptDef();
         if (p.state === "stun") return;
         p.posture = Math.min(d.maxPosture, p.posture + n); p.hitT = 0.16;
-        if (p.state === "ultchant") p.hitsLeft = Math.max(0, Math.ceil((d.maxPosture - p.posture) / 34));
+        if (p.state === "ultchant") p.hitsLeft = Math.max(0, Math.ceil((d.maxPosture - p.posture) / 50));
         if (p.posture >= d.maxPosture) {
           p.state = "stun"; p.t = Config.bossPhase === 2 ? d.stunP2 : d.stun; p.kind = null; p.hitsLeft = 0; p.snapT = 0.55;
           partnerShatterShield("〔月華護體・碎〕");
-          spawnFloatingText(p.x, Config.groundY - 220, "〔血線暫斷・心神失守〕", "#f9a8d4", 1.35);
+          spawnFloatingText(p.x, Config.groundY - 235, "〔血線暫斷・心神失守〕", "#f9a8d4", 1.35);
           Sound.play("mikiri", 0.9, 1.2); triggerHitstopMs(80); addTrauma(0.3);
           if (fxReady("spark")) spawnFx("spark", 3, p.x, Config.groundY - 120, { w: 340, dur: 0.5 });
         }
+      }
+      function ptUltSnapHit(hits, label) {
+        const p = Game.partner, d = ptDef();
+        if (!p || !d || p.state !== "ultchant") return false;
+        const amt = (hits || 1) * 50;
+        p.posture = Math.min(d.maxPosture, p.posture + amt); p.hitT = 0.22; p.snapT = 0.45;
+        p.hitsLeft = Math.max(0, Math.ceil((d.maxPosture - p.posture) / 50));
+        spawnFloatingText(p.x, Config.groundY - 245, label || "〔彈反斷線！〕", "#fde047", 1.32);
+        spawnSparks(p.x, Config.groundY - 135, "parry", Player.facing);
+        if (fxReady("spark")) spawnFx("spark", 3, p.x, Config.groundY - 135, { w: 300, dur: 0.38 });
+        if (p.posture >= d.maxPosture) {
+          p.state = "stun"; p.t = Config.bossPhase === 2 ? d.stunP2 : d.stun; p.kind = null; p.hitsLeft = 0; p.snapT = 0.75;
+          partnerShatterShield("〔月華護體・碎〕");
+          Sound.play("mikiri", 1.0, 1.15); triggerHitstopMs(90); addTrauma(0.38);
+        } else {
+          Sound.play("parry", 0.95, 1.35); triggerHitstopMs(65); addTrauma(0.22);
+        }
+        return true;
       }
       /* 主角攻擊判定：重斬／三段／空斬可順劈（回傳 false 讓老祖同時吃刀）；單段輕斬優先打詠唱中魅月 */
       function partnerTryHit(air) {
@@ -97,7 +121,8 @@
         const bDist = Math.abs(Boss.x - Player.x);
         if (!canCleave && p.state !== "chant" && p.state !== "ultchant" && d >= bDist + 45) return false;
         Player._ptHitReg = true;
-        const D = ptDef().hit, k = p.state === "ultchant" ? 34 : air ? D.air : Player.isChargedAttack ? D.charged : Player.comboStep === 3 ? D.third : D.normal;
+        const D = ptDef().hit;
+        const k = p.state === "ultchant" ? (Player.isChargedAttack ? 100 : 50) : air ? D.air : Player.isChargedAttack ? D.charged : Player.comboStep === 3 ? D.third : D.normal;
         ptInterrupt();
         ptAddPosture(k);
         spawnSparks(p.x, Config.groundY - 105, "hit", Player.facing);
@@ -119,6 +144,10 @@
         if (!ptHittable()) return false;
         const p = Game.partner;
         if (Math.abs(sw.x - p.x) > 54 || sw.y < Config.groundY - 270 || sw.y > Config.groundY + 8) return false;
+        if (sw._ultSnapped) {
+          spawnSparks(sw.x, sw.y, "hit", -sw.dir); Sound.play("hit", 0.9, 1.25); triggerHitstopMs(45);
+          return true;
+        }
         ptInterrupt("〔折射打斷〕");
         partnerShatterShield("〔折射破盾〕");
         ptAddPosture(ptDef().hit.reflect);
@@ -184,11 +213,13 @@
       function partnerUpdate(dt) {
         const p = Game.partner; if (!p || Game.mode !== "battle") return;
         const d = ptDef(), stage = Stages[Boss.stageId];
-        if (Config.bossPhase !== Game._poolPhase) { poolsSet(stage, Config.bossPhase); hintOnce("pt_pool2", "血池擴大了！踩進去會持續扣血，用跳或瞬步越過"); }
+        Game._poolPhase = Config.bossPhase;
         const live = !Game.dir && Game.introT <= 0 && !DLG.active && !Game.cutsceneActive && Boss.hp > 0 && !Game.bossDeath && !Boss._introHide;
-        for (const z of Game.pools) {
+        for (let i = Game.pools.length - 1; i >= 0; i--) {
+          const z = Game.pools[i];
           z.t += dt;
-          if (!live) continue;
+          if (z.dur != null && z.t >= z.dur) { Game.pools.splice(i, 1); continue; }
+          if (!live || (z.dur != null && z.t >= z.dur - 0.35)) continue;
           if (Math.abs(Player.x - z.x) <= z.w * 0.5 && Player.y >= Config.groundY - 20 && Player.invulnTimer <= 0 && Player.state !== "execution") {
             z.tick -= dt;
             if (z.tick <= 0) { z.tick = 0.3; zoneDamage(stage.poolDps * 0.3, "身陷血池！"); hintOnce("pt_pool", "腳下是血池：站在裡面會持續扣血，用跳或瞬步越過"); }
@@ -258,7 +289,8 @@
           if (p.t >= P.windup + (n - 1) * P.gap + P.recover) { p.kind = "petal_done"; ptFinishCast(); }
         } else if (p.state === "ultchant") {
           p.t += dt;
-          p.facing = Boss.x >= p.x ? 1 : -1;
+          if (p.castFlashT > 0) p.castFlashT = Math.max(0, p.castFlashT - dt);
+          p.facing = (p.castFlashT > 0 ? Player.x : Boss.x) >= p.x ? 1 : -1;
         } else if (p.state === "flinch") {
           p.t -= dt; if (p.t <= 0) p.state = "idle";
         } else if (p.state === "stun") {
@@ -277,7 +309,7 @@
         if (p.state === "freed") return "09_free";
         if (p.state === "stun") return "07_stun";
         if (p.hitT > 0 || p.state === "flinch") return "06_hurt";
-        if (p.state === "ultchant") return "08_ult";
+        if (p.state === "ultchant") return p.castFlashT > 0 ? "05_petal" : "08_ult";
         if (p.state === "petal") return "05_petal";
         if (p.state === "chant") return p.kind === "heal" ? "04_chant_heal" : "03_chant_shield";
         return Math.floor(p.bob * 1.6) % 2 === 0 ? "01_float1" : "02_float2";
@@ -288,7 +320,8 @@
         if (Game.mode !== "battle" || !Game.pools || !Game.pools.length) return;
         const G = Config.groundY;
         for (const z of Game.pools) {
-          const a = Math.min(1, z.t * 1.5);
+          const fadeOut = z.dur ? Math.max(0, Math.min(1, (z.dur - z.t) / 0.55)) : 1;
+          const a = Math.min(1, z.t / 0.35) * fadeOut;
           ctx.save(); ctx.globalAlpha = a;
           const g = ctx.createRadialGradient(z.x, G + 6, 10, z.x, G + 6, z.w * 0.55);
           g.addColorStop(0, "rgba(127, 29, 29, 0.92)"); g.addColorStop(0.7, "rgba(153, 27, 27, 0.75)"); g.addColorStop(1, "rgba(153, 27, 27, 0)");
@@ -315,17 +348,17 @@
           if (fb && fb.complete && fb.naturalWidth) img = fb;
         }
         p._glDraw = p.alpha > 0.01 ? {
-          img, x: p.x, y: fy, facing: p.facing, scale: 0.44, alpha: p.alpha,
+          img, x: p.x, y: fy, facing: p.facing, scale: 0.48, alpha: p.alpha,
           hit: p.hitT > 0, stun: p.state === "stun", state: p.state, kind: p.kind, bob: p.bob, snapT: p.snapT || 0
         } : null;
         if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) return;
         if (p.alpha <= 0.01) return;
         ctx.save(); ctx.globalAlpha = p.alpha;
-        ctx.fillStyle = "rgba(0,0,0,0.28)"; ctx.beginPath(); ctx.ellipse(p.x, G + 2, 46, 9, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(0,0,0,0.28)"; ctx.beginPath(); ctx.ellipse(p.x, G + 2, 50, 10, 0, 0, Math.PI * 2); ctx.fill();
         if (Boss.hp > 0 && !Game.bossDeath && !Boss._introHide && p.state !== "stun" && p.state !== "blink" && p.state !== "freed" && p.state !== "depart" && p.state !== "gone") {
           ctx.save(); ctx.lineCap = "round";
-          const bA = [[Boss.x + Boss.facing * 50, Boss.y - 160], [Boss.x + Boss.facing * 18, Boss.y - 184], [Boss.x - Boss.facing * 18, Boss.y - 148]];
-          const mA = [[p.x - 24, fy - 118], [p.x, fy - 172], [p.x + 26, fy - 126]];
+          const bA = [[Boss.x + Boss.facing * 62, Boss.y - 198], [Boss.x + Boss.facing * 22, Boss.y - 228], [Boss.x - Boss.facing * 22, Boss.y - 182]];
+          const mA = [[p.x - 26, fy - 130], [p.x, fy - 188], [p.x + 28, fy - 138]];
           for (let ti = 0; ti < 3; ti++) {
             const mx = (bA[ti][0] + mA[ti][0]) * 0.5, my = (bA[ti][1] + mA[ti][1]) * 0.5 + 48 + ti * 14;
             ctx.strokeStyle = "rgba(185, 28, 28, 0.45)"; ctx.lineWidth = 3.5;
@@ -338,19 +371,19 @@
         if (p.state === "chant" || p.state === "ultchant") {
           const col = p.kind === "shield" ? "165, 243, 252" : "134, 239, 172", pr = Math.min(1, p.t / Math.max(0.1, p.dur));
           ctx.strokeStyle = `rgba(${col}, ${0.42 + 0.3 * Math.sin(now / 90)})`; ctx.lineWidth = 3 + pr * 5;
-          ctx.beginPath(); ctx.moveTo(p.x, fy - 125); ctx.quadraticCurveTo((p.x + Boss.x) / 2, fy - 330, Boss.x, Boss.y - 120); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(p.x, fy - 138); ctx.quadraticCurveTo((p.x + Boss.x) / 2, fy - 350, Boss.x, Boss.y - 165); ctx.stroke();
         }
         if (img) {
           ctx.save();
           if (p.hitT > 0) ctx.filter = "brightness(2.3)";
           ctx.translate(p.x, fy);
-          ctx.scale(p.facing > 0 ? 0.44 : -0.44, 0.44);
+          ctx.scale(p.facing > 0 ? 0.48 : -0.48, 0.48);
           ctx.drawImage(img, -450, -535);
           ctx.filter = "none";
           ctx.restore();
         } else {
           ctx.fillStyle = p.hitT > 0 ? "#ffffff" : "#f5d0fe";
-          ctx.fillRect(p.x - 24, fy - 160, 48, 160);
+          ctx.fillRect(p.x - 24, fy - 175, 48, 175);
         }
         ctx.restore();
       }
@@ -362,9 +395,9 @@
           const d = ptDef(), a = Math.min(1, Boss._ptShield / 1.2) * (0.55 + 0.2 * Math.sin(now / 120));
           ctx.save(); ctx.globalCompositeOperation = "lighter";
           ctx.strokeStyle = `rgba(165, 243, 252, ${a})`; ctx.lineWidth = 5;
-          ctx.beginPath(); ctx.ellipse(Boss.x, Boss.y - 105, 105, 140, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.ellipse(Boss.x, Boss.y - 165, 145, 195, 0, 0, Math.PI * 2); ctx.stroke();
           ctx.restore();
-          ctx.save(); ctx.fillStyle = "rgba(15,23,42,0.75)"; ctx.fillRect(Boss.x - 60, Boss.y - 262, 120, 6);
-          ctx.fillStyle = "#67e8f9"; ctx.fillRect(Boss.x - 60, Boss.y - 262, 120 * Math.max(0, Boss._ptShield / d.shield.dur), 6); ctx.restore();
+          ctx.save(); ctx.fillStyle = "rgba(15,23,42,0.75)"; ctx.fillRect(Boss.x - 60, Boss.y - 368, 120, 6);
+          ctx.fillStyle = "#67e8f9"; ctx.fillRect(Boss.x - 60, Boss.y - 368, 120 * Math.max(0, Boss._ptShield / d.shield.dur), 6); ctx.restore();
         }
       }
