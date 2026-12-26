@@ -92,6 +92,7 @@
         Player.atkCd = 0.32;
         Player.facing = aimX() >= Player.x ? 1 : -1;
         Player.attackHitRegistered = false;
+        Player._ptHitReg = false;
         Player.comboStep = 4; // 蓄力重斬標記
 
         Player.vx = Player.facing * 360;
@@ -160,6 +161,7 @@
         Player.atkCd = Player.stateTimer;
         Player.comboWindow = 0.85;
         Player.attackHitRegistered = false;
+        Player._ptHitReg = false;
         Player.vx = Player.facing * (isRiposte ? 440 : Player.comboStep === 3 ? 340 : 220);
         if (Player.y >= PG() - 2) emitDust(Player.x - Player.facing * 12, PG(), -Player.facing, 3, 0.9);
 
@@ -203,6 +205,7 @@
         Player.comboStep = dive ? 2 : 1;
         Player.comboWindow = 0;
         Player.attackHitRegistered = false;
+        Player._ptHitReg = false;
         Player.stateTimer = dive ? 0.9 : 0.4;
         Player.atkCd = dive ? 0.5 : 0.4;
         Sound.play("slash", 0.85, dive ? 0.8 : 1.15);
@@ -230,6 +233,7 @@
       function airAttackHit() {
         if (partsBusy()) { if (partsMode() && partsTryHit(true)) Player.attackHitRegistered = true; return; } /* v0.8.83 部位 Boss */
         if (xwTryHit(true) || partnerTryHit(true) || illusionTryHit(true)) { Player.attackHitRegistered = true; return; } /* v0.8.55 打到幻影 */
+        if (Boss._ultAir) return;
         const dx = Boss.x - Player.x;
         const dive = Player.isDive;
         const reach = (dive ? 100 : 135) * CHAR_K;

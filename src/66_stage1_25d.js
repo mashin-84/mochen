@@ -22,6 +22,8 @@
         const S4_RAIL_V = 99 / 515;
         const S5_MID_W = 20.6, S5_MID_H = S5_MID_W * (515 / 1280), S5_MID_X0 = -10.3, S5_MID_Z = -3.6;
         const S5_RAIL_V = 94 / 515;
+        const S6_MID_W = 20.6, S6_MID_H = S6_MID_W * (515 / 1280), S6_MID_X0 = -10.3, S6_MID_Z = -3.6;
+        const S6_RAIL_V = 0.1515;
 
         let glCvs = null, gl = null, ready = false, initTried = false, isShown = false;
         let fbo = null, fboTex = null, fboW = 0, fboH = 0;
@@ -134,6 +136,7 @@
           uniform float uS3;
           uniform float uS4;
           uniform float uS5;
+          uniform float uS6;
           uniform vec4 uHole;
           uniform float uClipY;
           uniform float uTime;
@@ -151,6 +154,29 @@
 
           void main() {
             if (vWorld.y < uClipY) discard;
+            if (uIsShadow > 6.5) {
+              vec2 p = vUv * 2.0 - 1.0;
+              float r = length(p);
+              float basinMask = smoothstep(1.0, 0.87, r);
+              if (basinMask < 0.005) discard;
+              float stoneLip = smoothstep(1.0, 0.89, r) * smoothstep(0.76, 0.89, r);
+              float rip = sin(r * 17.0 - uTime * 2.6 + sin(p.x * 5.2 + uTime * 0.5) * 1.4 + cos(p.y * 4.7) * 1.1);
+              float bub1 = exp(-pow(length(p - vec2(sin(uTime * 0.7) * 0.34, cos(uTime * 0.9) * 0.24)) * 9.0, 2.0));
+              float bub2 = exp(-pow(length(p - vec2(cos(uTime * 0.6 + 2.1) * 0.42, sin(uTime * 0.8 + 1.3) * 0.30)) * 10.5, 2.0));
+              float bub3 = exp(-pow(length(p - vec2(sin(uTime * 0.5 + 4.0) * 0.20, sin(uTime * 1.1 + 0.5) * 0.36)) * 12.0, 2.0));
+              float bub = (bub1 + bub2 + bub3) * (0.55 + 0.45 * sin(uTime * 4.5));
+              vec3 deepPool = vec3(0.20, 0.015, 0.04);
+              vec3 midPool = vec3(0.46, 0.04, 0.09);
+              vec3 col = mix(midPool, deepPool, smoothstep(0.84, 0.15, r));
+              col += vec3(0.20, 0.03, 0.04) * clamp(rip * 0.5 + 0.5, 0.0, 1.0) * smoothstep(0.88, 0.20, r);
+              col += uTint.rgb * bub * 0.65;
+              float rimGlow = exp(-pow((r - 0.855) * 24.0, 2.0)) * (0.78 + 0.22 * sin(uTime * 3.8 + atan(p.y, p.x) * 3.0));
+              col = mix(col, vec3(0.06, 0.03, 0.05), stoneLip * 0.55);
+              col += uTint.rgb * rimGlow * 1.15;
+              float a = clamp((basinMask * 0.92 + rimGlow * 0.35) * uAlpha, 0.0, 1.0);
+              gl_FragColor = vec4(clamp(col, 0.0, 1.0), a);
+              return;
+            }
             if (uIsShadow > 5.5) {
               vec2 p = vUv * 2.0 - 1.0;
               float env = smoothstep(1.0, 0.22, abs(p.x)) * smoothstep(1.0, 0.12, abs(p.y));
@@ -181,9 +207,9 @@
             if (uIsShadow > 4.5) {
               vec2 p = vUv * 2.0 - 1.0;
               float r = length(p);
-              float horiz = smoothstep(-0.28, 0.14, p.y);
+              float horiz = mix(smoothstep(-0.28, 0.14, p.y), 1.0, uS6);
               float disc = smoothstep(0.36, 0.295, r) * horiz;
-              float halo = (exp(-r * r * 4.2) * 0.52 + exp(-r * r * 14.0) * 0.32) * smoothstep(-0.48, 0.06, p.y);
+              float halo = (exp(-r * r * 4.2) * 0.52 + exp(-r * r * 14.0) * 0.32) * mix(smoothstep(-0.48, 0.06, p.y), 1.0, uS6);
               vec3 col = mix(uAmbient, uTint.rgb, disc);
               float a = clamp((disc * 0.94 + halo) * uAlpha, 0.0, 1.0);
               if (a < 0.006) discard;
@@ -247,7 +273,7 @@
               vec2 p = vUv * 2.0 - 1.0;
               float a = smoothstep(1.0, 0.12, dot(p, p)) * uAlpha;
               if (a < 0.005) discard;
-              vec3 shCol = mix(mix(mix(mix(vec3(0.03, 0.02, 0.04), vec3(0.20, 0.24, 0.36), uTheme), vec3(0.15, 0.22, 0.24), uS3), vec3(0.11, 0.16, 0.21), uS4), vec3(0.15, 0.09, 0.11), uS5);
+              vec3 shCol = mix(mix(mix(mix(mix(vec3(0.03, 0.02, 0.04), vec3(0.20, 0.24, 0.36), uTheme), vec3(0.15, 0.22, 0.24), uS3), vec3(0.11, 0.16, 0.21), uS4), vec3(0.15, 0.09, 0.11), uS5), vec3(0.08, 0.05, 0.11), uS6);
               gl_FragColor = vec4(shCol, a);
               return;
             }
@@ -299,7 +325,7 @@
               float fade = smoothstep(1.0, 0.05, vUv.y);
               float sa = tex.a * uAlpha * (0.34 + 0.66 * fade);
               if (sa < 0.006) discard;
-              vec3 silSh = mix(mix(mix(mix(vec3(0.03, 0.04, 0.09), vec3(0.22, 0.26, 0.38), uTheme), vec3(0.15, 0.22, 0.24), uS3), vec3(0.11, 0.16, 0.21), uS4), vec3(0.14, 0.08, 0.10), uS5);
+              vec3 silSh = mix(mix(mix(mix(mix(vec3(0.03, 0.04, 0.09), vec3(0.22, 0.26, 0.38), uTheme), vec3(0.15, 0.22, 0.24), uS3), vec3(0.11, 0.16, 0.21), uS4), vec3(0.14, 0.08, 0.10), uS5), vec3(0.09, 0.06, 0.12), uS6);
               gl_FragColor = vec4(silSh, sa);
               return;
             }
@@ -315,7 +341,7 @@
               vec3 colS1 = tex.rgb * uAmbient * stoneWet * (0.62 + 0.38 * ao) * (0.86 + 0.14 * frontFade);
               float jadeSheen = 0.94 + 0.06 * sin(vWorld.x * 1.1) * cos(vWorld.z * 1.5);
               vec3 colS2 = tex.rgb * uAmbient * jadeSheen * (0.78 + 0.22 * ao);
-              float fogEnd = mix(smoothstep(2.6, 5.4, vWorld.z) * 0.72, smoothstep(3.2, 5.8, vWorld.z) * 0.45, uS5);
+              float fogEnd = mix(smoothstep(2.6, 5.4, vWorld.z) * 0.72, smoothstep(3.2, 5.8, vWorld.z) * 0.45, clamp(uS5 + uS6, 0.0, 1.0));
               colS2 = mix(colS2, uFogCol * 1.06, fogEnd);
               col = mix(colS1, colS2, uTheme);
               alpha = uAlpha;
@@ -336,7 +362,7 @@
               float moonTop = mix(mix(0.92, 0.97, uTheme), mix(1.08, 1.04, uTheme), hGrad);
               col *= groundAO * moonTop;
               // 2b) Subtle upward jade-cyan bounce from Stage 2 Bagua floor array
-              float jadeBounce = uTheme * clamp(1.0 - uS3 - uS4 - uS5, 0.0, 1.0) * (1.0 - smoothstep(0.0, 0.85, vWorld.y)) * smoothstep(0.0, 0.12, vWorld.y);
+              float jadeBounce = uTheme * clamp(1.0 - uS3 - uS4 - uS5 - uS6, 0.0, 1.0) * (1.0 - smoothstep(0.0, 0.85, vWorld.y)) * smoothstep(0.0, 0.12, vWorld.y);
               col += vec3(0.18, 0.48, 0.44) * jadeBounce * 0.06;
               // 3) Directional silhouette masks in world space (+X right, -X left, +Y top)
               float aU = texture2D(uTex, clamp(uv + vec2(0.0, 0.015), 0.0, 1.0)).a;
@@ -346,9 +372,9 @@
               topRim = clamp((1.0 - aU) * 1.45, 0.0, 1.0) * edgeGate;
               rightRim = clamp((1.0 - aPosX) * 1.45, 0.0, 1.0) * edgeGate;
               leftRim = clamp((1.0 - aNegX) * 1.45, 0.0, 1.0) * edgeGate;
-              // 4) Constant overhead rim light (silver-blue S1, pale mist S2-4, warm dusk S5)
+              // 4) Constant overhead rim light (silver-blue S1, pale mist S2-4, warm dusk S5, silver-rose S6)
               float moonRim = clamp(topRim * 0.95 + (leftRim + rightRim) * 0.22 * smoothstep(0.35, 1.6, vWorld.y), 0.0, 1.0);
-              vec3 rimCol = mix(mix(vec3(0.46, 0.66, 0.96), vec3(0.78, 0.86, 0.98), uTheme), vec3(0.96, 0.68, 0.54), uS5);
+              vec3 rimCol = mix(mix(mix(vec3(0.46, 0.66, 0.96), vec3(0.78, 0.86, 0.98), uTheme), vec3(0.96, 0.68, 0.54), uS5), vec3(0.84, 0.88, 1.0), uS6);
               float rimK = mix(0.28 + 0.26 * hGrad, 0.14 + 0.10 * hGrad, uTheme);
               col += rimCol * moonRim * rimK * mix(vec3(1.0), clamp(1.0 - col * 0.55, 0.25, 1.0), uTheme);
             }
@@ -402,8 +428,8 @@
 
             if (uIsReflect > 0.5 && uIsReflect < 1.5) {
               float fade = smoothstep(0.88, 0.0, vUv.y);
-              alpha *= fade * mix(mix(0.34, 0.28, uTheme), 0.11, uS5);
-              col = mix(col, mix(mix(mix(mix(vec3(0.45, 0.58, 0.78), vec3(0.66, 0.86, 0.84), uTheme), vec3(0.58, 0.72, 0.74), uS3), vec3(0.55, 0.68, 0.76), uS4), vec3(0.56, 0.42, 0.38), uS5), mix(0.22, 0.30, uTheme));
+              alpha *= fade * mix(mix(mix(0.34, 0.28, uTheme), 0.11, uS5), 0.30, uS6);
+              col = mix(col, mix(mix(mix(mix(mix(vec3(0.45, 0.58, 0.78), vec3(0.66, 0.86, 0.84), uTheme), vec3(0.58, 0.72, 0.74), uS3), vec3(0.55, 0.68, 0.76), uS4), vec3(0.56, 0.42, 0.38), uS5), vec3(0.48, 0.38, 0.56), uS6), mix(0.22, 0.30, uTheme));
             }
 
             if (uTint.a > 0.001) col = mix(col, uTint.rgb, uTint.a);
@@ -876,7 +902,7 @@
           uWorld = getULocs(pWorld, [
             "uVP", "uTex", "uAlpha", "uFlash", "uFlipX", "uMirrorX", "uUvScaleX", "uUvScaleY", "uUvOffX",
             "uTint", "uAmbient", "uFogAmt", "uFogCol", "uIsFloor", "uIsReflect", "uIsShadow", "uLightOn", "uRimStr",
-            "uAddFx", "uHueShift", "uCharShade", "uTheme", "uS3", "uS4", "uS5", "uHole", "uClipY", "uTime", "uLightPos[0]", "uLightCol[0]"
+            "uAddFx", "uHueShift", "uCharShade", "uTheme", "uS3", "uS4", "uS5", "uS6", "uHole", "uClipY", "uTime", "uLightPos[0]", "uLightCol[0]"
           ]);
           uMist = getULocs(pMist, ["uVP", "uTime", "uSeed", "uAlpha", "uColor", "uLightPos[0]", "uLightCol[0]", "uActor0", "uActor1", "uBurst"]);
           uRibbon = getULocs(pRibbon, ["uVP", "uTime", "uInkMode", "uSeed"]);
@@ -1079,6 +1105,9 @@
             if (stId === 5 || isH) {
               ["arena5_25d_sky", "arena5_25d_mid", "arena5_25d_floor", "arena5_fg"].forEach(getBgArt);
             }
+            if (stId === 6 || isH) {
+              ["arena6_25d_sky", "arena6_25d_mid", "arena6_25d_floor", "arena6_fg"].forEach(getBgArt);
+            }
           }
           if (preload && typeof fxSheet === "function") {
             fxSheet("campfire");
@@ -1096,7 +1125,7 @@
 
         function isActive() {
           if (typeof Boss === "undefined" || typeof Game === "undefined" || typeof Tune === "undefined") return false;
-          const is25dStage = Boss.stageId >= 1 && Boss.stageId <= 5;
+          const is25dStage = Boss.stageId >= 1 && Boss.stageId <= 6;
           const okMode = Game.mode === "hub" || (is25dStage && (Game.mode === "battle" || Game.mode === "enter"));
           if (!okMode) return false;
           if (Tune.v("s1_25d") < 0.5) return false;
@@ -1244,23 +1273,24 @@
           const isS3 = Boss.stageId === 3;
           const isS4 = Boss.stageId === 4;
           const isS5 = Boss.stageId === 5;
+          const isS6 = Boss.stageId === 6;
           const isS3B = isS3 && Boss.stance === "B";
           const isS5B = isS5 && Boss.stance === "B";
-          const wMul = isS5B ? 1.35 : (isS3B ? 1.25 : 1.0);
+          const wMul = isS5B ? 1.35 : (isS3B ? 1.25 : isS6 ? 1.15 : 1.0);
           if (perilType === "thrust") {
-            const col = isS5 ? (isS5B ? [1.0, 0.26, 0.42, 0.96] : [0.92, 0.24, 0.56, 0.96]) : isS4 ? [1.0, 0.28, 0.36, 0.96] : isS3 ? (isS3B ? [1.0, 0.44, 0.18, 0.96] : [1.0, 0.30, 0.44, 0.96]) : (isS2 ? [1.0, 0.28, 0.46, 0.96] : [1.0, 0.30, 0.22, 0.96]);
-            const lc = isS5 ? (isS5B ? [0.92, 0.22, 0.34] : [0.78, 0.20, 0.52]) : isS4 ? [0.82, 0.24, 0.30] : isS3 ? (isS3B ? [0.78, 0.32, 0.14] : [0.72, 0.24, 0.38]) : (isS2 ? [0.70, 0.20, 0.32] : [1.25, 0.28, 0.16]);
-            spawnLineRibbon(bx, by + 0.15, 0.22, bx + dir * (isS5B ? 4.4 : 3.8), by + 0.1, 0.22, col, 0.46 * wMul, 0.28, { mode: isS5B ? 2 : 0, add: true });
+            const col = isS6 ? [0.96, 0.18, 0.30, 0.96] : isS5 ? (isS5B ? [1.0, 0.26, 0.42, 0.96] : [0.92, 0.24, 0.56, 0.96]) : isS4 ? [1.0, 0.28, 0.36, 0.96] : isS3 ? (isS3B ? [1.0, 0.44, 0.18, 0.96] : [1.0, 0.30, 0.44, 0.96]) : (isS2 ? [1.0, 0.28, 0.46, 0.96] : [1.0, 0.30, 0.22, 0.96]);
+            const lc = isS6 ? [0.92, 0.18, 0.28] : isS5 ? (isS5B ? [0.92, 0.22, 0.34] : [0.78, 0.20, 0.52]) : isS4 ? [0.82, 0.24, 0.30] : isS3 ? (isS3B ? [0.78, 0.32, 0.14] : [0.72, 0.24, 0.38]) : (isS2 ? [0.70, 0.20, 0.32] : [1.25, 0.28, 0.16]);
+            spawnLineRibbon(bx, by + 0.15, 0.22, bx + dir * (isS5B ? 4.4 : 3.8), by + 0.1, 0.22, col, 0.46 * wMul, 0.28, { mode: (isS5B || isS6) ? 2 : 0, add: true });
             addLight(Boss.x + dir * 180, Boss.y - 140, 0.5, lc[0], lc[1], lc[2], 5.8, 0.26);
           } else if (perilType === "sweep") {
-            const col = isS5 ? (isS5B ? [1.0, 0.26, 0.42, 0.96] : [0.92, 0.24, 0.56, 0.96]) : isS4 ? [1.0, 0.28, 0.36, 0.96] : isS3 ? (isS3B ? [1.0, 0.44, 0.18, 0.96] : [1.0, 0.30, 0.44, 0.96]) : (isS2 ? [1.0, 0.26, 0.48, 0.96] : [1.0, 0.24, 0.18, 0.96]);
-            const lc = isS5 ? (isS5B ? [0.92, 0.22, 0.34] : [0.78, 0.20, 0.52]) : isS4 ? [0.82, 0.24, 0.30] : isS3 ? (isS3B ? [0.78, 0.32, 0.14] : [0.70, 0.22, 0.38]) : (isS2 ? [0.68, 0.18, 0.34] : [1.20, 0.24, 0.14]);
-            spawnArcRibbon(bx + dir * 0.4, 0.55, 0.24, isS5B ? 3.8 : 3.0, 0.75, 1.2, -1.2, dir, col, 0.52 * wMul, 0.34, 1.0, { mode: isS5B ? 2 : 0, add: true });
+            const col = isS6 ? [0.96, 0.18, 0.30, 0.96] : isS5 ? (isS5B ? [1.0, 0.26, 0.42, 0.96] : [0.92, 0.24, 0.56, 0.96]) : isS4 ? [1.0, 0.28, 0.36, 0.96] : isS3 ? (isS3B ? [1.0, 0.44, 0.18, 0.96] : [1.0, 0.30, 0.44, 0.96]) : (isS2 ? [1.0, 0.26, 0.48, 0.96] : [1.0, 0.24, 0.18, 0.96]);
+            const lc = isS6 ? [0.92, 0.18, 0.28] : isS5 ? (isS5B ? [0.92, 0.22, 0.34] : [0.78, 0.20, 0.52]) : isS4 ? [0.82, 0.24, 0.30] : isS3 ? (isS3B ? [0.78, 0.32, 0.14] : [0.70, 0.22, 0.38]) : (isS2 ? [0.68, 0.18, 0.34] : [1.20, 0.24, 0.14]);
+            spawnArcRibbon(bx + dir * 0.4, 0.55, 0.24, isS5B ? 3.8 : 3.0, 0.75, 1.2, -1.2, dir, col, 0.52 * wMul, 0.34, 1.0, { mode: (isS5B || isS6) ? 2 : 0, add: true });
             addLight(Boss.x + dir * 120, Config.groundY - 70, 0.5, lc[0], lc[1], lc[2], 6.2, 0.30);
           } else {
-            const col = isS5 ? (isS5B ? [1.0, 0.26, 0.42, 0.96] : [0.92, 0.24, 0.56, 0.96]) : isS4 ? [0.66, 0.92, 1.0, 0.96] : isS3 ? (isS3B ? [1.0, 0.44, 0.18, 0.96] : [0.68, 0.78, 1.0, 0.94]) : (isS2 ? [0.36, 0.92, 0.86, 0.92] : [0.98, 0.36, 0.22, 0.92]);
-            const lc = isS5 ? (isS5B ? [0.92, 0.22, 0.34] : [0.78, 0.20, 0.52]) : isS4 ? [0.42, 0.72, 0.92] : isS3 ? (isS3B ? [0.78, 0.32, 0.14] : [0.38, 0.48, 0.78]) : (isS2 ? [0.22, 0.56, 0.50] : [1.05, 0.34, 0.18]);
-            spawnArcRibbon(bx + dir * (isS5B ? 1.15 : 0.65), by + (isS5B ? 0.55 : 0.1), 0.22, isS5B ? 3.2 : 2.45, isS5B ? 2.2 : 1.85, 1.35, -1.0, dir, col, 0.46 * wMul, 0.28, 1.0, { mode: isS5B ? 2 : 0, add: true });
+            const col = isS6 ? [0.94, 0.20, 0.32, 0.96] : isS5 ? (isS5B ? [1.0, 0.26, 0.42, 0.96] : [0.92, 0.24, 0.56, 0.96]) : isS4 ? [0.66, 0.92, 1.0, 0.96] : isS3 ? (isS3B ? [1.0, 0.44, 0.18, 0.96] : [0.68, 0.78, 1.0, 0.94]) : (isS2 ? [0.36, 0.92, 0.86, 0.92] : [0.98, 0.36, 0.22, 0.92]);
+            const lc = isS6 ? [0.88, 0.18, 0.28] : isS5 ? (isS5B ? [0.92, 0.22, 0.34] : [0.78, 0.20, 0.52]) : isS4 ? [0.42, 0.72, 0.92] : isS3 ? (isS3B ? [0.78, 0.32, 0.14] : [0.38, 0.48, 0.78]) : (isS2 ? [0.22, 0.56, 0.50] : [1.05, 0.34, 0.18]);
+            spawnArcRibbon(bx + dir * (isS5B ? 1.15 : 0.65), by + (isS5B ? 0.55 : 0.1), 0.22, isS5B ? 3.2 : 2.45, isS5B ? 2.2 : 1.85, 1.35, -1.0, dir, col, 0.46 * wMul, 0.28, 1.0, { mode: (isS5B || isS6) ? 2 : 0, add: true });
             addLight(Boss.x + dir * 130, Boss.y - 140, 0.45, lc[0], lc[1], lc[2], 5.2, 0.22);
           }
         }
@@ -1360,9 +1390,14 @@
           const isS3 = Boss.stageId === 3;
           const isS4 = Boss.stageId === 4;
           const isS5 = Boss.stageId === 5;
+          const isS6 = Boss.stageId === 6;
           spawnShock(wx, wy, isPhase ? 1.32 : 1.05, isPhase ? 0.85 : 0.64, isPhase ? 0.56 : 0.44);
           spawnInkArcs(wx, wy, 0.18, { radius: isPhase ? 2.0 : 1.35, count: isPhase ? 9 : 6, dur: isPhase ? 0.42 : 0.32 });
-          if (isS5) {
+          if (isS6) {
+            spawnSparks3D(wx, wy, 0.16, isPhase ? 30 : 18, isPhase ? [0.98, 0.24, 0.36, 1.0] : [0.98, 0.66, 0.80, 1.0], 4, 12.5, 0);
+            spawnSparks3D(wx, wy, 0.16, isPhase ? 16 : 9, [0.16, 0.04, 0.08, 0.92], 3, 10.0, 1);
+            addLight(wx, wy, 0.65, 0.98, 0.20, 0.32, isPhase ? 9.2 : 6.8, isPhase ? 0.58 : 0.38);
+          } else if (isS5) {
             spawnSparks3D(wx, wy, 0.16, isPhase ? 30 : 18, isPhase ? [0.92, 0.38, 1.0, 1.0] : [1.0, 0.28, 0.44, 1.0], 4, 12.5, 0);
             spawnSparks3D(wx, wy, 0.16, isPhase ? 18 : 10, [0.22, 0.16, 0.20, 0.94], 3, 10.5, 3);
             addLight(wx, wy, 0.65, isPhase ? 0.85 : 0.96, isPhase ? 0.28 : 0.24, isPhase ? 1.0 : 0.36, isPhase ? 9.2 : 6.8, isPhase ? 0.58 : 0.38);
@@ -1498,7 +1533,7 @@
         function tick(dt, simDt) {
           if (!isActive()) return;
           fx.time += dt;
-          if (Game.mode === "hub" || (Game.mode === "enter" && (Boss.stageId >= 1 && Boss.stageId <= 5) && Player.x < 120)) {
+          if (Game.mode === "hub" || (Game.mode === "enter" && (Boss.stageId >= 1 && Boss.stageId <= 6) && Player.x < 120)) {
             hubEmberAcc += dt * 8.0;
             while (hubEmberAcc >= 1) {
               hubEmberAcc -= 1;
@@ -1640,7 +1675,7 @@
           if (sh) gl.uniform4f(uMist.uBurst, sh.wx, sh.wy, sh.r * 8.0, sh.strength * clamp(sh.life / sh.maxLife, 0, 1));
           else gl.uniform4f(uMist.uBurst, 0, 0, 0, 0);
         }
-        let lastTheme = 0.0, lastS3 = 0.0, lastS4 = 0.0, lastS5 = 0.0;
+        let lastTheme = 0.0, lastS3 = 0.0, lastS4 = 0.0, lastS5 = 0.0, lastS6 = 0.0;
         function bindWorldBase(vp) {
           gl.useProgram(pWorld);
           gl.uniformMatrix4fv(uWorld.uVP, false, vp);
@@ -1665,6 +1700,7 @@
           gl.uniform1f(uWorld.uS3, lastS3);
           gl.uniform1f(uWorld.uS4, lastS4);
           gl.uniform1f(uWorld.uS5, lastS5);
+          gl.uniform1f(uWorld.uS6, lastS6);
           gl.uniform4f(uWorld.uHole, 0.0, 0.0, 0.0, 0.0);
           gl.uniform1f(uWorld.uClipY, -999.0);
           gl.uniform1f(uWorld.uTime, fx.time);
@@ -1839,15 +1875,27 @@
         }
         function drawAmbientLeaves(vp, zMin, zMax) {
           const darkArr = [], glowArr = [];
+          const isS6 = lastS6 > 0.5;
           const isS5 = lastS5 > 0.5;
           const isS4 = lastS4 > 0.5;
           const isS3 = lastS3 > 0.5;
-          const isS2 = lastTheme > 0.5 && !isS3 && !isS4 && !isS5;
+          const isS2 = lastTheme > 0.5 && !isS3 && !isS4 && !isS5 && !isS6;
           let i = 0;
           for (const l of fx.leaves) {
             i++;
             if (l.z < zMin || l.z >= zMax) continue;
-            if (isS5) {
+            if (isS6) {
+              const p2B = Config.bossPhase === 2;
+              if (i % 3 === 0) {
+                const s = l.size * (p2B ? 1.15 : 0.92);
+                const ey = 0.25 + ((fx.time * (p2B ? 0.72 : 0.45) + l.phase) % 5.8);
+                const ec = p2B ? [1.0, 0.28, 0.36, 0.74] : [0.96, 0.70, 0.84, 0.64];
+                pushQuadTris(glowArr, l.x, ey, l.z, s, 0, 0, s, ec[0], ec[1], ec[2], ec[3], 0);
+              } else {
+                const s = l.size * 1.12;
+                pushQuadTris(darkArr, l.x, l.y, l.z, s * 1.25, s * 0.4, -s * 0.3, s * 0.5, 0.82, 0.56, 0.68, 0.48, 1);
+              }
+            } else if (isS5) {
               const p2W = Boss.stance === "B";
               if (l.z < -1.0 && i % 6 === 0) {
                 const s = l.size * 2.1 * (0.85 + 0.15 * Math.sin(fx.time * 3.2 + l.phase));
@@ -1965,16 +2013,18 @@
           const isS3Battle = Game.mode === "battle" && Boss.stageId === 3;
           const isS4Battle = Game.mode === "battle" && Boss.stageId === 4;
           const isS5Battle = Game.mode === "battle" && Boss.stageId === 5;
-          const inHub = Game.mode === "hub" || (Game.mode === "enter" && (Boss.stageId >= 1 && Boss.stageId <= 5));
+          const isS6Battle = Game.mode === "battle" && Boss.stageId === 6;
+          const inHub = Game.mode === "hub" || (Game.mode === "enter" && (Boss.stageId >= 1 && Boss.stageId <= 6));
           const isPureHub = Game.mode === "hub";
           const s2Mix = isS2Battle ? 1.0 : (Game.mode === "enter" && Boss.stageId === 2 ? clamp((Player.x - HUB_GATE_X) / Math.max(1, ARENA_ENTER_X - HUB_GATE_X), 0, 1) : 0.0);
           const s3Mix = isS3Battle ? 1.0 : (Game.mode === "enter" && Boss.stageId === 3 ? clamp((Player.x - HUB_GATE_X) / Math.max(1, ARENA_ENTER_X - HUB_GATE_X), 0, 1) : 0.0);
           const s4Mix = isS4Battle ? 1.0 : (Game.mode === "enter" && Boss.stageId === 4 ? clamp((Player.x - HUB_GATE_X) / Math.max(1, ARENA_ENTER_X - HUB_GATE_X), 0, 1) : 0.0);
           const s5Mix = isS5Battle ? 1.0 : (Game.mode === "enter" && Boss.stageId === 5 ? clamp((Player.x - HUB_GATE_X) / Math.max(1, ARENA_ENTER_X - HUB_GATE_X), 0, 1) : 0.0);
-          const dayMix = clamp(s2Mix + s3Mix + s4Mix + s5Mix, 0, 1);
+          const s6Mix = isS6Battle ? 1.0 : (Game.mode === "enter" && Boss.stageId === 6 ? clamp((Player.x - HUB_GATE_X) / Math.max(1, ARENA_ENTER_X - HUB_GATE_X), 0, 1) : 0.0);
+          const dayMix = clamp(s2Mix + s3Mix + s4Mix + s5Mix + s6Mix, 0, 1);
           const s1Vis = clamp(1 - dayMix, 0, 1);
-          const isS2 = s2Mix > 0.5, isS3 = s3Mix > 0.5, isS4 = s4Mix > 0.5, isS5 = s5Mix > 0.5;
-          lastTheme = dayMix; lastS3 = s3Mix; lastS4 = s4Mix; lastS5 = s5Mix;
+          const isS2 = s2Mix > 0.5, isS3 = s3Mix > 0.5, isS4 = s4Mix > 0.5, isS5 = s5Mix > 0.5, isS6 = s6Mix > 0.5;
+          lastTheme = dayMix; lastS3 = s3Mix; lastS4 = s4Mix; lastS5 = s5Mix; lastS6 = s6Mix;
           const camCenterWX = cam.x + Config.baseWidth * 0.5;
           const hubW = inHub ? clamp((-camCenterWX + 100) / 740, 0, 1) : 0;
           const tgtX = to3DX(camCenterWX) - shX;
@@ -2129,6 +2179,36 @@
             }
             if (activeLights.length < 4) activeLights.push({ x: 0.0, y: 2.8, z: -4.2, r: 0.68, g: 0.36, b: 0.28, rad: 11.5 });
             if (activeLights.length < 4) activeLights.push({ x: S5_MID_X0 + S5_MID_W * 0.26, y: 1.4, z: S5_MID_Z + 0.5, r: 0.20 * gfFlk, g: 0.74 * gfFlk, b: 0.68 * gfFlk, rad: 4.8 });
+          } else if (isS6 && useLights) {
+            const bmActive = (Config.bossPhase === 2) || (Game.dir && Game.dir.kind === "phase") || (Boss._ult && Boss._ult.kind === "g_s6");
+            const pt6 = Game.partner;
+            if (pt6 && pt6.alpha > 0.2 && activeLights.length < 4) {
+              const chg = pt6.state === "chant" || pt6.state === "ultchant";
+              activeLights.push({
+                x: to3DX(pt6.x), y: to3DY(Config.groundY - 140), z: 0.45,
+                r: chg ? (pt6.kind === "heal" ? 0.32 : 0.46) : 0.68,
+                g: chg ? (pt6.kind === "heal" ? 0.92 : 0.84) : 0.62,
+                b: chg ? (pt6.kind === "heal" ? 0.66 : 1.05) : 0.95,
+                rad: chg ? 6.2 : 4.8
+              });
+            }
+            if (Boss.hp > 0 && !Boss._introHide && activeLights.length < 4) {
+              activeLights.push({
+                x: to3DX(Boss.x), y: to3DY(Boss.y - 165), z: 0.45,
+                r: bmActive ? 1.02 : 0.78, g: bmActive ? 0.16 : 0.18, b: bmActive ? 0.28 : 0.26,
+                rad: bmActive ? 6.8 : 5.0
+              });
+            }
+            if (activeLights.length < 4) {
+              activeLights.push({
+                x: 1.6, y: 3.6, z: -4.0,
+                r: bmActive ? 0.72 : 0.44, g: bmActive ? 0.18 : 0.52, b: bmActive ? 0.28 : 0.72,
+                rad: 12.5
+              });
+            }
+            if (Game.pools && Game.pools.length && activeLights.length < 4) {
+              activeLights.push({ x: to3DX(Game.pools[0].x), y: 0.35, z: 0.35, r: 0.68, g: 0.10, b: 0.16, rad: 4.5 });
+            }
           } else if (useLights) {
             const flk1 = 0.90 + 0.10 * Math.sin(fx.time * 7.3 + 0.4) + 0.05 * Math.sin(fx.time * 13.7);
             const flk2 = 0.90 + 0.10 * Math.sin(fx.time * 6.5 + 2.1) + 0.05 * Math.sin(fx.time * 15.1);
@@ -2148,6 +2228,8 @@
           const s4DirDim = (Game.dir && Game.dir.c && (Game.dir.c.kind === "graveyard" || Game.dir.c.kind === "formtrans" || Game.dir.c.kind === "descend")) ? (Game.dir.dim || 0) : 0;
           const s5DirKind = (Game.dir && Game.dir.c) ? Game.dir.c.kind : null;
           const s5DirDim = (s5DirKind === "wolf" || s5DirKind === "morph") ? (Game.dir.dim || 0) : 0;
+          const s6DirDim = isS6 && Game.dir && Game.dir.c && (Game.dir.c.kind === "bloodmoon" || Game.dir.kind === "phase") ? (Game.dir.a || 0) : 0;
+          const s6BloodMix = isS6 ? clamp(Math.max(Config.bossPhase === 2 ? 1.0 : 0.0, (Game.dir && Game.dir.kind === "phase") ? clamp(Game.dir.t / 1.35, 0, 1) : 0.0, (Boss._ult && Boss._ult.kind === "g_s6") ? 1.0 : 0.0), 0, 1) : 0.0;
           const b2UltDim = (Boss._ult && Boss._ult.kind === "b2sword") ? 0.38 : 0;
           const darkAmt = clamp(Math.max(
             (Game.ultDim || 0) * 0.78,
@@ -2158,6 +2240,7 @@
             dashDim,
             s4DirDim,
             s5DirDim,
+            s6DirDim * 0.5,
             b2UltDim,
             (Game.dir && Game.dir.kind === "assist" ? (Game.dir.dark || 0) * 0.78 : 0)
           ), 0, 0.85);
@@ -2171,9 +2254,12 @@
           const s5FogR = lerp(lerp(0.64, 0.18, s5Crimson), 0.12, s5Purple);
           const s5FogG = lerp(lerp(0.50, 0.04, s5Crimson), 0.05, s5Purple);
           const s5FogB = lerp(lerp(0.48, 0.08, s5Crimson), 0.19, s5Purple);
-          const baseFogR = 0.18 * s1Vis + lerp(0.76, 0.12, mTint) * s2Mix + lerp(0.74, 0.10, s3Dim) * s3Mix + lerp(0.50, 0.08, s4Dim) * s4Mix + s5FogR * s5Mix;
-          const baseFogG = 0.24 * s1Vis + lerp(0.81, 0.10, mTint) * s2Mix + lerp(0.83, 0.14, s3Dim) * s3Mix + lerp(0.58, 0.12, s4Dim) * s4Mix + s5FogG * s5Mix;
-          const baseFogB = 0.34 * s1Vis + lerp(0.89, 0.28, mTint) * s2Mix + lerp(0.84, 0.24, s3Dim) * s3Mix + lerp(0.65, 0.20, s4Dim) * s4Mix + s5FogB * s5Mix;
+          const s6FogR = lerp(0.22, 0.34, s6BloodMix);
+          const s6FogG = lerp(0.20, 0.11, s6BloodMix);
+          const s6FogB = lerp(0.32, 0.20, s6BloodMix);
+          const baseFogR = 0.18 * s1Vis + lerp(0.76, 0.12, mTint) * s2Mix + lerp(0.74, 0.10, s3Dim) * s3Mix + lerp(0.50, 0.08, s4Dim) * s4Mix + s5FogR * s5Mix + s6FogR * s6Mix;
+          const baseFogG = 0.24 * s1Vis + lerp(0.81, 0.10, mTint) * s2Mix + lerp(0.83, 0.14, s3Dim) * s3Mix + lerp(0.58, 0.12, s4Dim) * s4Mix + s5FogG * s5Mix + s6FogG * s6Mix;
+          const baseFogB = 0.34 * s1Vis + lerp(0.89, 0.28, mTint) * s2Mix + lerp(0.84, 0.24, s3Dim) * s3Mix + lerp(0.65, 0.20, s4Dim) * s4Mix + s5FogB * s5Mix + s6FogB * s6Mix;
           lastFogCol = [baseFogR * ambMul, baseFogG * ambMul, baseFogB * ambMul];
 
           const aSky = getBgArt("arena1_25d_sky");
@@ -2218,6 +2304,14 @@
           const tMid5 = aMid5 && aMid5.ok ? getTex(aMid5.img, false) : null;
           const tFlr5 = aFlr5 && aFlr5.ok ? getTex(aFlr5.img, true) : null;
           const tFg5 = aFg5 && aFg5.ok ? getTex(aFg5.img, false) : null;
+          const aSky6 = s6Mix > 0.001 ? getBgArt("arena6_25d_sky") : null;
+          const aMid6 = s6Mix > 0.001 ? getBgArt("arena6_25d_mid") : null;
+          const aFlr6 = s6Mix > 0.001 ? getBgArt("arena6_25d_floor") : null;
+          const aFg6 = s6Mix > 0.001 ? getBgArt("arena6_fg") : null;
+          const tSky6 = aSky6 && aSky6.ok ? getTex(aSky6.img, false) : null;
+          const tMid6 = aMid6 && aMid6.ok ? getTex(aMid6.img, false) : null;
+          const tFlr6 = aFlr6 && aFlr6.ok ? getTex(aFlr6.img, true) : null;
+          const tFg6 = aFg6 && aFg6.ok ? getTex(aFg6.img, false) : null;
 
           // ---- Pass 1: Render 2.5D scene into FBO ----
           gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -2230,9 +2324,12 @@
           const s5ClrR = lerp(lerp(0.52, 0.14, s5Crimson), 0.10, s5Purple);
           const s5ClrG = lerp(lerp(0.39, 0.03, s5Crimson), 0.04, s5Purple);
           const s5ClrB = lerp(lerp(0.39, 0.06, s5Crimson), 0.16, s5Purple);
-          const clrR = 0.08 * s1Vis + lerp(0.64, 0.08, mTint) * s2Mix + lerp(0.64, 0.07, s3Dim) * s3Mix + lerp(0.42, 0.06, s4Dim) * s4Mix + s5ClrR * s5Mix;
-          const clrG = 0.11 * s1Vis + lerp(0.70, 0.06, mTint) * s2Mix + lerp(0.76, 0.10, s3Dim) * s3Mix + lerp(0.50, 0.09, s4Dim) * s4Mix + s5ClrG * s5Mix;
-          const clrB = 0.18 * s1Vis + lerp(0.80, 0.22, mTint) * s2Mix + lerp(0.78, 0.18, s3Dim) * s3Mix + lerp(0.58, 0.16, s4Dim) * s4Mix + s5ClrB * s5Mix;
+          const s6ClrR = lerp(0.14, 0.22, s6BloodMix);
+          const s6ClrG = lerp(0.12, 0.06, s6BloodMix);
+          const s6ClrB = lerp(0.22, 0.13, s6BloodMix);
+          const clrR = 0.08 * s1Vis + lerp(0.64, 0.08, mTint) * s2Mix + lerp(0.64, 0.07, s3Dim) * s3Mix + lerp(0.42, 0.06, s4Dim) * s4Mix + s5ClrR * s5Mix + s6ClrR * s6Mix;
+          const clrG = 0.11 * s1Vis + lerp(0.70, 0.06, mTint) * s2Mix + lerp(0.76, 0.10, s3Dim) * s3Mix + lerp(0.50, 0.09, s4Dim) * s4Mix + s5ClrG * s5Mix + s6ClrG * s6Mix;
+          const clrB = 0.18 * s1Vis + lerp(0.80, 0.22, mTint) * s2Mix + lerp(0.78, 0.18, s3Dim) * s3Mix + lerp(0.58, 0.16, s4Dim) * s4Mix + s5ClrB * s5Mix + s6ClrB * s6Mix;
           gl.clearColor(clrR * ambMul, clrG * ambMul, clrB * ambMul, 1.0);
           gl.clear(gl.COLOR_BUFFER_BIT);
 
@@ -2350,6 +2447,33 @@
             drawQuad(-4.5, -0.8, -11.15, 4.5, -0.8, -11.15, -4.5, 8.2, -11.15, 4.5, 8.2, -11.15, 0, 0, 1, 1);
             gl.uniform1f(uWorld.uIsShadow, 0.0);
           }
+          if (tSky6 && s6Mix > 0.001) {
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, tSky6.tex);
+            gl.uniform1f(uWorld.uAlpha, s6Mix);
+            gl.uniform1f(uWorld.uMirrorX, 1.0);
+            gl.uniform1f(uWorld.uUvScaleX, 1.6);
+            gl.uniform1f(uWorld.uUvOffX, -0.3);
+            const sk6R = lerp(0.90, 0.88, s6BloodMix);
+            const sk6G = lerp(0.88, 0.42, s6BloodMix);
+            const sk6B = lerp(0.98, 0.54, s6BloodMix);
+            gl.uniform3f(uWorld.uAmbient, sk6R * ambMul, sk6G * ambMul, sk6B * ambMul);
+            gl.uniform1f(uWorld.uFogAmt, 0.05 * b25);
+            const bw = 42, bz = -11.45;
+            drawQuad(-bw, -4.2, bz, bw, -4.2, bz, -bw, 14.0, bz, bw, 14.0, bz, 0, 0, 1, 1);
+            gl.uniform1f(uWorld.uUvOffX, 0.0);
+            drawQuad(-bw, 13.95, bz, bw, 13.95, bz, -bw, 28.0, bz, bw, 28.0, bz, 0, 0.96, 1, 0.995);
+          }
+          if (s6Mix > 0.001) {
+            gl.uniform1f(uWorld.uIsShadow, 5.0);
+            gl.uniform1f(uWorld.uLightOn, 0.0);
+            gl.uniform1f(uWorld.uFogAmt, 0.0);
+            gl.uniform1f(uWorld.uAlpha, s6Mix * lerp(0.95, 0.82, darkAmt));
+            gl.uniform4f(uWorld.uTint, lerp(0.94, 1.0, s6BloodMix), lerp(0.98, 0.30, s6BloodMix), lerp(1.0, 0.26, s6BloodMix), 1.0);
+            gl.uniform3f(uWorld.uAmbient, lerp(0.58, 0.82, s6BloodMix), lerp(0.68, 0.14, s6BloodMix), lerp(0.88, 0.22, s6BloodMix));
+            drawQuad(-3.45, -0.45, -11.15, 2.75, -0.45, -11.15, -3.45, 5.75, -11.15, 2.75, 5.75, -11.15, 0, 0, 1, 1);
+            gl.uniform1f(uWorld.uIsShadow, 0.0);
+          }
 
           // 1b) Hub Camp Backdrop (cropped above dirt curb v=0.212, feathered edges into sky)
           if (inHub && BG_ART.camp && BG_ART.camp.ok && s1Vis > 0.02) {
@@ -2377,13 +2501,16 @@
           gl.uniformMatrix4fv(uMist.uVP, false, vp);
           gl.uniform1f(uMist.uTime, fx.time);
           gl.uniform1f(uMist.uSeed, 1.3);
-          gl.uniform1f(uMist.uAlpha, (0.30 + 0.12 * b25) * s1Vis + 0.34 * s2Mix + 0.30 * s3Mix + 0.34 * s4Mix + 0.28 * s5Mix);
+          gl.uniform1f(uMist.uAlpha, (0.30 + 0.12 * b25) * s1Vis + 0.34 * s2Mix + 0.30 * s3Mix + 0.34 * s4Mix + 0.28 * s5Mix + 0.30 * s6Mix);
           const s5MistR = lerp(lerp(0.84, 0.38, s5Crimson), 0.28, s5Purple);
           const s5MistG = lerp(lerp(0.60, 0.12, s5Crimson), 0.14, s5Purple);
           const s5MistB = lerp(lerp(0.54, 0.16, s5Crimson), 0.40, s5Purple);
-          const mistR = (0.34 * ambMul + 0.03) * s1Vis + lerp(0.84, 0.28, mTint) * ambMul * s2Mix + lerp(0.86, 0.22, s3Dim) * ambMul * s3Mix + lerp(0.68, 0.16, s4Dim) * ambMul * s4Mix + s5MistR * ambMul * s5Mix;
-          const mistG = (0.44 * ambMul + 0.04) * s1Vis + lerp(0.88, 0.24, mTint) * ambMul * s2Mix + lerp(0.92, 0.28, s3Dim) * ambMul * s3Mix + lerp(0.76, 0.22, s4Dim) * ambMul * s4Mix + s5MistG * ambMul * s5Mix;
-          const mistB = (0.58 * ambMul + 0.05) * s1Vis + lerp(0.96, 0.50, mTint) * ambMul * s2Mix + lerp(0.93, 0.42, s3Dim) * ambMul * s3Mix + lerp(0.82, 0.34, s4Dim) * ambMul * s4Mix + s5MistB * ambMul * s5Mix;
+          const s6MistR = lerp(0.42, 0.62, s6BloodMix);
+          const s6MistG = lerp(0.38, 0.18, s6BloodMix);
+          const s6MistB = lerp(0.56, 0.30, s6BloodMix);
+          const mistR = (0.34 * ambMul + 0.03) * s1Vis + lerp(0.84, 0.28, mTint) * ambMul * s2Mix + lerp(0.86, 0.22, s3Dim) * ambMul * s3Mix + lerp(0.68, 0.16, s4Dim) * ambMul * s4Mix + s5MistR * ambMul * s5Mix + s6MistR * ambMul * s6Mix;
+          const mistG = (0.44 * ambMul + 0.04) * s1Vis + lerp(0.88, 0.24, mTint) * ambMul * s2Mix + lerp(0.92, 0.28, s3Dim) * ambMul * s3Mix + lerp(0.76, 0.22, s4Dim) * ambMul * s4Mix + s5MistG * ambMul * s5Mix + s6MistG * ambMul * s6Mix;
+          const mistB = (0.58 * ambMul + 0.05) * s1Vis + lerp(0.96, 0.50, mTint) * ambMul * s2Mix + lerp(0.93, 0.42, s3Dim) * ambMul * s3Mix + lerp(0.82, 0.34, s4Dim) * ambMul * s4Mix + s5MistB * ambMul * s5Mix + s6MistB * ambMul * s6Mix;
           gl.uniform3f(uMist.uColor, mistR, mistG, mistB);
           setWorldLights(uMist, lastLightPos, lastLightCol);
           setMistInteractive();
@@ -2524,6 +2651,34 @@
             gl.uniform1f(uWorld.uRimStr, 0.0);
             gl.uniform1f(uWorld.uFogAmt, 0.0);
           }
+          if (tMid6 && s6Mix > 0.001) {
+            gl.bindTexture(gl.TEXTURE_2D, tMid6.tex);
+            gl.uniform1f(uWorld.uAlpha, s6Mix);
+            gl.uniform1f(uWorld.uLightOn, useLights ? 1.0 : 0.0);
+            gl.uniform1f(uWorld.uRimStr, 0.28);
+            const m6R = lerp(0.84, 0.90, s6BloodMix);
+            const m6G = lerp(0.84, 0.56, s6BloodMix);
+            const m6B = lerp(0.95, 0.66, s6BloodMix);
+            gl.uniform3f(uWorld.uAmbient, m6R * ambMul, m6G * ambMul, m6B * ambMul);
+            gl.uniform1f(uWorld.uFogAmt, 0.08 * b25);
+            const gz = lerp(-1.2, S6_MID_Z, b25);
+            const midY0 = -0.35;
+            const railV = S6_RAIL_V, railH = S6_MID_H * railV;
+            const wingU = 0.06, wingW = S6_MID_W * wingU;
+            let li = 0;
+            for (let wx = S6_MID_X0 + 0.01; wx > -40.0; wx -= wingW, li++) {
+              const uL = li % 2 === 0 ? wingU : 0.0, uR = li % 2 === 0 ? 0.0 : wingU;
+              drawQuad(wx - wingW, midY0, gz, wx, midY0, gz, wx - wingW, railH + midY0, gz, wx, railH + midY0, gz, uL, 0, uR, railV);
+            }
+            let ri = 0;
+            for (let wx = S6_MID_X0 + S6_MID_W - 0.01; wx < 40.0; wx += wingW, ri++) {
+              const uL = ri % 2 === 0 ? 1.0 : 1.0 - wingU, uR = ri % 2 === 0 ? 1.0 - wingU : 1.0;
+              drawQuad(wx, midY0, gz, wx + wingW, midY0, gz, wx, railH + midY0, gz, wx + wingW, railH + midY0, gz, uL, 0, uR, railV);
+            }
+            drawQuad(S6_MID_X0, midY0, gz, S6_MID_X0 + S6_MID_W, midY0, gz, S6_MID_X0, S6_MID_H + midY0, gz, S6_MID_X0 + S6_MID_W, S6_MID_H + midY0, gz, 0, 0, 1, 1);
+            gl.uniform1f(uWorld.uRimStr, 0.0);
+            gl.uniform1f(uWorld.uFogAmt, 0.0);
+          }
 
           // 4) Courtyard Floor (Stage 1 Bluestone / Stage 2 Jade Terrace + Bagua / Stage 3 Flagstone)
           if (tFlr && s1Vis > 0.001) {
@@ -2609,6 +2764,45 @@
             gl.uniform1f(uWorld.uUvScaleX, 1.0);
             gl.uniform1f(uWorld.uUvScaleY, 1.0);
           }
+          if (tFlr6 && s6Mix > 0.001) {
+            gl.bindTexture(gl.TEXTURE_2D, tFlr6.tex);
+            gl.uniform1f(uWorld.uMirrorX, 2.0);
+            gl.uniform1f(uWorld.uLightOn, useLights ? 1.0 : 0.0);
+            const f6R = lerp(0.86, 0.92, s6BloodMix);
+            const f6G = lerp(0.84, 0.74, s6BloodMix);
+            const f6B = lerp(0.94, 0.78, s6BloodMix);
+            gl.uniform3f(uWorld.uAmbient, f6R * ambMul, f6G * ambMul, f6B * ambMul);
+            gl.uniform1f(uWorld.uFogAmt, 0.0);
+            gl.uniform1f(uWorld.uIsFloor, 2.0);
+            gl.uniform1f(uWorld.uAlpha, s6Mix);
+            gl.uniform1f(uWorld.uUvScaleX, 80.0 / 4.4);
+            gl.uniform1f(uWorld.uUvScaleY, 10.05 / 4.4);
+            drawQuad(-40, 0.002, 6.2, 40, 0.002, 6.2, -40, 0.002, -3.85, 40, 0.002, -3.85, 0, 0, 1, 1);
+            gl.uniform1f(uWorld.uIsFloor, 0.0);
+            gl.uniform1f(uWorld.uMirrorX, 0.0);
+            gl.uniform1f(uWorld.uUvScaleX, 1.0);
+            gl.uniform1f(uWorld.uUvScaleY, 1.0);
+          }
+          if (isS6 && ((Game.pools && Game.pools.length) || (Game.bossDeath && Game.bossDeath.out))) {
+            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            gl.uniform1f(uWorld.uIsShadow, 7.0);
+            gl.uniform4f(uWorld.uTint, lerp(0.95, 1.0, s6BloodMix), lerp(0.24, 0.18, s6BloodMix), lerp(0.28, 0.22, s6BloodMix), 1.0);
+            for (const z6 of (Game.pools || [])) {
+              const cx6 = to3DX(z6.x), hw6 = (z6.w * 0.54) / PPU;
+              const a6 = clamp((z6.t || 0.8) * 1.5, 0, 1);
+              gl.uniform1f(uWorld.uAlpha, a6 * s6Mix);
+              drawQuad(cx6 - hw6, 0.012, 0.96, cx6 + hw6, 0.012, 0.96, cx6 - hw6, 0.012, -0.88, cx6 + hw6, 0.012, -0.88, 0, 0, 1, 1);
+            }
+            if (Game.bossDeath && Game.bossDeath.out) {
+              const e6 = Math.max(0, (performance.now() - Game.bossDeath.t0) / 1000);
+              const mp6 = clamp(e6 / 0.85, 0, 1);
+              const cxD = to3DX(Boss.x), hwD = lerp(0.50, 2.05, mp6), hzD = lerp(0.32, 0.92, mp6);
+              gl.uniform1f(uWorld.uAlpha, clamp(e6 / 0.42, 0, 1) * s6Mix);
+              drawQuad(cxD - hwD, 0.014, hzD, cxD + hwD, 0.014, hzD, cxD - hwD, 0.014, -hzD, cxD + hwD, 0.014, -hzD, 0, 0, 1, 1);
+            }
+            gl.uniform1f(uWorld.uIsShadow, 0.0);
+            gl.uniform4f(uWorld.uTint, 0, 0, 0, 0);
+          }
           if (s2Mix > 0.05) {
             const p2B = Config.bossPhase === 2;
             const bGlow = s2Mix * (0.76 + 0.12 * Math.sin(fx.time * 1.8));
@@ -2623,6 +2817,8 @@
 
           // 5) 3D Contact Shadows
           const bd = Boss._glDraw, pd = Player._glDraw;
+          const s6MeltK = (isS6 && bd && bd.s6Melt) ? bd.s6Melt : 0;
+          const s6HideSh = (isS6 && bd && bd.s6NoShadow) ? 1 : s6MeltK;
           const drawShadow = (wx, lift, rx, rz, aBase) => {
             const k = clamp(1 - Math.max(0, lift) / 420, 0.15, 1);
             const sx = to3DX(wx), rr = rx * clamp(1 - Math.max(0, lift) / 900, 0.5, 1);
@@ -2648,7 +2844,7 @@
             drawShadow(HUB_FIRE_X, 0, 0.95, 0.42, 0.48);
             if (aShimei && aShimei.ok) drawShadow(HUB_NPC_X, 0, 0.65, 0.45, 0.36);
           }
-          if (bd && !Boss._introHide && !Boss._ilDraw) {
+          if (bd && !Boss._introHide && !Boss._ilDraw && s6HideSh < 0.99) {
             let bRx = 1.48, bRz = 0.92;
             if (isS5) {
               const sm = Boss._scaleMul || 1;
@@ -2656,7 +2852,7 @@
               bRx = (isGiant ? 2.65 : 1.35) * sm;
               bRz = (isGiant ? 1.15 : 0.78) * sm;
             }
-            drawShadow(Boss.x, Config.groundY - Boss.y, bRx, bRz, useLights ? 0.46 : 0.68);
+            drawShadow(Boss.x, Config.groundY - Boss.y, bRx, bRz, (useLights ? 0.46 : 0.68) * (1 - s6HideSh));
           }
           if (pd) drawShadow(Player.x, PG() - Player.y, 0.94, 0.68, useLights ? 0.42 : 0.62);
           if (isS4 && Boss._pp && Game.mode === "battle" && !Boss._pp._hide) {
@@ -2685,10 +2881,10 @@
                 floorShadow: { groundY: gyHub + GROUND_SINK, skewX: 0.55 * hubFlickVal, leanZ: 0.36 * b25 }
               });
             }
-            if (bd && bd.img && !Boss._introHide && !Boss._ilDraw && !bd.deathRot) {
+            if (bd && bd.img && !Boss._introHide && !Boss._ilDraw && !bd.deathRot && s6HideSh < 0.99) {
               const hk = clamp(1 - Math.max(0, Config.groundY - Boss.y) / 360, 0.15, 1);
               drawSprite2DIn3D(bd.img, 0, 0, bd.img.naturalWidth, bd.img.naturalHeight, fighterMatrix(bd), -450, -560, bd.img.naturalWidth, bd.img.naturalHeight, 0.0, {
-                alpha: 0.42 * bd.alpha * hk,
+                alpha: 0.42 * bd.alpha * hk * (1 - s6HideSh),
                 floorShadow: { groundY: Config.groundY + GROUND_SINK, skewX: clamp((Boss.x - 1600) * 0.00018, -0.22, 0.22), leanZ: 0.44 * b25 }
               });
             }
@@ -2722,18 +2918,22 @@
           }
 
           // 6) 3D Ground Reflections (Wet-Stone in S1 / Mirror-Jade in S2)
+          const pt6Gl = isS6 && Game.partner && Game.partner._glDraw;
+          if (pt6Gl && pt6Gl.alpha > 0.05) {
+            drawShadow(pt6Gl.x, Math.max(24, Config.groundY - pt6Gl.y + 32), 0.72, 0.30, 0.34 * pt6Gl.alpha);
+          }
           const fMul = 0.35 + 0.65 * ambMul;
           const d23Mix = clamp(s2Mix + s3Mix, 0, 1);
           const fighterAmb = useLights
             ? [
-              lerp(lerp(lerp(0.76, 0.96, d23Mix), 0.82, s4Mix), 0.92, s5Mix) * fMul,
-              lerp(lerp(lerp(0.82, 0.97, d23Mix), 0.87, s4Mix), 0.86, s5Mix) * fMul,
-              lerp(lerp(lerp(0.94, 0.99, d23Mix), 0.92, s4Mix), 0.84, s5Mix) * fMul
+              lerp(lerp(lerp(lerp(0.76, 0.96, d23Mix), 0.82, s4Mix), 0.92, s5Mix), lerp(0.92, 0.96, s6BloodMix), s6Mix) * fMul,
+              lerp(lerp(lerp(lerp(0.82, 0.97, d23Mix), 0.87, s4Mix), 0.86, s5Mix), lerp(0.92, 0.88, s6BloodMix), s6Mix) * fMul,
+              lerp(lerp(lerp(lerp(0.94, 0.99, d23Mix), 0.92, s4Mix), 0.84, s5Mix), lerp(0.98, 0.92, s6BloodMix), s6Mix) * fMul
             ]
             : [
-              lerp(lerp(lerp(0.86, 0.99, d23Mix), 0.90, s4Mix), 0.97, s5Mix) * fMul,
-              lerp(lerp(lerp(0.91, 1.00, d23Mix), 0.93, s4Mix), 0.93, s5Mix) * fMul,
-              lerp(lerp(lerp(0.99, 1.00, d23Mix), 0.97, s4Mix), 0.91, s5Mix) * fMul
+              lerp(lerp(lerp(lerp(0.86, 0.99, d23Mix), 0.90, s4Mix), 0.97, s5Mix), 0.98, s6Mix) * fMul,
+              lerp(lerp(lerp(lerp(0.91, 1.00, d23Mix), 0.93, s4Mix), 0.93, s5Mix), 0.96, s6Mix) * fMul,
+              lerp(lerp(lerp(lerp(0.99, 1.00, d23Mix), 0.97, s4Mix), 0.91, s5Mix), 1.00, s6Mix) * fMul
             ];
           const reflAmb = [fighterAmb[0] * lerp(0.72, 0.86, dayMix), fighterAmb[1] * lerp(0.78, 0.94, dayMix), fighterAmb[2] * lerp(0.88, 0.92, dayMix)];
           if (useLights && b25 > 0.08) {
@@ -2746,6 +2946,12 @@
               const fsR = fxSheet("campfire"), cellR = fsR.img.naturalWidth / 4, fR = Math.floor(fx.time * 8) % 8;
               drawSprite2DIn3D(fsR.img, (fR % 4) * cellR, (fR < 4 ? 0 : 1) * cellR, cellR, cellR, a2d.id(), HUB_FIRE_X - 62, gyHub - 128, 124, 124, -0.06, {
                 add: true, reflect: true, reflectY: gyHub + GROUND_SINK, alpha: b25 * 0.48, ambient: [1.0, 0.82, 0.62]
+              });
+            }
+            if (pt6Gl && pt6Gl.img && pt6Gl.alpha > 0.05) {
+              const ptmR = a2d.scale(a2d.trans(a2d.id(), pt6Gl.x, pt6Gl.y), pt6Gl.facing > 0 ? pt6Gl.scale : -pt6Gl.scale, pt6Gl.scale);
+              drawSprite2DIn3D(pt6Gl.img, 0, 0, pt6Gl.img.naturalWidth, pt6Gl.img.naturalHeight, ptmR, -450, -535, 900, 600, -0.09, {
+                reflect: true, reflectY: Config.groundY + GROUND_SINK, alpha: b25 * 0.72 * pt6Gl.alpha, ambient: reflAmb, lightOn: false
               });
             }
             if (bd && bd.img && !Boss._introHide && !bd.deathRot && (Config.groundY - Boss.y) < 220) {
@@ -2958,23 +3164,26 @@
             }
           }
 
-          // Flying weapons (Stage 1 halberd / Stage 2 horizontal & vertical boss2sw)
-          for (const sw of Game.flyingSwords) {
-            const fsa = stCur && (sw.kind ? (stCur.bulletArts && stCur.bulletArts[sw.kind]) : stCur.flySwordArt);
-            if (!fsa || !fxReady(fsa.sheet)) continue;
-            const sh = fxSheet(fsa.sheet), fr = fsa.frames || [0, 1, 2, 3];
-            const fIdx = fr[Math.floor(performance.now() / 1000 * (fsa.fps || 12)) % fr.length];
-            const fw = fsa.w || 290, k = fw / 256;
-            if (sw._wb == null) sw._wb = Math.floor(Math.random() * 6);
-            const wb = typeof wobble === "function" ? wobble(sw._wb) : { x: 0, y: 0, r: 0 };
-            let m = a2d.trans(a2d.id(), sw.x + wb.x, sw.y + wb.y);
-            m = a2d.rot(m, Math.atan2(sw.vy, sw.vx) + (fsa.rot || 0) + wb.r);
-            drawSprite2DIn3D(sh.img, fIdx * 256, (fsa.row || 0) * 256, 256, 256, m, -(fsa.tipX != null ? fsa.tipX * k : fw * 0.95), -(fsa.tipY != null ? fsa.tipY * k : fw / 2), fw, fw, 0.02,
-              s2Mix > 0.5
-                ? { contrastFx: true, alpha: 1.0, tint: sw.reflected ? [1.0, 0.82, 0.20, 0.72] : [0.16, 0.88, 0.94, 0.46] }
-                : { add: true, alpha: 1.0, tint: sw.reflected ? [1.0, 0.85, 0.25, 0.75] : null }
-            );
-          }
+          // Flying weapons (Stage 1 halberd / Stage 2 horizontal & vertical boss2sw; Stage 6 drawn in front of Boss & Moon Shield)
+          const drawFlyingSwords3D = (zPos) => {
+            for (const sw of Game.flyingSwords) {
+              const fsa = stCur && (sw.kind ? (stCur.bulletArts && stCur.bulletArts[sw.kind]) : stCur.flySwordArt);
+              if (!fsa || !fxReady(fsa.sheet)) continue;
+              const sh = fxSheet(fsa.sheet), fr = fsa.frames || [0, 1, 2, 3];
+              const fIdx = fr[Math.floor(performance.now() / 1000 * (fsa.fps || 12)) % fr.length];
+              const fw = fsa.w || 290, k = fw / 256;
+              if (sw._wb == null) sw._wb = Math.floor(Math.random() * 6);
+              const wb = typeof wobble === "function" ? wobble(sw._wb) : { x: 0, y: 0, r: 0 };
+              let m = a2d.trans(a2d.id(), sw.x + wb.x, sw.y + wb.y);
+              m = a2d.rot(m, Math.atan2(sw.vy, sw.vx) + (fsa.rot || 0) + wb.r);
+              drawSprite2DIn3D(sh.img, fIdx * 256, (fsa.row || 0) * 256, 256, 256, m, -(fsa.tipX != null ? fsa.tipX * k : fw * 0.95), -(fsa.tipY != null ? fsa.tipY * k : fw / 2), fw, fw, zPos,
+                s2Mix > 0.5
+                  ? { contrastFx: true, alpha: 1.0, tint: sw.reflected ? [1.0, 0.82, 0.20, 0.72] : [0.16, 0.88, 0.94, 0.46] }
+                  : { add: true, alpha: 1.0, tint: sw.reflected ? [1.0, 0.85, 0.25, 0.75] : null }
+              );
+            }
+          };
+          if (!isS6) drawFlyingSwords3D(0.02);
 
           // Stage 3 grab_peril swordRain (boss3fx row 3, tip at cell 0.66, 0.82)
           if (Game.mode === "battle" && mvCur && mvCur.swordRain && Boss.perilType === "grab") {
@@ -3529,14 +3738,46 @@
             }
           }
 
-          // 11) Upright Fighters (Boss behind, Mo Chen in front)
+          // 11) Upright Fighters (Meiyue behind, Boss mid, Mo Chen in front)
+          if (pt6Gl && pt6Gl.img && pt6Gl.alpha > 0.05) {
+            if (isS6 && pt6Gl.state === "depart" && Math.random() < 0.45 && fx.particles.length < 220) {
+              fx.particles.push({
+                x: to3DX(pt6Gl.x) + (Math.random() - 0.5) * 0.9,
+                y: to3DY(pt6Gl.y - 40 - Math.random() * 140),
+                z: -0.05 + (Math.random() - 0.5) * 0.3,
+                vx: (Math.random() - 0.5) * 0.45,
+                vy: 0.95 + Math.random() * 1.15,
+                vz: (Math.random() - 0.5) * 0.2,
+                size: 0.08 + Math.random() * 0.08,
+                stretch: 0, life: 1.35, maxLife: 1.35,
+                col: Math.random() < 0.5 ? [0.99, 0.84, 0.94] : [0.92, 0.96, 1.0],
+                kind: 1, grav: -0.25, bounce: false
+              });
+            }
+            const ptm = a2d.scale(a2d.trans(a2d.id(), pt6Gl.x, pt6Gl.y), pt6Gl.facing > 0 ? pt6Gl.scale : -pt6Gl.scale, pt6Gl.scale);
+            const ptShade = useLights ? (pt6Gl.facing >= 0 ? 1.0 : -1.0) : 0.0;
+            drawSprite2DIn3D(pt6Gl.img, 0, 0, pt6Gl.img.naturalWidth, pt6Gl.img.naturalHeight, ptm, -450, -535, 900, 600, -0.08, {
+              alpha: pt6Gl.alpha,
+              flash: pt6Gl.hit ? 0.5 : 0,
+              tint: pt6Gl.stun ? [0.68, 0.62, 0.84, 0.25] : null,
+              ambient: fighterAmb,
+              lightOn: useLights,
+              rimStr: 0.95,
+              charShade: ptShade
+            });
+          }
           if (bd && bd.img && !Boss._introHide) {
-            const bm = fighterMatrix(bd);
+            let bm = fighterMatrix(bd);
+            let bTint = bd.frozen ? [0.35, 0.65, 1.0, 0.45] : null;
+            if (isS6 && bd.s6Melt > 0.01) {
+              bm = a2d.scale(bm, 1 + bd.s6Melt * 0.25, lerp(1.0, 0.14, bd.s6Melt));
+              bTint = [0.82, 0.06, 0.14, clamp(bd.s6Melt * 0.78, 0, 0.78)];
+            }
             const bossShade = useLights ? (bd.facing >= 0 ? 1.0 : -1.0) : 0.0;
             drawSprite2DIn3D(bd.img, 0, 0, bd.img.naturalWidth, bd.img.naturalHeight, bm, -450, -560, bd.img.naturalWidth, bd.img.naturalHeight, -0.01, {
               alpha: bd.alpha,
               flash: bd.flash ? 0.45 : 0,
-              tint: bd.frozen ? [0.35, 0.65, 1.0, 0.45] : null,
+              tint: bTint,
               ambient: fighterAmb,
               lightOn: useLights,
               rimStr: 1.0,
@@ -3581,6 +3822,20 @@
           }
 
           // 12) Front Combat FX, Charge Glow, XTZ Orb, Cue Rings, Pips
+          if (isS6 && Boss.hp > 0 && (Boss._ptShield > 0 || (Boss._ult && Boss._ult.kind === "g_s6" && !Boss._ult.broken)) && fxReady("meiyuefx")) {
+            const shM = fxSheet("meiyuefx").img;
+            const colM = Math.floor(fx.time * 6) % 3;
+            const shA = Boss._ptShield > 0 ? clamp(Boss._ptShield / 1.0, 0.35, 1) * 0.80 : 0.84;
+            drawSprite2DIn3D(shM, colM * 256, 1 * 256, 256, 256, a2d.trans(a2d.id(), Boss.x, Boss.y - 125), -165, -165, 330, 330, 0.032, { add: true, alpha: shA });
+          }
+          if (isS6 && Boss._ult && Boss._ult.kind === "g_s6" && !Boss._ult.stop && fxReady("boss6fx")) {
+            const U6 = Boss._ult, shB6 = fxSheet("boss6fx").img;
+            const pr6 = clamp((U6.t || 0) / 6.5, 0, 1);
+            const sz6 = 155 + 165 * pr6;
+            const colB6 = Math.floor(fx.time * 8) % 3;
+            drawSprite2DIn3D(shB6, colB6 * 256, 3 * 256, 256, 256, a2d.trans(a2d.id(), Boss.x, Boss.y - 265), -sz6 * 0.5, -sz6 * 0.5, sz6, sz6, 0.036, { add: true, alpha: 0.90 + 0.10 * Math.sin(fx.time * 10) });
+          }
+          if (isS6) drawFlyingSwords3D(0.038);
           if (chg && chg.blade && fxReady("mc_charge")) {
             const sh = fxSheet("mc_charge"), ang = Math.atan2(chg.ty - chg.hy, chg.tx - chg.hx);
             const L = Math.hypot(chg.tx - chg.hx, chg.ty - chg.hy), W = L / 0.82;
@@ -3906,6 +4161,21 @@
             gl.vertexAttribPointer(aMist.aUv, 2, gl.FLOAT, false, 20, 12);
             drawQuad(tgt[0] - 22, -1.9, 2.85, tgt[0] + 22, -1.9, 2.85, tgt[0] - 22, 0.42, 2.85, tgt[0] + 22, 0.42, 2.85, 0, 0, 1, 1);
           }
+          if (s6Mix > 0.01) {
+            gl.useProgram(pMist);
+            gl.uniformMatrix4fv(uMist.uVP, false, vp);
+            gl.uniform1f(uMist.uTime, fx.time * 0.82);
+            gl.uniform1f(uMist.uSeed, 19.1);
+            gl.uniform1f(uMist.uAlpha, 0.25 * s6Mix);
+            gl.uniform3f(uMist.uColor, lerp(0.32, 0.50, s6BloodMix) * ambMul, lerp(0.24, 0.14, s6BloodMix) * ambMul, lerp(0.42, 0.24, s6BloodMix) * ambMul);
+            setWorldLights(uMist, lastLightPos, lastLightCol);
+            setMistInteractive();
+            useAttribs([aMist.aPos, aMist.aUv]);
+            gl.bindBuffer(gl.ARRAY_BUFFER, quadVbo);
+            gl.vertexAttribPointer(aMist.aPos, 3, gl.FLOAT, false, 20, 0);
+            gl.vertexAttribPointer(aMist.aUv, 2, gl.FLOAT, false, 20, 12);
+            drawQuad(tgt[0] - 22, -1.9, 2.85, tgt[0] + 22, -1.9, 2.85, tgt[0] - 22, 0.40, 2.85, tgt[0] + 22, 0.40, 2.85, 0, 0, 1, 1);
+          }
 
           // 15) Foreground Corner Silhouettes (S1 pines / S2 railing + shards / S3 bamboo shoots + rocks / S4 stone swords / S5 wasteland fg)
           if (tFg && s1Vis > 0.001) {
@@ -3973,6 +4243,19 @@
             const fgX = tgt[0] - clamp(tgt[0] * 0.08, -1.2, 1.2);
             const fw = lerp(9.4, 9.2, b25);
             const fh = fw * 2.0 * (639 / 2576);
+            const fy0 = lerp(-2.35, -2.25, b25);
+            drawQuad(fgX - fw, fy0, fz, fgX + fw, fy0, fz, fgX - fw, fy0 + fh, fz, fgX + fw, fy0 + fh, fz, 0, 0, 1, 1);
+          }
+          if (tFg6 && s6Mix > 0.001) {
+            bindWorldBase(vp);
+            gl.bindTexture(gl.TEXTURE_2D, tFg6.tex);
+            gl.uniform1f(uWorld.uAlpha, 0.90 * s6Mix);
+            gl.uniform4f(uWorld.uTint, 0.12, 0.06, 0.14, 0.20);
+            gl.uniform3f(uWorld.uAmbient, lerp(0.66, 0.72, s6BloodMix) * ambMul, lerp(0.58, 0.42, s6BloodMix) * ambMul, lerp(0.72, 0.50, s6BloodMix) * ambMul);
+            const fz = lerp(0.35, 2.65, b25);
+            const fgX = tgt[0] - clamp(tgt[0] * 0.08, -1.2, 1.2);
+            const fw = lerp(9.4, 9.2, b25);
+            const fh = fw * 2.0 * (400 / 1600);
             const fy0 = lerp(-2.35, -2.25, b25);
             drawQuad(fgX - fw, fy0, fz, fgX + fw, fy0, fz, fgX - fw, fy0 + fh, fz, fgX + fw, fy0 + fh, fz, 0, 0, 1, 1);
           }
@@ -4055,6 +4338,7 @@
           gl.uniform1f(uWorld.uS3, 0.0);
           gl.uniform1f(uWorld.uS4, 0.0);
           gl.uniform1f(uWorld.uS5, 0.0);
+          gl.uniform1f(uWorld.uS6, 0.0);
           gl.uniform4f(uWorld.uHole, 0.0, 0.0, 0.0, 0.0);
           gl.uniform1f(uWorld.uClipY, -999.0);
           gl.uniform1f(uWorld.uTime, fx.time);
@@ -4222,7 +4506,7 @@
                   c.beginPath(); c.ellipse(pc.x, pc.y, rx, ry, 0, 0, Math.PI * 2); c.stroke();
                   c.fillStyle = `rgba(${col}, ${0.15 + 0.3 * pr})`;
                   c.beginPath(); c.ellipse(pc.x, pc.y, rx * pr, ry * pr, 0, 0, Math.PI * 2); c.fill();
-                  if (h.shape === "pillar") {
+                  if (h.shape === "pillar" && !(h.art && fxReady(h.art[0]))) {
                     const pW = hw * 0.8 * pc.scale;
                     c.fillStyle = `rgba(${col}, ${0.05 + 0.09 * pr})`;
                     c.fillRect(pc.x - pW, 0, pW * 2, pc.y);
@@ -4242,7 +4526,7 @@
                     c.strokeStyle = `rgba(255, 255, 255, ${a})`; c.lineWidth = 10 * a + 2;
                     c.shadowColor = `rgb(${col})`; c.shadowBlur = 20;
                     c.beginPath(); c.moveTo(pA.x, pA.y); c.lineTo(pB.x, pB.y); c.stroke();
-                  } else {
+                  } else if (!(h.art && fxReady(h.art[0]))) {
                     const pL = project(h.x - hw, G3 + 6, 0.05), pR = project(h.x + hw, G3 + 6, 0.05);
                     const gr = c.createLinearGradient(pL.x, 0, pR.x, 0);
                     gr.addColorStop(0, `rgba(${col}, 0)`);
@@ -4271,6 +4555,190 @@
               c.beginPath();
               c.arc(pc.x, pc.y, (78 + 6 * pu) * pc.scale, 0, Math.PI * 2);
               c.stroke();
+              c.restore();
+            }
+          }
+
+          // 0d) Stage 6 Moonlight Tether, Meiyue HUD + 3-Hit Break Pips, Boss Moon Shield & g_s6 Charge HUD
+          if (inBattle && Boss.stageId === 6 && Game.partner && Game.partner.alpha > 0.05) {
+            const p6 = Game.partner, d6 = Stages[6] && Stages[6].partner, now6 = performance.now();
+            const G6 = Config.groundY;
+            const fy6 = (p6._glDraw && p6._glDraw.y != null) ? p6._glDraw.y : (G6 - 18 - Math.sin((p6.bob || 0) * 2.2) * 8 + (p6.state === "stun" ? 18 : 0));
+            // Blood blast radial flash
+            const U6 = Boss._ult && Boss._ult.kind === "g_s6" ? Boss._ult : null;
+            if (U6 && U6.blastT > 0) {
+              c.save();
+              const bg6 = c.createRadialGradient(w * 0.5, h * 0.5, h * 0.1, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
+              bg6.addColorStop(0, `rgba(220, 38, 38, ${Math.min(0.42, U6.blastT * 0.9)})`);
+              bg6.addColorStop(1, `rgba(127, 29, 29, ${Math.min(0.72, U6.blastT * 1.4)})`);
+              c.fillStyle = bg6; c.fillRect(0, 0, w, h);
+              c.restore();
+            }
+            // Crimson Blood Puppet-Threads & Snap Recoil (Boss controlling Meiyue)
+            const puppetOn = Boss.hp > 0 && !Game.bossDeath && !Boss._introHide &&
+              p6.state !== "stun" && p6.state !== "blink" && p6.state !== "freed" && p6.state !== "depart" && p6.state !== "gone";
+            const bAnchors = [
+              [Boss.x + Boss.facing * 50, Boss.y - 160],
+              [Boss.x + Boss.facing * 18, Boss.y - 184],
+              [Boss.x - Boss.facing * 18, Boss.y - 148]
+            ];
+            const mAnchors = [
+              [p6.x - 24, fy6 - 118],
+              [p6.x, fy6 - 172],
+              [p6.x + 26, fy6 - 126]
+            ];
+            if (puppetOn) {
+              const taut = (p6.state === "chant" || p6.state === "ultchant" || p6.state === "petal") ? 1 : 0;
+              const pulse = 0.78 + 0.22 * Math.sin(now6 / (taut ? 90 : 180));
+              c.save();
+              c.lineCap = "round";
+              for (let ti = 0; ti < 3; ti++) {
+                const pa = project(bAnchors[ti][0], bAnchors[ti][1], 0.045);
+                const pb = project(mAnchors[ti][0], mAnchors[ti][1], 0.045);
+                const droop = (taut ? 24 : 58) + ti * 14 + Math.sin(now6 / 260 + ti * 2.1) * (taut ? 4 : 9);
+                const mx = (pa.x + pb.x) * 0.5;
+                const my = (pa.y + pb.y) * 0.5 + droop * pb.scale;
+                c.strokeStyle = `rgba(185, 28, 28, ${(taut ? 0.52 : 0.38) * pulse * p6.alpha})`;
+                c.lineWidth = (taut ? 4.4 : 3.4) * pb.scale;
+                c.beginPath(); c.moveTo(pa.x, pa.y); c.quadraticCurveTo(mx, my, pb.x, pb.y); c.stroke();
+                c.strokeStyle = `rgba(252, 128, 128, ${(taut ? 0.92 : 0.78) * pulse * p6.alpha})`;
+                c.lineWidth = (taut ? 1.8 : 1.35) * pb.scale;
+                c.beginPath(); c.moveTo(pa.x, pa.y); c.quadraticCurveTo(mx, my, pb.x, pb.y); c.stroke();
+                c.fillStyle = `rgba(239, 68, 68, ${0.88 * p6.alpha})`;
+                c.beginPath(); c.arc(pb.x, pb.y, 3.0 * pb.scale, 0, Math.PI * 2); c.fill();
+              }
+              c.restore();
+            } else if ((p6.snapT || 0) > 0) {
+              const k = clamp(p6.snapT / 0.75, 0, 1);
+              c.save();
+              c.lineCap = "round";
+              for (let ti = 0; ti < 3; ti++) {
+                const pa = project(bAnchors[ti][0], bAnchors[ti][1], 0.045);
+                const pb = project(mAnchors[ti][0], mAnchors[ti][1], 0.045);
+                const mx = (pa.x + pb.x) * 0.5, my = (pa.y + pb.y) * 0.5 + (1 - k) * 75 * pb.scale;
+                const bx2 = lerp(pa.x, mx, k * 0.65), by2 = lerp(pa.y, my, k * 0.65);
+                const mx2 = lerp(pb.x, mx, k * 0.65), my2 = lerp(pb.y, my, k * 0.65);
+                c.strokeStyle = `rgba(248, 113, 113, ${k * 0.9})`;
+                c.lineWidth = 2.0 * pb.scale;
+                c.beginPath(); c.moveTo(pa.x, pa.y); c.lineTo(bx2, by2); c.moveTo(pb.x, pb.y); c.lineTo(mx2, my2); c.stroke();
+              }
+              c.restore();
+            }
+            // Moonlight Tether & Ground Rune Circle
+            if (p6.state === "chant" || p6.state === "ultchant") {
+              const isUlt6 = p6.state === "ultchant", isHeal6 = p6.kind === "heal";
+              const rgb = isUlt6 ? "244, 114, 182" : isHeal6 ? "134, 239, 172" : "165, 243, 252";
+              const pr6 = clamp((p6.t || 0) / Math.max(0.1, p6.dur || 2.5), 0, 1);
+              const pHand = project(p6.x + p6.facing * 26, fy6 - 125, 0.05);
+              const pMid = project((p6.x + Boss.x) * 0.5, Math.min(fy6, Boss.y) - 300, 0.05);
+              const pBoss = project(Boss.x, Boss.y - 130, 0.05);
+              c.save();
+              c.lineCap = "round";
+              c.globalCompositeOperation = "lighter";
+              c.strokeStyle = `rgba(${rgb}, ${0.26 + 0.16 * Math.sin(now6 / 80)})`;
+              c.lineWidth = (isUlt6 ? 18 : 13) * pHand.scale;
+              c.beginPath(); c.moveTo(pHand.x, pHand.y); c.quadraticCurveTo(pMid.x, pMid.y, pBoss.x, pBoss.y); c.stroke();
+              c.strokeStyle = isUlt6 ? `rgba(255, 240, 248, ${0.85 + 0.15 * Math.sin(now6 / 60)})` : `rgba(${rgb}, ${0.72 + 0.25 * Math.sin(now6 / 95)})`;
+              c.lineWidth = (3.5 + pr6 * 4.5 + (isUlt6 ? 2 : 0)) * pHand.scale;
+              c.setLineDash([16, 10]); c.lineDashOffset = -now6 / 12;
+              c.beginPath(); c.moveTo(pHand.x, pHand.y); c.quadraticCurveTo(pMid.x, pMid.y, pBoss.x, pBoss.y); c.stroke();
+              c.setLineDash([]);
+              const pFoot = project(p6.x, G6 + 2, 0.04);
+              c.strokeStyle = `rgba(${rgb}, ${0.65 + 0.25 * Math.sin(now6 / 90)})`;
+              c.lineWidth = 3.5 * pFoot.scale;
+              c.beginPath(); c.ellipse(pFoot.x, pFoot.y, (72 + 28 * pr6) * pFoot.scale, (15 + 6 * pr6) * pFoot.scale, 0, 0, Math.PI * 2); c.stroke();
+              c.restore();
+            }
+            // Meiyue Overhead HUD
+            if (d6 && p6.state !== "gone" && p6.state !== "freed" && p6.state !== "depart") {
+              const pTop = project(p6.x, fy6 - 230, 0.08);
+              const sc6 = clamp(pTop.scale, 0.65, 1.35);
+              if (pTop.x >= -60 && pTop.x <= w + 60) {
+                const bw = 96 * sc6, bh = Math.max(5, 7 * sc6);
+                let py = pTop.y;
+                c.save();
+                c.textAlign = "center";
+                if (p6.state === "stun") {
+                  c.font = `800 ${Math.round(20 * sc6)}px 'Noto Serif TC', serif`;
+                  c.fillStyle = "#fde047"; c.shadowColor = "rgba(0,0,0,0.9)"; c.shadowBlur = 6;
+                  c.fillText("失神 " + Math.ceil(p6.t), pTop.x, py - 10 * sc6);
+                  py -= 24 * sc6;
+                }
+                if (p6.state === "ultchant") {
+                  const left = p6.hitsLeft != null ? p6.hitsLeft : Math.max(0, Math.ceil((d6.maxPosture - p6.posture) / 34));
+                  const gp = 20 * sc6, x0 = pTop.x - gp;
+                  for (let i = 0; i < 3; i++) {
+                    const lit = i < left;
+                    c.save();
+                    c.translate(x0 + i * gp, py - 32 * sc6);
+                    c.rotate(Math.PI * 0.25);
+                    c.fillStyle = lit ? "#f9a8d4" : "rgba(30, 41, 59, 0.72)";
+                    c.strokeStyle = lit ? "#fef08a" : "#64748b";
+                    c.lineWidth = 2;
+                    const s = (lit ? 6.5 : 5) * sc6;
+                    c.fillRect(-s, -s, s * 2, s * 2); c.strokeRect(-s, -s, s * 2, s * 2);
+                    c.restore();
+                  }
+                  c.font = `800 ${Math.round(13 * sc6)}px 'Noto Serif TC', serif`;
+                  c.fillStyle = "#fde047"; c.shadowColor = "rgba(0,0,0,0.9)"; c.shadowBlur = 5;
+                  c.fillText(`破陣 ${left}/3`, pTop.x, py - 46 * sc6);
+                }
+                c.font = `700 ${Math.round(14 * sc6)}px 'Noto Serif TC', serif`;
+                c.fillStyle = "#f5d0fe"; c.shadowColor = "rgba(0,0,0,0.9)"; c.shadowBlur = 5;
+                c.fillText(d6.name, pTop.x, py - 12 * sc6);
+                c.shadowBlur = 0;
+                c.fillStyle = "rgba(15,23,42,0.82)"; c.fillRect(pTop.x - bw * 0.5, py - bh * 0.5, bw, bh);
+                c.fillStyle = p6.state === "stun" ? "#fde047" : "#f59e0b";
+                c.fillRect(pTop.x - bw * 0.5, py - bh * 0.5, bw * (p6.state === "stun" ? 1 : clamp(p6.posture / d6.maxPosture, 0, 1)), bh);
+                if (p6.state === "chant" || p6.state === "ultchant") {
+                  const prC = clamp((p6.t || 0) / Math.max(0.1, p6.dur || 2.5), 0, 1);
+                  c.fillStyle = "rgba(15,23,42,0.82)"; c.fillRect(pTop.x - bw * 0.5, py + bh + 2, bw, bh);
+                  c.fillStyle = p6.state === "ultchant" ? "#f472b6" : p6.kind === "heal" ? "#4ade80" : "#67e8f9";
+                  c.fillRect(pTop.x - bw * 0.5, py + bh + 2, bw * prC, bh);
+                }
+                c.restore();
+              } else if (p6.state === "chant" || p6.state === "petal" || p6.state === "ultchant") {
+                // Off-screen safety edge badge
+                const ex = pTop.x < 40 ? 48 : w - 48, ey = h * 0.42, dirE = pTop.x < 40 ? -1 : 1;
+                const colE = p6.state === "petal" ? "#f9a8d4" : p6.kind === "shield" ? "#67e8f9" : "#4ade80";
+                c.save();
+                c.globalAlpha = 0.78 + 0.22 * Math.sin(now6 / 100);
+                c.fillStyle = "rgba(15,23,42,0.86)"; c.strokeStyle = colE; c.lineWidth = 3;
+                c.beginPath(); c.arc(ex, ey, 26, 0, Math.PI * 2); c.fill(); c.stroke();
+                c.fillStyle = colE;
+                c.beginPath(); c.moveTo(ex + dirE * 40, ey); c.lineTo(ex + dirE * 28, ey - 10); c.lineTo(ex + dirE * 28, ey + 10); c.closePath(); c.fill();
+                c.font = "800 18px 'Noto Serif TC', serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "#fff";
+                c.fillText(p6.state === "petal" ? "花" : p6.kind === "shield" ? "盾" : "癒", ex, ey + 1);
+                c.restore();
+              }
+            }
+            // Boss Moon Shield Timer Bar
+            if (Boss._ptShield > 0 && Boss.hp > 0 && d6) {
+              const pb = project(Boss.x, Boss.y - 268, 0.08);
+              const bw = 128 * clamp(pb.scale, 0.7, 1.3);
+              c.save();
+              c.fillStyle = "rgba(15,23,42,0.78)"; c.fillRect(pb.x - bw * 0.5, pb.y, bw, 7);
+              c.fillStyle = "#67e8f9"; c.fillRect(pb.x - bw * 0.5, pb.y, bw * clamp(Boss._ptShield / d6.shield.dur, 0, 1), 7);
+              c.font = `700 ${Math.round(13 * clamp(pb.scale, 0.7, 1.3))}px 'Noto Serif TC', serif`;
+              c.textAlign = "center"; c.fillStyle = "#a5f3fc"; c.shadowColor = "rgba(0,0,0,0.9)"; c.shadowBlur = 5;
+              c.fillText("月華護體", pb.x, pb.y - 6);
+              c.restore();
+            }
+            // g_s6 Charge Bar & Clear Callout
+            if (U6 && Boss.state === "ult") {
+              const prU = clamp((U6.t || 0) / 6.5, 0, 1);
+              const pu6 = project(Boss.x, Boss.y - 265, 0.08);
+              const scU = clamp(pu6.scale, 0.72, 1.3), bw = 196 * scU;
+              c.save();
+              c.fillStyle = "rgba(15,23,42,0.88)"; c.fillRect(pu6.x - bw * 0.5, pu6.y, bw, 12 * scU);
+              c.fillStyle = U6.broken ? "#fde047" : (prU > 0.75 ? "#ef4444" : "#f97316");
+              c.fillRect(pu6.x - bw * 0.5, pu6.y, bw * prU, 12 * scU);
+              c.strokeStyle = U6.broken ? "#fde047" : "#fecaca"; c.lineWidth = 1.5;
+              c.strokeRect(pu6.x - bw * 0.5, pu6.y, bw, 12 * scU);
+              c.font = `800 ${Math.round(16 * scU)}px 'Noto Serif TC', serif`;
+              c.textAlign = "center"; c.fillStyle = U6.broken ? "#fde047" : "#fecaca";
+              c.shadowColor = "rgba(0,0,0,0.92)"; c.shadowBlur = 6;
+              c.fillText(U6.broken ? "護體已碎：快砍老祖！" : "血神大法蓄力中（破魅月護法！）", pu6.x, pu6.y - 8 * scU);
               c.restore();
             }
           }

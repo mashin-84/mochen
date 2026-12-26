@@ -112,7 +112,7 @@
           }
 
           if (Boss.hp <= 0) { /* v0.8.65 Boss 已倒下：出刀不再判定（原本會把血量夾回 1） */
-          } else if (Player.state === "attack" && Player.isAirAtk && !Player.attackHitRegistered && Player.stateTimer > 0.02 && !Boss._ultAir) { /* v0.8.165 大招浮空中打不到 */
+          } else if (Player.state === "attack" && Player.isAirAtk && !Player.attackHitRegistered && Player.stateTimer > 0.02) { /* v0.8.165 大招浮空中改在 airAttackHit 裡先判魅月再擋 Boss */
             airAttackHit();
           } else if (Player.state === "attack" && !Player.isAirAtk && !Player.attackHitRegistered && Player.stateTimer > 0.04 && partsBusy()) {
             if (partsMode() && partsTryHit(false)) Player.attackHitRegistered = true; /* v0.8.83 部位 Boss 一階段：只判部位，本體不可打 */
@@ -135,6 +135,7 @@
               if (mirrorTryCounter()) {
                 /* 心魔反制架式：已彈開 */
               } else if (Player.isChargedAttack) {
+                if (Boss._ptShield > 0 && typeof partnerShatterShield === "function") partnerShatterShield("〔蓄力破盾〕");
                 const stage = Stages[Boss.stageId];
                 const currentMove = stage && stage.moves ? stage.moves[Boss.moveType] : null;
                 const isBossWindupWithArmor = (Boss.state === "windup" && currentMove && currentMove.armor);
@@ -452,6 +453,7 @@
           } else {
             const d = Math.abs(sw.x - Boss.x);
             if (Boss.hp > 0 && d < 45 && sw.y > Boss.y - Boss.h * 1.6 && sw.y < Boss.y + 6) { /* Boss 已倒下就不再被折射飛劍打回 1 血 */ /* v0.8.65 折射回去也照圖上身高判定（原 -105～5） */
+              if (Boss._ptShield > 0 && typeof partnerShatterShield === "function") partnerShatterShield("〔反噬破盾〕");
               const RD = (Stages[Boss.stageId] && Stages[Boss.stageId].reflectDmg) || [110, 14]; /* v0.8.78 每關可設折射傷害 [氣血, 架勢] */
               Boss.hp = Math.max(1, Boss.hp - RD[0]);
               Boss.flashFrames = 3;

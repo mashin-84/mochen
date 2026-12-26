@@ -2,24 +2,69 @@
         /* 第 6 關 化血老祖「血神大法」：老祖蓄血神子（6.5 秒，月華護體＝無敵），魅月在主角另一側全力護法；
            主角要先砍魅月 3 刀打到失神 → 護體碎 → 砍老祖一刀＝打斷（老祖重創、長破綻）。期間腳下不斷冒血柱（紅圈）。沒打斷＝全場血爆（只能瞬步無敵幀躲）。 */
       GULT.g_s6 = (U) => {
-          const ev = [], CH = 6.5, p = Game.partner, g = { ev, dim: [[0, 0.8]], rest: [CH + 0.5, 1.2] };
-          U.broken = !ptLive(); U.hp0 = Boss.hp;
+          const ev = [], CH = 6.5, p = Game.partner, G = Config.groundY;
+          const g = { ev, dim: [[0, 0.85]], rest: [CH + 0.5, 1.2], end: () => { Boss.y = G; Boss._ultAir = false; Boss._gImm = false; Boss._ultFrame = null; Game.ultDimRGB = null; Game.ultDimY = null; } };
+          U.broken = !ptLive(); U.hp0 = Boss.hp; U.baseY = G;
           ev.push([0.1, () => {
-            Boss._ultAir = !U.broken; Boss._gImm = !U.broken; hintOnce("gu6", "血神大法｜先砍魅月 3 刀破護體，再砍老祖打斷");
-            if (ptLive()) { const s = Boss.x >= Player.x ? -1 : 1; let x = Player.x + s * 430; if (x < 170 || x > Config.worldWidth - 170) x = Player.x - s * 430; p.x = gClampX(x); p.state = "ultchant"; p.kind = "shield"; p.t = 0; p.dur = CH; p.posture = 0; p.alpha = 1; spawnFloatingText(p.x, Config.groundY - 210, "魅月：奴家替老祖護法！", "#f9a8d4", 1.2); }
+            Boss._ultAir = !U.broken; Boss._gImm = !U.broken;
+            Boss._ultFrame = U.broken ? null : "u6_channel";
+            Game.ultDimRGB = "210, 32, 64"; Game.ultDimY = G - 250;
+            hintOnce("gu6", "血神大法｜先砍魅月 3 刀破護體，再砍老祖打斷血神子");
+            if (fxReady("boss6fx")) spawnFx("boss6fx", 3, Boss.x, G - 280, { w: 260, dur: 0.7, alpha: 0.85 });
+            if (ptLive()) {
+              const s = Boss.x >= Player.x ? -1 : 1;
+              let x = Player.x + s * 360;
+              if (x < 220 || x > Config.worldWidth - 220) x = Player.x - s * 360;
+              p.x = gClampX(x); p.state = "ultchant"; p.kind = "shield"; p.t = 0; p.dur = CH; p.posture = 0; p.hitsLeft = 3; p.alpha = 1;
+              ptBlinkFx(p.x);
+              spawnFloatingText(p.x, G - 225, "魅月：……血線牽引・護法……", "#f9a8d4", 1.22);
+            }
           }]);
-          for (let t = 1.0; t < CH - 0.6; t += 1.3) ev.push([t, () => { if (!U.stop) guStrike({ x: Player.x, track: true, lock: 0.35, w: 150, delay: 0.75, kind: "red", dmg: 100, shape: "pillar", label: "【血柱】", quiet: true }); }]);
+          for (let t = 1.0; t < CH - 0.6; t += 1.3) ev.push([t, () => {
+            if (!U.stop) guStrike({ x: Player.x, track: true, lock: 0.35, w: 150, delay: 0.80, kind: "red", dmg: 100, shape: "pillar", art: ["boss6fx", 2], label: "【血柱】", quiet: true,
+              onFire: (h) => {
+                if (fxReady("boss6fx")) spawnFx("boss6fx", 2, h.x, groundFxY("boss6fx", 2, 420), { anchor: "b", w: 300, h: 420, dur: 0.45 });
+                if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onBossImpact(h.x, G - 50, false);
+              }
+            });
+          }]);
           ev.push([CH, () => {
             if (U.stop) return;
-            Game.flashWhiteOverlay = 0.9; triggerShake(0, 0.8, 44, 0.6); hapticBuzz([60, 30, 90]); Sound.play("execution", 0.9, 0.6); U.blastT = 0.5;
+            Game.flashWhiteOverlay = 0.9; triggerShake(0, 0.8, 44, 0.6); hapticBuzz([60, 30, 90]); Sound.play("execution", 0.9, 0.6); U.blastT = 0.55;
+            Boss.y = G; Boss._ultAir = false; Boss._gImm = false; Boss._ultFrame = null;
+            if (fxReady("boss6fx")) spawnFx("boss6fx", 3, Boss.x, G - 180, { col: 3, c0: 3, nf: 1, w: 900, dur: 0.65 });
+            if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) {
+              Stage1GL.onBossImpact(Boss.x, G - 140, true);
+              if (Stage1GL.spawnFissure) Stage1GL.spawnFissure(Boss.x, G, 3.6, { col: [0.92, 0.14, 0.24] });
+            }
             if (Player.state !== "execution") { if (Player.invulnTimer > 0) perfectDodgeFx("【瞬步避過血爆】", 10); else if (!ultHardBlock(240, gSide(), "【硬接血爆】")) takeDamage(bossDmg(240), gSide(), "【血神爆】"); }
           }]);
           g.tick = (dt) => {
             if (U.blastT) U.blastT -= dt;
-            if (!U.broken && ptLive() && Game.partner.state === "stun") { U.broken = true; Boss._ultAir = false; Boss._gImm = false; spawnFloatingText(Boss.x, Boss.y - 190, "〔護體已碎！快砍老祖！〕", "#fde047", 1.4); Sound.play("parry", 0.9, 0.7); }
+            if (!U.broken && !U.stop && U.t < CH) {
+              const targetY = G - 62;
+              Boss.y += (targetY - Boss.y) * Math.min(1, dt * 4.5);
+              Game.ultDimY = Boss.y - 210;
+            }
+            if (!U.broken && ptLive() && Game.partner.state === "stun") {
+              U.broken = true; Boss._ultAir = false; Boss._gImm = false; Boss.y = G; Boss._ultFrame = "u6_break";
+              spawnFloatingText(Boss.x, Boss.y - 205, "〔護體已碎！快砍老祖！〕", "#fde047", 1.4);
+              if (fxReady("meiyuefx")) spawnFx("meiyuefx", 1, Boss.x, Boss.y - 120, { col: 3, c0: 3, nf: 1, w: 460, dur: 0.52 });
+              if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) {
+                Stage1GL.onMirrorShatter(Boss.x, Boss.y - 120, true);
+                Stage1GL.onArmorBreak(Boss.x, Boss.y - 110, Player.facing);
+              }
+              Sound.play("parry", 0.95, 0.72);
+            }
             if (U.broken && !U.stop && U.t < CH && Boss.hp < U.hp0 - 0.5) {
-              U.stop = true; g.rest = [U.t, 3.2]; g.restText = "〔血神子潰散・老祖重創〕"; GU.hz.length = 0;
-              damageBossPosture(45, null); triggerHitstopMs(110); addTrauma(0.5); Sound.play("mikiri", 1.0, 0.8);
+              U.stop = true; Boss.y = G; Boss._ultAir = false; Boss._gImm = false; Boss._ultFrame = "16_stagger";
+              g.rest = [U.t, 3.2]; g.restText = "〔血神子潰散・老祖重創〕"; GU.hz.length = 0;
+              if (fxReady("boss6fx")) spawnFx("boss6fx", 3, Boss.x, Boss.y - 210, { col: 3, c0: 3, nf: 1, w: 560, dur: 0.55 });
+              if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) {
+                Stage1GL.onBossImpact(Boss.x, G - 80, true);
+                if (Stage1GL.spawnFissure) Stage1GL.spawnFissure(Boss.x, G, 3.4, { col: [0.92, 0.14, 0.24] });
+              }
+              damageBossPosture(55, null); triggerHitstopMs(115); addTrauma(0.55); Sound.play("mikiri", 1.0, 0.8);
             }
             U.hp0 = Boss.hp;
           };

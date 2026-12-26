@@ -59,6 +59,13 @@
         if (!fxReady("flame")) return;
         [[-140, 6.5, 2, 190, 0.5], [-10, 8, 2, 220, 0.5], [115, 7, 2, 190, 0.5], [0, 5, 3, 300, 0.7]].forEach(([o, fps, row, sz, al]) => spawnFx("flame", row, Boss.x, Boss.y - 185, { anchor: "b", w: sz, h: sz, alpha: al, dur: 9999, loop: true, fps, follow: () => (Boss.hp > 0 ? { x: Boss.x + Boss.facing * o, y: Boss.y - 185 } : { x: -9999, y: -9999 }) }));
       }
+      DIR_CFG[6] = {
+        intro: { kind: "bloodmoon", dur: 4.8, plate: { tin: 0.22, hold: 1.65, tout: 0.3 }, sub: "第六難", tint: "48, 12, 36", tintA: 0.45,
+          sfxT: [[0.2, "peril", 0.55, 0.7], [1.45, "peril", 0.75, 0.75], [1.5, "execution", 0.6, 1.1]] },
+        phase: { dur: 3.0, burstAt: 1.35, poses: [[0, "17_kneel"], [0.65, "u6_channel"], [1.35, "14_cast"], [2.2, "07_windup"]], tint: "130, 14, 34", tintA: 0.52, blast: true, flashK: 0.75,
+          ring: { sheet: "dir1", row: 1, w: 1100, dur: 0.85 }, title: ["血月臨壇", "二　階　段", "#fca5a5"],
+          sfx: [["peril", 0.95, 0.65], ["execution", 0.9, 0.65]] }
+      };
       Object.keys(DIR_CFG).forEach(k => { const st = Stages[k]; if (st) { st.dir = DIR_CFG[k]; st.dirMode = true; } });
 
       function dirPoseAt(c, t) { let k = c.poses[0][1]; for (const p of c.poses) if (t >= p[0]) k = p[1]; return k; }
@@ -145,6 +152,7 @@
         if (c.kind === "descend") { descendStep(D, dt); updateHitParticles(dt); if (D.t >= c.dur) dirEnd(D); return; }
         if (c.kind === "wolf") { wolfStep(D, dt); updateHitParticles(dt); if (D.t >= c.dur) dirEnd(D); return; } /* v0.8.141 荒原狼嚎 */
         if (c.kind === "morph") { morphStep(D, dt); updateHitParticles(dt); if (D.t >= c.dur) dirEnd(D); return; } /* v0.8.141 血肉剝離化為魔焰 */
+        if (c.kind === "bloodmoon") { bloodmoonStep(D, dt); updateHitParticles(dt); if (D.t >= c.dur) dirEnd(D); return; } /* Stage 6 陰月血壇登場 */
         if (c.kind === "dash") { dashStep(D, dt); updateHitParticles(dt); if (D.t >= c.dur) dirEnd(D); return; } /* v0.8.130 疾風入場 */
         if (c.kind === "mirror") { mirrorStep(D, dt); updateHitParticles(dt); if (D.t >= c.dur) dirEnd(D); return; } /* v0.8.127 鏡花水月 */
         if (c.kind === "drop") { dropStep(D, dt); if (!D.freeze) updateHitParticles(dt); if (D.t >= c.dur) dirEnd(D); return; }
@@ -677,6 +685,36 @@
         if (!D.pillar && t >= 1.4 && fxReady("dir4")) { D.pillar = true; spawnFx("dir4", 2, cx, G, { anchor: "b", w: 460, h: 740, dur: 1.5, alpha: 0.7 }); spawnFx("dir4", 1, cx, G - 8, { anchor: "b", w: 1000, h: 400, dur: 1.4, alpha: 0.7 }); screenFlash("rgba(225,240,255,0.5)", 0.3, 0.4); addTrauma(0.6); if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onBossImpact(cx, G - 100, true); }
         const up = Math.min(1, t / 0.8), down = t > c.dur - 0.6 ? Math.max(0, (c.dur - t) / 0.6) : 1;
         D.a = (c.tintA || 0.35) * up * down; D.dim = 0.35 * up * down; D.focusX = cx;
+      }
+
+      /* Stage 6 登場「陰月血壇」：血霧聚攏→老祖運功現身、魅月化月光降臨→名牌滑入開曲→拉回戰鬥鏡頭 */
+      function bloodmoonStep(D, dt) {
+        const c = D.c, t = D.t, G = Config.groundY, cam = Game.camera, P = c.plate;
+        dirSfxT(D);
+        Boss._cineImg = t < 1.1 ? "14_cast" : t < 3.4 ? "07_windup" : "01_idle1";
+        if (!D.bmInit) {
+          D.bmInit = true;
+          D.camNow = { zoom: cam.targetZoom + 0.14, y: -15, rate: 5 };
+          D.focusX = Boss.x + 120;
+          if (fxReady("boss6fx")) spawnFx("boss6fx", 3, Boss.x, G - 130, { w: 420, dur: 1.3, alpha: 0.78 });
+        }
+        const pt = Game.partner;
+        if (pt) {
+          if (!D.ptFx && t >= 0.45) { D.ptFx = true; if (typeof ptBlinkFx === "function") ptBlinkFx(pt.x); }
+          pt.alpha = t < 0.45 ? 0 : Math.min(1, (t - 0.45) / 0.85);
+          pt.facing = -1;
+        }
+        if (!D.plateOn && t >= 1.45) {
+          D.plateOn = true; D.zoomT0 = t;
+          Music.duckUntil = 0; Music.duckLvl = 1;
+          if (STAGE_BGM[Boss.stageId]) Music.play(STAGE_BGM[Boss.stageId]);
+          if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onBossImpact(Boss.x, G - 50, false);
+          addTrauma(0.4); hapticBuzz([35, 25, 65]);
+          bossNameCard(D.st, { slide: true, sub: c.sub, tin: P.tin, hold: P.hold, tout: P.tout });
+        }
+        if (!D.camOut && t >= 3.55) { D.camOut = true; D.camNow = { zoom: cam.targetZoom, y: 0, rate: 6 }; }
+        const up = Math.min(1, t / 0.75), down = t > 3.6 ? Math.max(0, 1 - (t - 3.6) / 1.1) : 1;
+        D.a = (c.tintA || 0.45) * up * down;
       }
 
       /* v0.8.154 招架時機光圈（生圖 cue.webp，由 Boss.nextImpactIn 驅動）全關卡套用：第 5 關起的做法推廣到九關；沒載到圖時 drawBossEntity 會退回程式光圈 */

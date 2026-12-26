@@ -44,7 +44,7 @@
             return val;
           }
           /* v0.8.189 各 sprite 的影片抽幀格數：walk＝走路格數（預設 12）、idle＝站立循環格數（無則沿用 01／02 兩格）、normOne＝走路格已直接對齊 01_idle1 尺寸，不再用高度比校正 */
-          const SPRITE_ANIM = { boss1: { idle: 34 }, boss2: { idle: 24 }, boss3: { idle: 38, walk: 12, normOne: true }, boss3b: { idle: 34 }, boss5: { walk: 12, normOne: true }, boss5b: { walk: 24, idle: 34, normOne: true }, boss4s: { idle: 34 } }; /* v0.8.261 第 4 關三階段古靈站立呼吸（影片 4 秒、第 4 格起週期 68 幀、每 2 幀取 1） */ /* v0.8.194 站立循環改「只往前播」：影片中找首尾最接近的一段（第1關 68 幀、小狼 56 幀＋接縫交叉淡化、大狼 67 幀），每 2 幀取 1，12 格/秒 */
+          const SPRITE_ANIM = { boss1: { idle: 34 }, boss2: { idle: 24 }, boss3: { idle: 38, walk: 12, normOne: true }, boss3b: { idle: 34 }, boss5: { walk: 12, normOne: true }, boss5b: { walk: 24, idle: 34, normOne: true }, boss4s: { idle: 34 }, boss6: { walk: 0, normOne: true } }; /* v0.8.261 第 4 關三階段古靈站立呼吸（影片 4 秒、第 4 格起週期 68 幀、每 2 幀取 1） */ /* v0.8.194 站立循環改「只往前播」：影片中找首尾最接近的一段（第1關 68 幀、小狼 56 幀＋接縫交叉淡化、大狼 67 幀），每 2 幀取 1，12 格/秒 */
           function getWalkNorm(SP) {
             if (SP.walkNorm) return SP.walkNorm;
             let k = 1;
@@ -79,7 +79,7 @@
               d.img.onload = () => { d.ok = true; };
               d.img.src = dir + f + ".webp";
             });
-            const AN = SPRITE_ANIM[key] || {}; sp.walkN = AN.walk || 12; sp.idleN = AN.idle || 0; sp.idle = []; sp.idleReady = 0; if (AN.normOne) sp.walkNorm = 1; /* v0.8.189 影片抽幀的站立循環／走路格數可依 sprite 指定 */
+            const AN = SPRITE_ANIM[key] || {}; sp.walkN = AN.walk != null ? AN.walk : 12; sp.idleN = AN.idle || 0; sp.idle = []; sp.idleReady = 0; if (AN.normOne) sp.walkNorm = 1; /* v0.8.189 影片抽幀的站立循環／走路格數可依 sprite 指定 */
             for (let i = 1; i <= sp.idleN; i++) {
               const img = new Image();
               img.onload = () => { sp.idleReady++; };
@@ -304,11 +304,12 @@
           } else if (Boss.state === "approach" || (Boss.state === "idle" && Math.abs(Boss.vx) > 40)) {
             SP.phase += dx / ((stnD && stnD.stride) || stage.spriteStride || 238);
             SP.phase %= 1;
-            if (stnD && stnD.walkSeq) {
-              /* v0.7.6 姿態可指定用動作表內的格子循環走路（影片抽幀畫風和動作表差太多時用） */
-              imgKey = stnD.walkSeq[Math.floor(SP.phase * stnD.walkSeq.length) % stnD.walkSeq.length];
-              if (stnD.walkBob) Boss._walkBob = Math.abs(Math.sin(SP.phase * Math.PI * 2 * stnD.walkSeq.length * 0.5)) * stnD.walkBob; /* 重步上下起伏（落腳最低） */
-            } else if (SP.walkReady === SP.walkN) {
+            const wSeq = (stnD && stnD.walkSeq) || stage.walkSeq;
+            if (wSeq) {
+              /* v0.7.6 姿態或關卡可指定用動作表內的格子循環走路（影片抽幀畫風和動作表差太多時用） */
+              imgKey = wSeq[Math.floor(SP.phase * wSeq.length) % wSeq.length];
+              if (stnD && stnD.walkBob) Boss._walkBob = Math.abs(Math.sin(SP.phase * Math.PI * 2 * wSeq.length * 0.5)) * stnD.walkBob; /* 重步上下起伏（落腳最低） */
+            } else if (SP.walkN > 0 && SP.walkReady === SP.walkN) {
               bossImg = SP.walk[Math.floor(SP.phase * SP.walkN) % SP.walkN];
               isWalkFrame = true;
             } else {
@@ -343,7 +344,7 @@
             imgKey = "15_hurt";
             bossImg = null;
           }
-          let deathRot = 0, deathAlpha = 1;
+          let deathRot = 0, deathAlpha = 1, deathMelt = 0, deathNoShadow = false;
           if (Game.bossDeath && performance.now() >= Game.bossDeath.start) {
             const bd = Game.bossDeath;
             bossImg = null;
@@ -352,7 +353,17 @@
               if (SP.death.kneel.ok) bossImg = SP.death.kneel.img;
             } else {
               const e = (performance.now() - bd.t0) / 1000;
-              if (e < 0.5) {
+              if (Boss.stageId === 6) {
+                if (e < 0.65) {
+                  if (SP.death.fall.ok) bossImg = SP.death.fall.img; else deathRot = (e / 0.65) * 1.45;
+                  deathMelt = Math.max(0, Math.min(0.48, (e - 0.25) / 0.80));
+                } else {
+                  if (SP.death.lie.ok) bossImg = SP.death.lie.img; else deathRot = 1.45;
+                  deathMelt = 0;
+                }
+                deathAlpha = 1;
+                deathNoShadow = e >= 0.45;
+              } else if (e < 0.5) {
                 if (SP.death.fall.ok) bossImg = SP.death.fall.img; else deathRot = (e / 0.5) * 1.45;
               } else {
                 if (SP.death.lie.ok) bossImg = SP.death.lie.img; else deathRot = 1.45;
@@ -416,7 +427,9 @@
             alpha: deathAlpha * globalA,
             flash: Boss.flashFrames > 0,
             frozen: Boss.state === "frozen",
-            deathRot
+            deathRot,
+            s6Melt: deathMelt,
+            s6NoShadow: deathNoShadow
           };
           if (!s1GL) {
           ctx.save();

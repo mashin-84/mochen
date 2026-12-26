@@ -81,7 +81,7 @@
         }
         silClear();
         clearDimLayerCache();
-        if (typeof Stage1GL !== "undefined" && (stageId < 1 || stageId > 5) && !keepHub) Stage1GL.releaseStageTextures();
+        if (typeof Stage1GL !== "undefined" && (stageId < 1 || stageId > 6) && !keepHub) Stage1GL.releaseStageTextures();
         BOSS_XF.prev = BOSS_XF.img = null;
         SWORD_GHOSTS.length = 0;
       }
@@ -92,7 +92,7 @@
         const isHub = !!(opts && opts.hub);
         evictUnusedStageArt(stageId, isHub);
         Game._loadedStage = stageId;
-        if (typeof Stage1GL !== "undefined") Stage1GL.reset(stageId === 1 || stageId === 2 || stageId === 3 || stageId === 4 || stageId === 5 || isHub);
+        if (typeof Stage1GL !== "undefined") Stage1GL.reset(stageId === 1 || stageId === 2 || stageId === 3 || stageId === 4 || stageId === 5 || stageId === 6 || isHub);
         if (opts && opts.hub) { if (HUB_BGM) Music.play(HUB_BGM); else Music.fadeOut(); }
         else if (STAGE_BGM[stageId]) Music.play(STAGE_BGM[stageId]);
         else Music.fadeOut();
@@ -102,6 +102,7 @@
         Boss.stageId = stageId;
         Boss.artId = stage.artId || stageId;
         if (stage.sprite) getBossSprite(stage.sprite, stage.spriteExtras);
+        if (stage.partner && stage.partner.sprite && typeof getPartnerSprite === "function") getPartnerSprite(stage.partner.sprite);
         if (stage.introName) getCineImg("name", stage.introName);
         fxSheet("mc_charge"); /* v0.8.215 主角蓄力特效 */
         applyStageSfxClass(stage); /* v0.8.122 武器類別音效自動配對 */
@@ -337,7 +338,15 @@
         if (Game.bossDeath) {
           Game.bossDeath.out = true;
           Game.bossDeath.t0 = performance.now();
-          afterRun(2.1, cb);
+          if (Boss.stageId === 6) {
+            if (fxReady("boss6fx")) spawnFx("boss6fx", 2, Boss.x, groundFxY("boss6fx", 2, 340), { anchor: "b", w: 300, h: 340, dur: 0.55, alpha: 0.85 });
+            afterRun(0.55, () => {
+              if (fxReady("boss6fx")) spawnFx("boss6fx", 3, Boss.x, Config.groundY - 45, { w: 340, dur: 0.65, alpha: 0.82 });
+            });
+            afterRun(3.2, cb);
+          } else {
+            afterRun(2.1, cb);
+          }
         } else {
           cb();
         }

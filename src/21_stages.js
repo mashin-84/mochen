@@ -417,13 +417,24 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
          美術全部佔位（程式畫），設計卡見 HANDOFF 第 6 關段落。 */
       {
         const S6 = Stages[6];
-        S6.name = "化血老祖＋魅月仙子"; S6.artId = 9; S6.arenaName = "萬毒血池"; S6.realmBadge = "元神後期・萬毒魔宗";
+        S6.name = "化血老祖＋魅月仙子"; S6.artId = 9; S6.arenaName = "陰月血壇"; S6.realmBadge = "元神後期・萬毒魔宗";
+        S6.sprite = "boss6"; S6.spriteExtras = ["u6_channel", "u6_break"];
+        S6.walkSeq = ["03_walk1", "04_walk2", "05_walk3", "06_walk4"];
+        S6.spriteScale = 0.56; S6.spriteStride = 200; S6.introName = "assets/boss6/name.webp";
+        S6.bg = "arena6_25d_sky";
+        S6.art25d = { sky: "arena6_25d_sky", mid: "arena6_25d_mid", floor: "arena6_25d_floor", fg: "arena6_fg" };
+        S6.fxSheets = ["boss6fx", "meiyuefx", "dir1", "land", "cue"];
+        S6.zoneArt = { fire: ["boss6fx", 2, "up"] };
+        S6.bulletArts = {
+          blood_bolt: { sheet: "boss6fx", row: 1, frames: [1, 2], fps: 12, w: 245, tipX: 215, tipY: 128, hitRow: 1, hitW: 250 },
+          petal: { sheet: "meiyuefx", row: 0, frames: [1, 2, 3], fps: 14, w: 165, tipX: 210, tipY: 128 }
+        };
         S6.maxPosture = 150;
         S6.camZoomP = { 1: 0.88, 2: 0.88 }; /* 鏡頭拉遠一點：看得到魅月與血池 */
         S6.moves = {
           claw: { name: "化血魔爪", windup: 0.45, active: 0.14, recover: 0.45, range: 185, lunge: 360, damage: 160, parryPostureDmg: 22 },
           claw3: { name: "血痕三連", isCombo: true, comboTotalHits: 3, comboInterval: 0.26, comboDamagePerHit: 85, windup: 0.5, active: 0.82, recover: 0.55, range: 185, lunge: 300, damage: 255, parryPostureDmg: 20 },
-          blood_bolt: { name: "腐骨血錐・三連 (可折射)", isRanged: true, bulletCount: 3, bulletGap: 0.42, bulletSpeed: 720, bulletTrajectory: "linear", bulletColor: "#ef4444", windup: 0.55, active: 0.95, recover: 0.5, range: 620, lunge: 0, damage: 100, parryPostureDmg: 16 },
+          blood_bolt: { name: "腐骨血錐・三連 (可折射)", isRanged: true, bulletKind: "blood_bolt", bulletCount: 3, bulletGap: 0.42, bulletSpeed: 720, bulletTrajectory: "linear", bulletColor: "#ef4444", windup: 0.55, active: 0.95, recover: 0.5, range: 620, lunge: 0, damage: 100, parryPostureDmg: 16 },
           thrust_peril: { name: "【危】魔煞血河刺 (前閃看破)", pose: "thrust", windup: 0.66, active: 0.2, recover: 0.7, range: 290, lunge: 920, damage: 300, isPerilous: true, perilType: "thrust" },
           sweep_peril: { name: "【危】萬毒化骨掃 (起跳踩頭)", pose: "sweep", windup: 0.66, active: 0.22, recover: 0.66, range: 245, lunge: 280, damage: 280, isPerilous: true, perilType: "sweep" },
           blood_spring: { name: "血泉湧 (離開紅圈)", isZone: true, zoneType: "fire", zoneWidth: 300, zoneDuration: 2.4, zoneDamagePerSec: 150, zoneTargetPlayer: true, zoneWarn: 0.75, windup: 0.6, active: 0.3, recover: 0.6, range: 600, lunge: 0, damage: 0 },
@@ -435,26 +446,26 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
         S6.farMoves = ["blood_bolt"]; S6.farMovesP2 = ["blood_spring"];
         S6.sfxClass = "heavy";
         S6.partner = {
-          name: "魅月仙子", maxPosture: 100, decay: 4, /* 心神每秒回 4 */
-          keep: 620, speed: 150, fleeAt: 230, blinkCd: 7, /* 待機時離主角 620；主角靠近 230 內就幻渡（冷卻 7 秒，詠唱中不能逃） */
-          firstCd: 4.0, cd: [3.4, 4.6], cdAfterBreak: 3.2, fastP2: 0.8, stun: 7, stunP2: 5.5,
+          name: "魅月仙子", sprite: "meiyue", maxPosture: 100, decay: 4, /* 心神每秒回 4 */
+          keep: 430, speed: 175, fleeAt: 165, blinkCd: 9, /* 收近至可視距離，且只在詠唱後或被逼到牆角時幻渡 */
+          firstCd: 3.6, cd: [3.2, 4.4], cdAfterBreak: 3.0, fastP2: 0.82, stun: 7, stunP2: 5.5,
           order: ["petal", "shield", "petal", "heal"],
-          shield: { chant: 2.4, dur: 8, k: 0.3 }, /* 護體：詠唱 2.4 秒、持續 8 秒、傷害只剩三成 */
+          shield: { chant: 2.5, dur: 8, k: 0.3 }, /* 護體：詠唱 2.5 秒、持續 8 秒、傷害只剩三成（可蓄力破盾／折射破盾／打倒魅月破盾） */
           heal: { chant: 2.8, amt: 0.08, below: 0.8, cd: 14 }, /* 回春：詠唱 2.8 秒、回該階段血條 8%（血量 80% 以下才放、冷卻 14 秒） */
-          petal: { windup: 0.7, count: 2, countP2: 3, gap: 0.5, recover: 0.6, speed: 640, damage: 90 }, /* 飛花：每發間隔 0.5 秒（> 一次格擋 0.36 秒），可折射 */
-          hit: { normal: 26, third: 40, charged: 100, air: 34, reflect: 45 }
+          petal: { windup: 0.65, count: 2, countP2: 3, gap: 0.48, recover: 0.55, speed: 640, damage: 90 }, /* 飛花：每發間隔 0.48 秒，可折射破盾 */
+          hit: { normal: 28, third: 42, charged: 100, air: 36, reflect: 55 }
         };
-        S6.pools = { 1: [[1600, 300]], 2: [[1150, 300], [2050, 300]] }; /* 固定血池 [中心 x, 寬]；主角步幅：跳躍或瞬步可越過 300 */
-        S6.poolDps = 110;
+        S6.pools = { 1: [[1600, 290]], 2: [[1160, 290], [2040, 290]] }; /* 固定血池 [中心 x, 寬]；主角跳躍或瞬步可越過 */
+        S6.poolDps = 105;
         S6.dialogue = {
           pre: [
-            { speaker: "化血老祖", text: "青雲小輩！敢壞老祖血祭大計，老祖要抽乾你的元神，煉成血神子！", role: "boss" },
-            { speaker: "魅月仙子", text: "老祖莫急。這位小道長生得俊俏，讓奴家先替您照看著……", role: "boss" },
-            { speaker: "墨塵", text: "百萬生靈的血債，今日一併了結。", role: "mochen" }
+            { speaker: "化血老祖", text: "青雲小輩！敢壞老祖血祭大計，連這合歡宗仙子都已煉成老祖的血線傀儡，今日便把你也煉成血神子！", role: "boss" },
+            { speaker: "魅月仙子", text: "（雙目空洞，腕間血線微顫）……遵老祖令……", role: "boss" },
+            { speaker: "墨塵", text: "連昔日同道也煉作血偶……老祖，你的血債今日到此為止。", role: "mochen" }
           ],
           post: [
-            { speaker: "化血老祖", text: "魅月……救我……啊啊啊！", role: "boss" },
-            { speaker: "魅月仙子", text: "（身影化作月光散去）好狠的心……九幽深處，還有人等著你呢。", role: "boss" }
+            { speaker: "化血老祖", text: "血線……斷了！？不……老祖的血海真身……竟在崩散……！", role: "boss" },
+            { speaker: "魅月仙子", text: "（血線盡斷，雙眸漸復清明，輕垂素手微微頷首）……終於……解脫了。多謝青雲小道長……願來世不再受血術所縛……", role: "boss" }
           ]
         };
       }
