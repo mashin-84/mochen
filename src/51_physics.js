@@ -412,7 +412,12 @@
             sw.vy += 800 * dt;
             if (sw.y >= Config.groundY) sw.life = 0;
           }
-          if (sw.trajectory === "vertical" && sw.y >= Config.groundY - 10) sw.life = 0; /* v0.8.65 垂落飛劍插到地面就碎（原本會穿進地下） */
+          if (sw.trajectory === "vertical" && sw.y >= Config.groundY - 10) {
+            sw.life = 0; /* v0.8.65 垂落飛劍插到地面就碎（原本會穿進地下） */
+            if (Boss.stageId === 8 && sw.kind === "thunder" && typeof Stage1GL !== "undefined" && Stage1GL.onS8ThunderStrike) {
+              Stage1GL.onS8ThunderStrike(sw.x, Config.groundY, 0.72);
+            }
+          }
           sw.x += sw.vx * dt;
           sw.y += sw.vy * dt;
           sw.life -= dt;

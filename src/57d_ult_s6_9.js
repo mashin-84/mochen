@@ -266,8 +266,16 @@
         /* 第 8 關一階段（人・劍修）「青雲劍訣・天河」：五把飛劍逐把射出（可折射，間隔 0.45）→ 瞬身突刺收尾（接一般危招「突刺」＝看破）*/
       GULT.g_s8a = (U) => {
           const ev = [];
+          ev.push([0.4, () => { Boss._ultFrame = "14_cast"; }]);
           ev.push([1.4, () => hintOnce("gu8a", "天河劍訣｜飛劍逐把招架折回　最後【危】突刺：瞬步看破")]);
-          for (let i = 0; i < 5; i++) ev.push([0.9 + i * 0.45, () => { const dir = gSide(); Boss.facing = dir; Game.flyingSwords.push({ x: Boss.x + dir * 50, y: Config.groundY - 170 + (i % 3) * 35, vx: dir * 780, vy: 0, dir, damage: 105, reflected: false, life: 2.6, color: "#7dd3fc", trajectory: "linear", kind: null }); Sound.play("flysword", 0.7, 1 + i * 0.06); Boss._kickMs = performance.now(); }]);
+          for (let i = 0; i < 5; i++) ev.push([0.9 + i * 0.45, () => {
+            const dir = gSide(); Boss.facing = dir; Boss._ultFrame = "14_cast";
+            const sx = Boss.x + dir * 50, sy = Config.groundY - 170 + (i % 3) * 35;
+            Game.flyingSwords.push({ x: sx, y: sy, vx: dir * 780, vy: 0, dir, damage: 105, reflected: false, life: 2.6, color: "#7dd3fc", trajectory: "linear", kind: null });
+            if (fxReady("boss8fx")) spawnFx("boss8fx", 0, sx + dir * 24, sy, { w: 220, dur: 0.24, facing: dir, alpha: 0.92 });
+            if (typeof Stage1GL !== "undefined" && Stage1GL.onBossSlash) Stage1GL.onBossSlash("a_fly", null);
+            Sound.play("flysword", 0.7, 1 + i * 0.06); Boss._kickMs = performance.now();
+          }]);
           const g = { ev, dim: [[0, 0.8]], rest: [3.5, 0.01] };
           g.tick = () => { if (U.t >= 3.45 && !U.fin) { U.fin = true; const st = Stages[Boss.stageId]; ultEnd(false); Boss.aiCooldown = 0; triggerBossMove(st.moves.a_thrust ? "a_thrust" : "thrust_peril"); } };
           return g;
@@ -277,23 +285,47 @@
           const ev = [], D = 0.8;
           ev.push([1.4, () => hintOnce("gu8b", "無相魔影殺｜魔影逐下招架　真身擒拿紅圈：瞬步")]);
           ev.push([0.6, () => gVanish(true)]);
-          let t = gChain(ev, 0.9 - D, [D, 0.55, 0.45, 0.4, 0.8], (i) => guStrike({ x: Player.x, track: true, lock: 0.2, w: 190, delay: D, kind: "parry", dmg: 100, post: 10, src: Player.x + (i % 2 ? 1 : -1) * 260, side: i % 2 ? 1 : -1, shape: "cross", label: "【魔影撲殺】" }));
+          let t = gChain(ev, 0.9 - D, [D, 0.55, 0.45, 0.4, 0.8], (i) => guStrike({
+            x: Player.x, track: true, lock: 0.2, w: 190, delay: D, kind: "parry", dmg: 100, post: 10,
+            src: Player.x + (i % 2 ? 1 : -1) * 260, side: i % 2 ? 1 : -1, shape: "cross", ghost8: "b", label: "【魔影撲殺】",
+            onFire: (h) => { if (typeof Stage1GL !== "undefined" && Stage1GL.onS8ShadowSlash) Stage1GL.onS8ShadowSlash(h.x, h.side, false); }
+          }));
           t += D;
-          ev.push([t + 0.25, () => guStrike({ x: Player.x, track: true, lock: 0.3, w: 200, delay: 0.85, kind: "red", dmg: 300, shape: "pillar", label: "【無相擒拿】", onFire: (h) => { Boss.x = gClampX(h.x - Player.facing * 90); gVanish(false); Boss.facing = gSide(); } })]);
+          ev.push([t + 0.25, () => guStrike({
+            x: Player.x, track: true, lock: 0.3, w: 200, delay: 0.85, kind: "red", dmg: 300, shape: "pillar", s8DemonPillar: true, label: "【無相擒拿】",
+            onFire: (h) => {
+              Boss.x = gClampX(h.x - Player.facing * 90); gVanish(false); Boss.facing = gSide();
+              if (typeof Stage1GL !== "undefined" && Stage1GL.onS8DemonPillar) Stage1GL.onS8DemonPillar(h.x, Config.groundY);
+            }
+          })]);
           return { ev, dim: [[0, t + 1.1]], rest: [t + 1.3, 2.2], restText: "〔魔氣反噬・破綻〕" };
       };
         /* 第 8 關三階段（天道附體）「天劫・萬象歸墟」期末考：劫雷找空格 ×2 → 矮劫波（跳）→ 頂天劫牆（瞬步穿）→ 天罰五連（逐下招架，最後一下慢）→ 長喘息 */
       GULT.g_s8c = (U) => {
           const ev = [], W = Config.worldWidth, cell = 210, D = 0.8;
+          ev.push([0.4, () => { Boss._ultFrame = "14_cast"; }]);
           ev.push([1.4, () => hintOnce("gu8c", "萬象歸墟｜空格躲雷 → 矮波跳 → 高牆瞬步 → 五連招架")]);
           const field = (t0) => ev.push([t0, () => {
+            Boss._ultFrame = "14_cast";
             const base = Player.x, safe = (Math.random() < 0.5 ? -1 : 1) * (1 + Math.floor(Math.random() * 2));
-            for (let i = -5; i <= 5; i++) { if (i === safe) continue; const x = base + i * cell; if (x < 100 || x > W - 100) continue; guStrike({ x, w: cell - 14, delay: 1.15, kind: "red", dmg: 150, shape: "pillar", label: "【劫雷】", quiet: i !== 0 }); }
+            for (let i = -5; i <= 5; i++) {
+              if (i === safe) continue;
+              const x = base + i * cell;
+              if (x < 100 || x > W - 100) continue;
+              guStrike({
+                x, w: cell - 14, delay: 1.15, kind: "red", dmg: 150, shape: "pillar", s8Thunder: true, label: "【劫雷】", quiet: i !== 0,
+                onFire: (h) => { if (typeof Stage1GL !== "undefined" && Stage1GL.onS8ThunderStrike) Stage1GL.onS8ThunderStrike(h.x, Config.groundY, 1.0); }
+              });
+            }
           }]);
           field(0.9); field(2.5);
-          ev.push([4.2, () => { const d = gSide(); guWave({ x: Boss.x, dir: d, low: true, kind: "parry", speed: 820, dmg: 110, label: "【劫波】" }); guWave({ x: Boss.x, dir: -d, low: true, kind: "parry", speed: 820, dmg: 110 }); }]);
-          ev.push([5.3, () => { const d = gSide(); guWave({ x: Boss.x, dir: d, kind: "red", speed: 900, depth: 170, dmg: 240, label: "【劫牆】" }); guWave({ x: Boss.x, dir: -d, kind: "red", speed: 900, depth: 170, dmg: 240 }); }]);
-          let t = gChain(ev, 7.0 - D, [D, 0.6, 0.5, 0.4, 0.4, 0.8], (i) => guStrike({ x: Player.x, track: true, lock: 0.2, w: 190, delay: D, kind: "parry", dmg: 85, post: 10, src: Player.x + (i % 2 ? 1 : -1) * 260, side: i % 2 ? 1 : -1, shape: "cross", label: "【天罰】" }));
+          ev.push([4.2, () => { Boss._ultFrame = "14_cast"; const d = gSide(); guWave({ x: Boss.x, dir: d, low: true, s8Wave: "low", kind: "parry", speed: 820, dmg: 110, label: "【劫波】" }); guWave({ x: Boss.x, dir: -d, low: true, s8Wave: "low", kind: "parry", speed: 820, dmg: 110 }); }]);
+          ev.push([5.3, () => { Boss._ultFrame = "14_cast"; const d = gSide(); guWave({ x: Boss.x, dir: d, s8Wave: "tall", kind: "red", speed: 900, depth: 170, dmg: 240, label: "【劫牆】" }); guWave({ x: Boss.x, dir: -d, s8Wave: "tall", kind: "red", speed: 900, depth: 170, dmg: 240 }); }]);
+          let t = gChain(ev, 7.0 - D, [D, 0.6, 0.5, 0.4, 0.4, 0.8], (i) => guStrike({
+            x: Player.x, track: true, lock: 0.2, w: 190, delay: D, kind: "parry", dmg: 85, post: 10,
+            src: Player.x + (i % 2 ? 1 : -1) * 260, side: i % 2 ? 1 : -1, shape: "cross", ghost8: "c", label: "【天罰】",
+            onFire: (h) => { if (typeof Stage1GL !== "undefined" && Stage1GL.onS8ShadowSlash) Stage1GL.onS8ShadowSlash(h.x, h.side, true); }
+          }));
           return { ev, dim: [[0, 0.8], [6.3, 7.0]], rest: [t + D + 0.4, 3.0], restText: "〔劫眼閉合・天道力竭〕" };
       };
         /* 第 9 關 心魔「三念歸一」：心魔隱去，連出五式，每式隨機是 斬（黃圈＝招架）／掃（紅色低帶＝跳）／絕（紅圈追蹤＝瞬步或走開），考讀顏色與三種動詞 → 現身喘息 */

@@ -277,7 +277,10 @@
         if (stage.stances && stage.stances.C) { Boss.stance = "C"; Boss.stanceCount = 0; applyBossBody(stage); }
         Player.invulnTimer = Math.max(Player.invulnTimer, 1.2); blastPlayer(Player.x >= Boss.x ? 1 : -1);
         Game.flashWhiteOverlay = 1.0; triggerHitstopMs(120); triggerShake(0, 0.8, 44, 0.7); hapticBuzz([60, 40, 120]); Sound.play("execution", 1.0, 0.6);
-        showBanner(stage.form3Name || "三階段", "天　道　附　體", 1800, "#fde68a");
+        Music.play("tianjie");
+        if (stage.introNameC) bossNameCard(stage, { slide: true, img: stage.introNameC, sub: "三階段・天道附體", tin: 0.22, hold: 1.5, tout: 0.3 });
+        else showBanner(stage.form3Name || "三階段", "天　道　附　體", 1800, "#fde68a");
+        if (typeof Stage1GL !== "undefined" && Stage1GL.onS8Phase3Burst) Stage1GL.onS8Phase3Burst(Boss.x, Config.groundY);
         spawnFloatingText(Boss.x, Boss.y - 190, "〔處決被天道彈開！〕", "#fde047", 1.4);
         const rb = document.getElementById("boss-realm-badge"); if (rb) rb.textContent = "三階段・天道附體";
         return true;

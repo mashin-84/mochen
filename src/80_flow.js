@@ -71,17 +71,18 @@
           dropImg(FXS[k] && FXS[k].img);
           delete FXS[k];
         });
-        const keepName = Stages[stageId] && Stages[stageId].introName;
+        const stKeep = Stages[stageId];
+        const keepNames = new Set(stKeep ? [stKeep.introName, stKeep.introNameB, stKeep.introNameC].filter(Boolean) : []);
         if (CINE_IMG && CINE_IMG.name) {
           Object.keys(CINE_IMG.name).forEach(k => {
-            if (k === keepName) return;
+            if (keepNames.has(k)) return;
             dropImg(CINE_IMG.name[k] && CINE_IMG.name[k].img);
             delete CINE_IMG.name[k];
           });
         }
         silClear();
         clearDimLayerCache();
-        if (typeof Stage1GL !== "undefined" && (stageId < 1 || stageId > 7) && !keepHub) Stage1GL.releaseStageTextures();
+        if (typeof Stage1GL !== "undefined" && (stageId < 1 || stageId > 8) && !keepHub) Stage1GL.releaseStageTextures();
         BOSS_XF.prev = BOSS_XF.img = null;
         SWORD_GHOSTS.length = 0;
       }
@@ -92,7 +93,7 @@
         const isHub = !!(opts && opts.hub);
         evictUnusedStageArt(stageId, isHub);
         Game._loadedStage = stageId;
-        if (typeof Stage1GL !== "undefined") Stage1GL.reset(stageId === 1 || stageId === 2 || stageId === 3 || stageId === 4 || stageId === 5 || stageId === 6 || stageId === 7 || isHub);
+        if (typeof Stage1GL !== "undefined") Stage1GL.reset((stageId >= 1 && stageId <= 8) || isHub);
         if (opts && opts.hub) { if (HUB_BGM) Music.play(HUB_BGM); else Music.fadeOut(); }
         else if (STAGE_BGM[stageId]) Music.play(STAGE_BGM[stageId]);
         else Music.fadeOut();
@@ -105,6 +106,7 @@
         if (stage.partner && stage.partner.sprite && typeof getPartnerSprite === "function") getPartnerSprite(stage.partner.sprite);
         if (stage.introName) getCineImg("name", stage.introName);
         if (stage.introNameB) getCineImg("name", stage.introNameB);
+        if (stage.introNameC) getCineImg("name", stage.introNameC);
         if (stage.colossus && typeof getXwSprites === "function") getXwSprites();
         fxSheet("mc_charge"); /* v0.8.215 主角蓄力特效 */
         applyStageSfxClass(stage); /* v0.8.122 武器類別音效自動配對 */

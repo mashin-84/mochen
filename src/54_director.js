@@ -72,6 +72,12 @@
         phase: { kind: "xuanwu_rise", dur: 4.8, burstAt: 2.1, plate: { tin: 0.22, hold: 1.65, tout: 0.3 }, sub: "二階段・天門鎮守", tint: "10, 42, 54", tintA: 0.52,
           sfxT: [[0.15, "peril", 0.7, 0.6], [1.4, "peril", 0.85, 0.55], [2.1, "execution", 0.95, 0.55]] }
       };
+      DIR_CFG[8] = {
+        intro: { kind: "s8_hall", dur: 4.8, plate: { tin: 0.22, hold: 1.65, tout: 0.3 }, sub: "第八難・宿敵對決", tint: "20, 28, 58", tintA: 0.38,
+          sfxT: [[0.15, "peril", 0.55, 0.85], [1.45, "b3_draw", 0.9, 0.95], [1.55, "execution", 0.55, 1.05]] },
+        phase: { kind: "s8_demon", dur: 4.2, burstAt: 1.65, plate: { tin: 0.22, hold: 1.5, tout: 0.3 }, sub: "二階段・九幽魔染", tint: "78, 12, 52", tintA: 0.52,
+          sfxT: [[0.1, "peril", 0.8, 0.65], [1.65, "execution", 0.95, 0.6], [1.75, "b2_shatter", 0.9, 0.75]] }
+      };
       Object.keys(DIR_CFG).forEach(k => { const st = Stages[k]; if (st) { st.dir = DIR_CFG[k]; st.dirMode = true; } });
 
       function dirPoseAt(c, t) { let k = c.poses[0][1]; for (const p of c.poses) if (t >= p[0]) k = p[1]; return k; }
@@ -94,6 +100,7 @@
         if (c.kind === "wolf" || c.kind === "morph") { const Dm = Game.dir; Dm.camNow = { zoom: Game.camera.targetZoom + (c.kind === "wolf" ? 0.15 : 0.12), y: 0, rate: 6 }; Dm.focusX = Boss.x; }
         if (c.kind === "heaven_gate") { const Dh = Game.dir; Dh.camNow = { zoom: Game.camera.targetZoom + 0.12, y: -15, rate: 5 }; Dh.focusX = Boss.x; }
         if (c.kind === "xuanwu_rise") { const Dx = Game.dir; Dx.camNow = { zoom: 0.78, y: -20, rate: 4 }; Dx.focusX = (st.colossus && st.colossus.cx) || 1600; }
+        if (c.kind === "s8_hall" || c.kind === "s8_demon") { const Ds = Game.dir; Ds.camNow = { zoom: Game.camera.targetZoom + 0.14, y: -15, rate: 5 }; Ds.focusX = Boss.x; }
         if (c.kind === "dash") { const Dm = Game.dir; Dm.camNow = { zoom: Game.camera.targetZoom + 0.2, y: 0, rate: 8 }; Dm.focusX = Boss.x; }
         if (c.kind === "mirror") { const Dm = Game.dir; Dm.camNow = { zoom: Game.camera.targetZoom + 0.2, y: 0, rate: 8 }; Dm.focusX = Boss.x; }
         if (kind === "phase") { screenFlash("rgba(255,255,255,0.7)", 0.6 * (c.flashK == null ? 1 : c.flashK), 0.4); triggerHitstopMs(90); addTrauma(0.35); hapticBuzz([40, 30, 80]); }
@@ -113,7 +120,7 @@
         if (c.pillar && fxReady(c.pillar.sheet)) spawnFx(c.pillar.sheet, c.pillar.row, Boss.x, G, { anchor: "b", w: c.pillar.w, h: c.pillar.w * 1.6, dur: c.pillar.dur || 0.8, alpha: c.pillar.alpha == null ? 1 : c.pillar.alpha });
         screenFlash("rgba(255,255,255,0.8)", (D.kind === "phase" ? 0.5 : 0.35) * (c.flashK == null ? 1 : c.flashK), 0.5); /* flashK：該關閃白強度倍率（亮背景的關卡調低） */
         addTrauma(D.kind === "phase" ? 0.8 : 0.45); triggerHitstopMs(D.kind === "phase" ? 100 : 60);
-        if (typeof Stage1GL !== "undefined" && (Boss.stageId >= 1 && Boss.stageId <= 7)) Stage1GL.onBossImpact(Boss.x, Config.groundY - 40, D.kind === "phase");
+        if (typeof Stage1GL !== "undefined" && (Boss.stageId >= 1 && Boss.stageId <= 8)) Stage1GL.onBossImpact(Boss.x, Config.groundY - 40, D.kind === "phase");
         hapticBuzz(D.kind === "phase" ? [60, 40, 120] : [30, 20, 60]);
         if (c.title) showBanner(c.title[0], c.title[1], 1500, c.title[2]);
         if (c.name) bossNameCard(st);
@@ -163,6 +170,8 @@
         if (c.kind === "bloodmoon") { bloodmoonStep(D, dt); updateHitParticles(dt); if (D.t >= c.dur) dirEnd(D); return; } /* Stage 6 陰月血壇登場 */
         if (c.kind === "heaven_gate") { heavenGateStep(D, dt); updateHitParticles(dt); if (D.t >= c.dur) dirEnd(D); return; } /* Stage 7 天門登場 */
         if (c.kind === "xuanwu_rise") { xuanwuRiseStep(D, dt); updateHitParticles(dt); if (D.t >= c.dur) dirEnd(D); return; } /* Stage 7 玄武降臨 */
+        if (c.kind === "s8_hall") { s8HallStep(D, dt); updateHitParticles(dt); if (D.t >= c.dur) dirEnd(D); return; } /* Stage 8 天青魔殿登場 */
+        if (c.kind === "s8_demon") { s8DemonStep(D, dt); updateHitParticles(dt); if (D.t >= c.dur) dirEnd(D); return; } /* Stage 8 魔染二階段 */
         if (c.kind === "dash") { dashStep(D, dt); updateHitParticles(dt); if (D.t >= c.dur) dirEnd(D); return; } /* v0.8.130 疾風入場 */
         if (c.kind === "mirror") { mirrorStep(D, dt); updateHitParticles(dt); if (D.t >= c.dur) dirEnd(D); return; } /* v0.8.127 鏡花水月 */
         if (c.kind === "drop") { dropStep(D, dt); if (!D.freeze) updateHitParticles(dt); if (D.t >= c.dur) dirEnd(D); return; }
@@ -802,6 +811,68 @@
           if (Player.blast) dirPlayerStep(dt);
         }
         const up = Math.min(1, t / 0.85), down = t > c.dur - 0.9 ? Math.max(0, (c.dur - t) / 0.9) : 1;
+        D.a = (c.tintA || 0.52) * up * down;
+      }
+
+      /* Stage 8 登場「天青魔殿」：司徒衡肅立拔劍 → 青雲劍氣掃開 → 滑入「司徒衡」名牌並開曲 → 拉回戰鬥鏡頭 */
+      function s8HallStep(D, dt) {
+        const c = D.c, t = D.t, G = Config.groundY, cam = Game.camera, P = c.plate;
+        dirSfxT(D);
+        if (!D.s8Init) {
+          D.s8Init = true;
+          Boss._introHide = false;
+          Boss._cineImg = "01_idle1";
+          D.camNow = { zoom: cam.targetZoom + 0.14, y: -15, rate: 5 };
+          D.focusX = Boss.x;
+        }
+        if (t >= 0.95 && t < 1.55) Boss._cineImg = "07_windup";
+        else if (t >= 1.55 && t < 3.7) Boss._cineImg = "14_cast";
+        else if (t >= 3.7) Boss._cineImg = "01_idle1";
+        if (!D.plateOn && t >= 1.55) {
+          D.plateOn = true; D.zoomT0 = t;
+          Music.duckUntil = 0; Music.duckLvl = 1;
+          if (STAGE_BGM[Boss.stageId]) Music.play(STAGE_BGM[Boss.stageId]);
+          if (fxReady("boss8fx")) spawnFx("boss8fx", 0, Boss.x + Boss.facing * 45, G - 140, { w: 420, dur: 0.5, facing: Boss.facing, alpha: 0.92 });
+          if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onBossImpact(Boss.x, G - 80, false);
+          addTrauma(0.35); hapticBuzz([30, 20, 60]);
+          bossNameCard(D.st, { slide: true, sub: c.sub, tin: P.tin, hold: P.hold, tout: P.tout });
+        }
+        if (!D.camOut && t >= 3.7) { D.camOut = true; D.camNow = { zoom: cam.targetZoom, y: 0, rate: 5 }; }
+        const up = Math.min(1, t / 0.7), down = t > 3.6 ? Math.max(0, 1 - (t - 3.6) / 1.1) : 1;
+        D.a = (c.tintA || 0.38) * up * down;
+      }
+
+      /* Stage 8 二階段「九幽魔染」：司徒衡單膝跪地承受魔種 → 爆發黑紫魔柱、換裝 boss8b、震飛主角並滑入「司徒衡・魔染」名牌 */
+      function s8DemonStep(D, dt) {
+        const c = D.c, t = D.t, G = Config.groundY, cam = Game.camera, P = c.plate;
+        dirSfxT(D);
+        if (!D.dmInit) {
+          D.dmInit = true;
+          D.focusX = Boss.x;
+          D.camNow = { zoom: cam.targetZoom + 0.16, y: -18, rate: 5 };
+        }
+        if (!D.burst) {
+          Boss._cineImg = t < 0.95 ? "17_kneel" : "15_hurt";
+          addTrauma(dt * (0.25 + 0.65 * Math.min(1, t / Math.max(0.1, c.burstAt))));
+          if (t >= c.burstAt) {
+            D.burst = true;
+            if (typeof applyP2Stance === "function") applyP2Stance(D.st);
+            Boss._cineImg = "14_cast";
+            blastPlayer(Player.x >= Boss.x ? 1 : -1);
+            if (fxReady("boss8fx")) spawnFx("boss8fx", 3, Boss.x, groundFxY("boss8fx", 3, 560, G), { anchor: "b", w: 520, h: 560, dur: 0.95, alpha: 0.96 });
+            if (typeof Stage1GL !== "undefined" && Stage1GL.onS8DemonBurst) Stage1GL.onS8DemonBurst(Boss.x, G);
+            Music.duckUntil = 0; Music.duckLvl = 1;
+            if (STAGE_BGM_P2[Boss.stageId]) Music.play(STAGE_BGM_P2[Boss.stageId]);
+            screenFlash("rgba(235, 120, 190, 0.52)", 0.45, 0.42);
+            addTrauma(0.8); triggerHitstopMs(90); hapticBuzz([55, 35, 100]);
+            bossNameCard(D.st, { slide: true, img: D.st.introNameB, sub: c.sub, tin: P.tin, hold: P.hold, tout: P.tout });
+            D.camNow = { zoom: cam.targetZoom, y: 0, rate: 4.5 };
+          }
+        } else {
+          if (t >= c.burstAt + 0.95) Boss._cineImg = "01_idle1";
+          if (Player.blast) dirPlayerStep(dt);
+        }
+        const up = Math.min(1, t / 0.7), down = t > c.dur - 0.9 ? Math.max(0, (c.dur - t) / 0.9) : 1;
         D.a = (c.tintA || 0.52) * up * down;
       }
 

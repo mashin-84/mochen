@@ -571,25 +571,37 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
         /* 第 8 關 司徒衡 三階段：人（劍修）→ 魔染（爪與魔影）→ 天道附體（劫雷）。血條 30%／35%／35%；
            二階段血見底後的處決被天道彈開 → 三階段（mechPhase3Intercept） */
         const S8 = Stages[8];
-        S8.gbox = true; S8.hpSplit = [0.3, 0.35]; S8.hp3 = Math.round(S8.maxHp * 0.35); S8.form3Name = "司徒衡・天道劫身"; S8.maxPosture = 170;
+        S8.arenaName = "天青魔殿・天門絕巔"; S8.realmBadge = "青雲叛道掌門・三劫歸一";
+        S8.bg = "arena8_25d_sky";
+        S8.art25d = { sky: "arena8_25d_sky", mid: "arena8_25d_mid", floor: "arena8_25d_floor", fg: "arena8_fg" };
+        S8.introName = "assets/boss8/name.webp";
+        S8.introNameB = "assets/boss8/name_b.webp";
+        S8.introNameC = "assets/boss8/name_c.webp";
+        S8.p2AtBurst = true; S8.dashTrail = true;
+        S8.fxSheets = ["boss8fx", "land", "cue", "dir1"];
+        S8.arcArt = "boss8fx";
+        S8.flySwordArt = { sheet: "boss8fx", row: 0, frames: [0, 1, 2, 3], fps: 14, w: 260, tipX: 224, tipY: 128, hitRow: 3, hitW: 280 };
+        S8.bulletArts = { thunder: { sheet: "boss8fx", row: 2, frames: [0, 1, 2, 3], fps: 14, w: 280, tipX: 230, tipY: 128, hitRow: 3, hitW: 320 } };
+        S8.zoneArt = { fire: ["boss8fx", 3, "up"] };
+        S8.hpSplit = [0.3, 0.35]; S8.hp3 = Math.round(S8.maxHp * 0.35); S8.form3Name = "司徒衡・天道劫身"; S8.maxPosture = 170;
         S8.moves = {
-          a_slash: { name: "青雲戮仙劍", windup: 0.42, active: 0.13, recover: 0.42, range: 190, lunge: 420, damage: 180, parryPostureDmg: 24 },
-          a_combo: { name: "三絕劍・遲刃 (最後一劍慢半拍)", isCombo: true, comboTotalHits: 3, comboInterval: 0.22, comboLastDelay: 0.36, comboDamagePerHit: 105, windup: 0.46, active: 0.85, recover: 0.5, range: 195, lunge: 380, damage: 315, parryPostureDmg: 20 },
-          a_fly: { name: "青雲劍氣・三連 (可折射)", isRanged: true, bulletCount: 3, bulletGap: 0.4, bulletSpeed: 780, bulletTrajectory: "linear", bulletColor: "#7dd3fc", windup: 0.5, active: 0.9, recover: 0.5, range: 620, lunge: 0, damage: 110, parryPostureDmg: 18 },
+          a_slash: { name: "青雲戮仙劍", fxAct: { sheet: "boss8fx", row: 0, ox: 120, oy: -135, w: 380, dur: 0.26 }, windup: 0.42, active: 0.13, recover: 0.42, range: 190, lunge: 420, damage: 180, parryPostureDmg: 24 },
+          a_combo: { name: "三絕劍・遲刃 (最後一劍慢半拍)", isCombo: true, comboTotalHits: 3, comboInterval: 0.22, comboLastDelay: 0.36, comboDamagePerHit: 105, fxAct: { sheet: "boss8fx", row: 0, ox: 120, oy: -135, w: 380, dur: 0.26 }, windup: 0.46, active: 0.85, recover: 0.5, range: 195, lunge: 380, damage: 315, parryPostureDmg: 20 },
+          a_fly: { name: "青雲劍氣・三連 (可折射)", isRanged: true, bulletCount: 3, bulletGap: 0.4, bulletSpeed: 780, bulletTrajectory: "linear", bulletColor: "#7dd3fc", frames: { windup: "14_cast", active: "14_cast", recover: "10_slash_rec" }, windup: 0.5, active: 0.9, recover: 0.5, range: 620, lunge: 0, damage: 110, parryPostureDmg: 18 },
           a_thrust: { name: "【危】天地同壽刺 (前閃看破)", pose: "thrust", windup: 0.62, active: 0.2, recover: 0.66, range: 320, lunge: 1000, damage: 340, isPerilous: true, perilType: "thrust" },
           a_sweep: { name: "【危】戮仙斷空掃 (起跳踩頭)", pose: "sweep", windup: 0.64, active: 0.22, recover: 0.62, range: 270, lunge: 330, damage: 320, isPerilous: true, perilType: "sweep" },
           u_tianhe: U("青雲劍訣・天河", "g_s8a", 3.5),
-          b_claw: { name: "魔染裂爪 (霸體)", armor: true, windup: 0.5, active: 0.14, recover: 0.5, range: 200, lunge: 400, damage: 200, parryPostureDmg: 26 },
-          b_tele: { name: "無相魔影・背襲", isTeleport: true, teleportBehind: true, teleportDelay: 0.3, windup: 0.6, active: 0.14, recover: 0.5, range: 180, lunge: 200, damage: 190, parryPostureDmg: 22 },
-          b_combo: { name: "魔爪四連", isCombo: true, comboTotalHits: 4, comboInterval: 0.22, comboDamagePerHit: 85, windup: 0.5, active: 0.95, recover: 0.6, range: 195, lunge: 360, damage: 340, parryPostureDmg: 16 },
-          b_zone: { name: "九幽魔沼 (離開紅圈)", isZone: true, zoneType: "fire", zoneWidth: 320, zoneDuration: 2.6, zoneDamagePerSec: 160, zoneTargetPlayer: true, zoneWarn: 0.7, windup: 0.55, active: 0.3, recover: 0.6, range: 600, lunge: 0, damage: 0 },
+          b_claw: { name: "魔染裂爪 (霸體)", armor: true, fxAct: { sheet: "boss8fx", row: 1, ox: 115, oy: -135, w: 400, dur: 0.26 }, windup: 0.5, active: 0.14, recover: 0.5, range: 200, lunge: 400, damage: 200, parryPostureDmg: 26 },
+          b_tele: { name: "無相魔影・背襲", isTeleport: true, teleportBehind: true, teleportDelay: 0.3, fxAct: { sheet: "boss8fx", row: 1, ox: 115, oy: -135, w: 400, dur: 0.26 }, windup: 0.6, active: 0.14, recover: 0.5, range: 180, lunge: 200, damage: 190, parryPostureDmg: 22 },
+          b_combo: { name: "魔爪四連", isCombo: true, comboTotalHits: 4, comboInterval: 0.22, comboDamagePerHit: 85, fxAct: { sheet: "boss8fx", row: 1, ox: 115, oy: -135, w: 400, dur: 0.26 }, windup: 0.5, active: 0.95, recover: 0.6, range: 195, lunge: 360, damage: 340, parryPostureDmg: 16 },
+          b_zone: { name: "九幽魔沼 (離開紅圈)", isZone: true, zoneType: "fire", zoneWidth: 320, zoneDuration: 2.6, zoneDamagePerSec: 160, zoneTargetPlayer: true, zoneWarn: 0.7, frames: { windup: "14_cast", active: "14_cast", recover: "10_slash_rec" }, windup: 0.55, active: 0.3, recover: 0.6, range: 600, lunge: 0, damage: 0 },
           b_grab: { name: "【危】天魔擒拿 (極限側閃)", windup: 0.7, active: 0.16, recover: 0.7, range: 190, lunge: 0, damage: 380, isPerilous: true, perilType: "grab" },
           b_thrust: { name: "【危】魔影突襲 (前閃看破)", pose: "thrust", windup: 0.62, active: 0.2, recover: 0.66, range: 320, lunge: 1020, damage: 350, isPerilous: true, perilType: "thrust" },
           u_moying: U("無相魔影殺", "g_s8b", 6.0),
-          c_smite: { name: "天道劫光", windup: 0.45, active: 0.14, recover: 0.45, range: 210, lunge: 420, damage: 210, parryPostureDmg: 28 },
-          c_feint: { name: "輪迴湮滅劫 (慢半拍)", isFeint: true, feintPauseAt: 0.45, feintPauseDur: 0.35, windup: 0.68, active: 0.2, recover: 0.5, range: 240, lunge: 260, damage: 230, parryPostureDmg: 30 },
-          c_thunder: { name: "九霄雷矛 (從天而降)", isRanged: true, bulletCount: 4, bulletGap: 0.3, bulletSpeed: 820, bulletTrajectory: "vertical", bulletColor: "#c084fc", windup: 0.6, active: 1.1, recover: 0.5, range: 620, lunge: 0, damage: 140 },
-          c_fly: { name: "紫霄神雷劍・三連 (可折射)", isRanged: true, bulletCount: 3, bulletGap: 0.38, bulletSpeed: 820, bulletTrajectory: "linear", bulletColor: "#c084fc", windup: 0.5, active: 0.9, recover: 0.5, range: 620, lunge: 0, damage: 120, parryPostureDmg: 20 },
+          c_smite: { name: "天道劫光", fxAct: { sheet: "boss8fx", row: 2, ox: 125, oy: -140, w: 420, dur: 0.28 }, windup: 0.45, active: 0.14, recover: 0.45, range: 210, lunge: 420, damage: 210, parryPostureDmg: 28 },
+          c_feint: { name: "輪迴湮滅劫 (慢半拍)", isFeint: true, feintPauseAt: 0.45, feintPauseDur: 0.35, fxAct: { sheet: "boss8fx", row: 2, ox: 125, oy: -140, w: 420, dur: 0.28 }, windup: 0.68, active: 0.2, recover: 0.5, range: 240, lunge: 260, damage: 230, parryPostureDmg: 30 },
+          c_thunder: { name: "九霄雷矛 (從天而降)", isRanged: true, bulletCount: 4, bulletGap: 0.3, bulletSpeed: 820, bulletTrajectory: "vertical", bulletKind: "thunder", bulletColor: "#c084fc", frames: { windup: "14_cast", active: "14_cast", recover: "10_slash_rec" }, windup: 0.6, active: 1.1, recover: 0.5, range: 620, lunge: 0, damage: 140 },
+          c_fly: { name: "紫霄神雷劍・三連 (可折射)", isRanged: true, bulletCount: 3, bulletGap: 0.38, bulletSpeed: 820, bulletTrajectory: "linear", bulletKind: "thunder", bulletColor: "#c084fc", frames: { windup: "14_cast", active: "14_cast", recover: "10_slash_rec" }, windup: 0.5, active: 0.9, recover: 0.5, range: 620, lunge: 0, damage: 120, parryPostureDmg: 20 },
           c_thrust: { name: "【危】神罰貫天刺 (前閃看破)", pose: "thrust", windup: 0.62, active: 0.2, recover: 0.66, range: 330, lunge: 1050, damage: 370, isPerilous: true, perilType: "thrust" },
           c_sweep: { name: "【危】六道輪迴掃 (起跳踩頭)", pose: "sweep", windup: 0.64, active: 0.22, recover: 0.62, range: 280, lunge: 340, damage: 340, isPerilous: true, perilType: "sweep" },
           c_grab: { name: "【危】天道滅世劫 (極限側閃)", windup: 0.7, active: 0.16, recover: 0.7, range: 200, lunge: 0, damage: 400, isPerilous: true, perilType: "grab" },
@@ -597,16 +609,20 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
         };
         scale(S8.moves);
         S8.stances = {
-          A: { alias: { thrust_peril: "a_thrust", sweep_peril: "a_sweep" },
+          A: { sprite: "boss8a", spriteScale: 0.65, stride: 220, walkSeq: ["03_walk1", "04_walk2", "05_walk3", "06_walk4"],
+            alias: { thrust_peril: "a_thrust", sweep_peril: "a_sweep" },
             pool: [["a_slash", 24], ["a_combo", 22], ["a_thrust", 14], ["a_sweep", 12], ["a_fly", 12, "ranged"], ["u_tianhe", 4]], far: ["a_fly"], farP2: [] },
-          B: { alias: { thrust_peril: "b_thrust", sweep_peril: "b_grab" },
+          B: { sprite: "boss8b", spriteScale: 0.67, stride: 225, walkSeq: ["03_walk1", "04_walk2", "05_walk3", "06_walk4"],
+            alias: { thrust_peril: "b_thrust", sweep_peril: "b_grab" },
             pool: [["b_claw", 20], ["b_combo", 20], ["b_tele", 16, "chase"], ["b_thrust", 12], ["b_grab", 10], ["b_zone", 12, "ranged"], ["u_moying", 4]], far: ["b_tele", "b_zone"], farP2: [] },
-          C: { alias: { thrust_peril: "c_thrust", sweep_peril: "c_sweep" },
+          C: { sprite: "boss8c", spriteScale: 0.70, stride: 230, walkSeq: ["03_walk1", "04_walk2", "05_walk3", "06_walk4"],
+            alias: { thrust_peril: "c_thrust", sweep_peril: "c_sweep" },
             pool: [["c_smite", 20], ["c_feint", 16], ["c_thrust", 12], ["c_sweep", 12], ["c_grab", 9], ["c_thunder", 12, "ranged"], ["c_fly", 10, "ranged"], ["u_guixu", 4]], far: ["c_thunder", "c_fly"], farP2: [] }
         };
         S8.stanceByPhase = { 1: "A", 2: "B" };
         S8.hpTriggers = [{ move: "u_tianhe", at: 0.5, phase: 1, stance: "A" }, { move: "u_moying", at: 0.5, phase: 2, stance: "B" }, { move: "u_guixu", at: 0.5, phase: 2, stance: "C" }];
         S8.sigMoves = [{ move: "u_tianhe", phase: 1, stance: "A" }, { move: "u_moying", phase: 2, stance: "B" }, { move: "u_guixu", phase: 2, stance: "C", form: 3 }];
+        if (S8.dialogue && S8.dialogue.post && S8.dialogue.post[0]) S8.dialogue.post[0].expr = "alt";
         S8.sfxClass = "light"; addCue(S8);
 
         /* 第 9 關 心魔（鏡像 AI，單一形態）：二階段半血必放 */
