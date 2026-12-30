@@ -11,6 +11,10 @@
       function stanceOf(stage) { return stage.stances ? stage.stances[Boss.stance] : null; }
       /* v0.8.23 姿態可各自指定 spriteScale／size／hurtHalf（受擊範圍加成）／bodyW／bodyH；Boss._scaleMul＝蛻變脹大中的倍率 */
       function bossVis(stage) {
+        if (Boss._morph) {
+          const m = Boss._morph, scale = m.spriteScale || 0.64, size = m.size || 1;
+          return { scale, size, k: scale * size * (Boss._scaleMul || 1), hurt: m.hurtHalf || 0 };
+        }
         const st = stanceOf(stage) || {};
         const scale = st.spriteScale || stage.spriteScale || 0.64, size = st.size || stage.size || 1;
         return { scale, size, k: scale * size * (Boss._scaleMul || 1), hurt: st.hurtHalf || stage.hurtHalf || 0 };
@@ -204,6 +208,7 @@
           if (back < 350 && Stages[5].moves.dash_in) { Boss._breathHop = true; triggerBossMove("dash_in", ["b_breath"]); return; }
         }
         if (moveKey === "b_breath") Boss._breathHop = false;
+        if (moveKey === "u_m5_mohuo" && (Boss.x < 420 || Boss.x > Config.worldWidth - 420)) Boss.x = Math.max(440, Math.min(Config.worldWidth - 440, Boss.x));
         if (Boss.state === "staggered" || Boss.state === "frozen") return;
         if (Boss._ult) return; /* v0.8.160 招牌大招進行中：不接其他招（反斬、怒氣招等） */
         const stage = Stages[Boss.stageId];
@@ -308,6 +313,7 @@
           }
         }
         if (Game.bossDeath) {
+          if (typeof GU !== "undefined" && GU.hz.length) GU.hz.length = 0;
           Boss.vx = 0;
           Boss.state = "recover";
           Boss.stateTimer = 9;
@@ -611,7 +617,7 @@
                 const anim = move.anim || "slash";
                 const aType = bType === "beast" ? "claw" : bType === "eye" ? "beam" : anim;
                 const bArt = Boss.stageId === 1 && fxReady("boss1");
-                if (typeof Stage1GL !== "undefined" && (Boss.stageId >= 1 && Boss.stageId <= 8)) {
+                if (typeof Stage1GL !== "undefined" && (Boss.stageId >= 1 && Boss.stageId <= 9)) {
                   Stage1GL.onBossSlash(Boss.moveType, Boss.perilType);
                   if (Boss.stageId === 7 && (Boss.moveType === "a_smash" || Boss.moveType === "a_feint" || Boss.moveType === "a_sweep") && Stage1GL.spawnFissure) {
                     Stage1GL.spawnFissure(Boss.x + Boss.facing * 170, Config.groundY, 2.7, { col: [0.98, 0.80, 0.30] });
@@ -620,6 +626,8 @@
                       : (Boss.moveType === "b_claw" || Boss.moveType === "b_thrust") ? [0.92, 0.18, 0.56]
                       : (Boss.moveType === "c_smite" || Boss.moveType === "c_feint" || Boss.moveType === "c_sweep") ? [0.86, 0.56, 1.0] : null;
                     if (fCol) Stage1GL.spawnFissure(Boss.x + Boss.facing * 175, Config.groundY, 2.6, { col: fCol });
+                  } else if (Boss.stageId === 9 && (Boss.moveType === "heavy" || Boss.moveType === "counter_slash" || Boss.moveType === "grab_peril" || Boss.moveType === "thrust_peril" || Boss.moveType === "sweep_peril") && Stage1GL.spawnFissure) {
+                    Stage1GL.spawnFissure(Boss.x + Boss.facing * 170, Config.groundY, 2.7, { col: [0.94, 0.16, 0.28] });
                   }
                 }
                 if (bArt) {
@@ -740,7 +748,7 @@
               }
 
               const cArt = Boss.stageId === 1 && fxReady("boss1");
-              if (typeof Stage1GL !== "undefined" && (Boss.stageId >= 1 && Boss.stageId <= 8)) {
+              if (typeof Stage1GL !== "undefined" && (Boss.stageId >= 1 && Boss.stageId <= 9)) {
                 Stage1GL.onBossSlash(Boss.moveType, Boss.perilType);
                 if (Boss.stageId === 5 && Boss.moveType === "b_stomp" && Stage1GL.spawnFissure) {
                   Stage1GL.spawnFissure(Boss.x + Boss.facing * 220, Config.groundY, 3.0, { col: [0.95, 0.24, 0.42] });
@@ -750,6 +758,8 @@
                   Stage1GL.spawnFissure(Boss.x + Boss.facing * 170, Config.groundY, 2.7, { col: [0.98, 0.80, 0.30] });
                 } else if (Boss.stageId === 8 && Boss.moveType === "b_combo" && Stage1GL.spawnFissure) {
                   Stage1GL.spawnFissure(Boss.x + Boss.facing * 175, Config.groundY, 2.4, { col: [0.92, 0.18, 0.56] });
+                } else if (Boss.stageId === 9 && Boss.moveType === "slash_combo" && Boss.comboHitsLeft === 0 && Stage1GL.spawnFissure) {
+                  Stage1GL.spawnFissure(Boss.x + Boss.facing * 165, Config.groundY, 2.4, { col: [0.94, 0.16, 0.28] });
                 }
               }
               if (cArt) {
@@ -813,7 +823,7 @@
               if (move.sfx && move.sfx.land && Sound.buffers[move.sfx.land]) Sound.play(move.sfx.land, 0.9, move.sfx.p || 1); /* v0.8.122 躍斬落地音 */
               for (let k = -1; k <= 1; k++) emitDust(Boss.x + k * 70, Config.groundY, k || 1, 3, 1.0);
               if (Boss.stageId === 1 && fxReady("boss1")) { const lw = move.range * 2.8; spawnFx("boss1", 3, Boss.x, Config.groundY - lw * 0.26, { w: lw, dur: 0.5 }); landingFx(Boss.x, 1.7, 5); }
-              if (typeof Stage1GL !== "undefined" && (Boss.stageId >= 1 && Boss.stageId <= 8)) {
+              if (typeof Stage1GL !== "undefined" && (Boss.stageId >= 1 && Boss.stageId <= 9)) {
                 Stage1GL.onBossImpact(Boss.x, Config.groundY - 40, false);
                 if (Boss.stageId === 5 && Boss.moveType === "b_leap" && Stage1GL.spawnFissure) {
                   Stage1GL.spawnFissure(Boss.x, Config.groundY, 3.2, { col: [0.95, 0.24, 0.42] });
@@ -823,6 +833,8 @@
                   Stage1GL.spawnFissure(Boss.x, Config.groundY, 3.0, { col: [0.98, 0.80, 0.30] });
                 } else if (Boss.stageId === 8 && Stage1GL.spawnFissure) {
                   Stage1GL.spawnFissure(Boss.x, Config.groundY, 3.0, { col: Boss.stance === "C" ? [0.86, 0.56, 1.0] : Boss.stance === "B" ? [0.92, 0.18, 0.56] : [0.24, 0.84, 1.0] });
+                } else if (Boss.stageId === 9 && Stage1GL.spawnFissure) {
+                  Stage1GL.spawnFissure(Boss.x, Config.groundY, 2.8, { col: [0.94, 0.16, 0.28] });
                 }
               }
               const LA = Stages[Boss.stageId] && Stages[Boss.stageId].landArt; /* v0.8.82 關卡專屬落地衝擊圖 [sheet, row] */

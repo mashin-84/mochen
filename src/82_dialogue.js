@@ -183,6 +183,7 @@
       const elBossState = document.getElementById("boss-state-txt");
       const elGem1 = document.getElementById("gem-1");
       const elGem2 = document.getElementById("gem-2");
+      const elGem3 = document.getElementById("gem-3");
       const elMinimapLens = document.getElementById("minimap-lens");
       const elMinimapP = document.getElementById("minimap-pip-p");
       const elMinimapB = document.getElementById("minimap-pip-b");
@@ -254,12 +255,24 @@
             ? "破防 (可處決)"
             : Boss.isPerilous
             ? `危:${Boss.perilType.toUpperCase()}`
+            : Boss._form >= 3
+            ? (Boss.stageId === 9 ? "PHASE 3 (萬魔歸心)" : "PHASE 3 (天道附體)")
             : Config.bossPhase === 2
-            ? "PHASE 2 (狂暴)"
+            ? (Boss.stageId === 9 ? "PHASE 2 (前塵劫影)" : "PHASE 2 (狂暴)")
             : "PHASE 1";
 
-        elGem1.classList.toggle("lit", Boss.deathblows >= 1);
-        elGem2.classList.toggle("lit", Boss.deathblows >= 2);
+        const stH = Stages[Boss.stageId];
+        if (stH && stH.hp3) {
+          if (elGem3) elGem3.style.display = "";
+          const rem = (Game.bossDeath || Boss.hp <= 0) ? 0 : (Config.bossPhase === 1 ? 3 : (Boss._form >= 3 ? 1 : 2));
+          elGem1.classList.toggle("lit", rem >= 1);
+          elGem2.classList.toggle("lit", rem >= 2);
+          if (elGem3) elGem3.classList.toggle("lit", rem >= 3);
+        } else {
+          if (elGem3) elGem3.style.display = "none";
+          elGem1.classList.toggle("lit", Boss.deathblows >= 1);
+          elGem2.classList.toggle("lit", Boss.deathblows >= 2);
+        }
 
         // HUD 戰意標記 (回響 14)
         const elBattleWill = document.getElementById("echo-14-badge");

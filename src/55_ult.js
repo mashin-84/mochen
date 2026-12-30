@@ -37,9 +37,21 @@
         Boss._ultN = Boss._ultN || {}; Boss._ultN[key] = (Boss._ultN[key] || 0) + 1; /* v0.8.249 次數（Stages[n].ultMax） */
         Boss.moveType = key; Boss.state = "ult"; Boss.vx = 0; Boss.isPerilous = false; Boss.perilType = null;
         Boss.nextImpactIn = 999; Boss.consecutiveBlocks = 0;
+        if (m.morph) {
+          Boss._morph = Object.assign({ t0: performance.now() }, m.morph);
+          if (typeof mirrorPreloadMorph === "function") mirrorPreloadMorph(key);
+          else if (typeof getBossSprite === "function") getBossSprite(m.morph.sprite, m.morph.extras);
+          if (fxReady("boss9fx")) spawnFx("boss9fx", 3, Boss.x, groundFxY("boss9fx", 3, 520), { anchor: "b", w: 460, h: 520, dur: 0.62, alpha: 0.96 });
+          if (typeof Stage1GL !== "undefined" && Stage1GL.onS9MorphShift) Stage1GL.onS9MorphShift(Boss.x, Boss.y - 130, true);
+          Sound.play("b2_shatter", 0.9, 0.85);
+          spawnFloatingText(Boss.x, Boss.y - 180, `【心象幻形・${m.morph.label}】`, "#fca5a5", 1.35);
+          showBanner(String(m.name).replace(/^幻形・/, "").replace(/\s*[（(].*[）)]\s*/, ""), "心象幻形・" + m.morph.label, 1450, "#fca5a5");
+        } else {
+          Boss._morph = null;
+          showBanner(String(m.name).replace(/\s*[（(].*[）)]\s*/, ""), "大　招", 1300, "#fca5a5");
+        }
         Boss._ult = { kind: m.ult, c, m, t: 0, ev: {}, wN: 0, hc0: Progress.hitCount || 0, pc0: Progress.parryCount || 0 }; Boss._ultRest = false; Boss._ultFrame = c.img.raise || c.img.rise || c.img.guard || c.img.hold;
         Ult.waves.length = 0;
-        showBanner(String(m.name).replace(/\s*[（(].*[）)]\s*/, ""), "大　招", 1300, "#fca5a5");
         Sound.play("peril", 1.0, 0.7); hapticBuzz([30, 40, 60]);
         return true;
       }
@@ -53,6 +65,12 @@
         if (fxReady("spark")) spawnFx("spark", 2, Player.x, Player.y - 120, { w: 340, dur: 0.5 });
       }
       function ultEnd(cancel) {
+        const hadMorph = !!Boss._morph; Boss._morph = null; Boss._scaleMul = 1;
+        if (hadMorph && Game.mode === "battle" && !Game.bossDeath) {
+          if (fxReady("boss9fx")) spawnFx("boss9fx", 1, Boss.x, Boss.y - 120, { w: 460, dur: 0.45, alpha: 0.95 });
+          if (typeof Stage1GL !== "undefined" && Stage1GL.onS9MorphShift) Stage1GL.onS9MorphShift(Boss.x, Boss.y - 130, false);
+          Sound.play("b2_shatter", 0.72, 1.15);
+        }
         const pend = Boss._breakPend && !cancel; Boss._breakPend = false; /* v0.8.264 延後的破防：大招正常結束時生效；被中斷（死亡、換關）就取消 */
         gultCleanup(cancel);
         const U = Boss._ult; Boss._ult = null; Boss._ultRest = false; Boss._ultFrame = null; Boss._ucd = 0; Boss._ultCue = null;
@@ -63,7 +81,7 @@
         Boss._sigNext = combatNow() + 15000; /* v0.8.231 被破防中斷也要算冷卻（原本中斷時 return 太早，破防一結束又立刻放同一招） */
         if (cancel) { Ult.waves.length = 0; if (Game.fxList) Game.fxList = Game.fxList.filter(f => f.sheet !== "boss2bind"); return; } /* 中斷時劍陣一起清掉 */
         Boss.state = "idle"; Boss.stateTimer = 0; Boss.moveType = null; Boss.aiCooldown = 0.5;
-        if (U && U.m) Boss.ultCd = 18;
+        if (U && U.m) Boss.ultCd = Boss.stageId === 9 ? (Boss._form >= 3 ? 11 : 13) : 18;
         if (pend && Boss.hp > 0) damageBossPosture(Boss.maxPosture, null, null, true, false, true);
         Boss._sigNext = combatNow() + 15000; /* 招式池 15 秒內不再抽大招（v0.8.172 使用者：20→15） */
       }
@@ -92,7 +110,7 @@
           const sx = Boss.x + fc * c.stabDx * k;
           if (fxReady("boss1ult")) spawnFx("boss1ult", 1, sx, groundFxY("boss1ult", 1, 420), { anchor: "b", w: 420, h: 420, dur: 0.5 });
           Sound.play("b1u_stab", 1.0, 1.0); triggerShake(0, 0.5, 30, 0.4); hapticBuzz([40, 20, 60]); triggerHitstopMs(60);
-          if (typeof Stage1GL !== "undefined" && Boss.stageId === 1) Stage1GL.onBossImpact(sx, Config.groundY - 30, false);
+          if (typeof Stage1GL !== "undefined" && (Boss.stageId === 1 || Boss.stageId === 9)) Stage1GL.onBossImpact(sx, Config.groundY - 30, false);
         }
         if (t < T.cross) {
           Boss._ultFrame = c.img.stab; Boss._ucd = Math.max(0, (Boss._ucd || 0) - dt * 4);
@@ -124,7 +142,7 @@
           if (fxReady("boss1ult2")) { spawnFx("boss1ult2", 1, hp.x, hp.y, { w: 640, h: 640, dur: 0.55 }); spawnFx("boss1ult2", 2, Boss.x, groundFxY("boss1ult2", 2, 0), { anchor: "b", w: 900, h: (G + 6) - ultViewTop() + 260, dur: 0.6 }); } /* 竄起火牆直接頂到畫面上緣 */
           Sound.play("b1u_bigwave", 1.0, 1.0); /* v0.8.204 不要人聲：拿掉長嘯（原借狼吼） */
           triggerShake(0, 0.7, 40, 0.6); hapticBuzz([60, 30, 90]); triggerHitstopMs(80);
-          if (typeof Stage1GL !== "undefined" && Boss.stageId === 1) Stage1GL.onBossImpact(Boss.x, Boss.y - 120, true);
+          if (typeof Stage1GL !== "undefined" && (Boss.stageId === 1 || Boss.stageId === 9)) Stage1GL.onBossImpact(Boss.x, Boss.y - 120, true);
           Ult.waves.push({ big: true, x: Boss.x, dir: 1, done: false }, { big: true, x: Boss.x, dir: -1, done: false });
         }
         if (t < T.rest) { Boss._ultFrame = c.img.roar; Boss._ucd = Math.max(0, (Boss._ucd || 0) - dt * 2); return true; }
@@ -500,6 +518,7 @@
         if (stc) { Boss._scaleMul = 1; Boss.stance = stc; Boss.stanceCount = 0; applyBossBody(st); }
         if (st.parts && Boss._pp && ph === 2) { const P = Boss._pp; if (P.act) actCancel(P.act); P.act = null; P.marks = []; P.phase = 2; P.p2t = 99; if (P.sword) P.sword.mode = "gone"; Boss.w = 100; Boss.h = 162; Boss._ekN = 0; Boss.hp = Boss.maxHp; } /* v0.8.180 第 4 關：直接跳到人形劍魂 */
         if (sg.form === 3 && st.hp3) { Boss._form = 3; Boss.maxHp = st.hp3; Boss.hp = Boss.maxHp; Boss.lastHp = Boss.hp; }
+        if (st.moves[sg.move] && st.moves[sg.move].morph && typeof mirrorPreloadMorph === "function") mirrorPreloadMorph(sg.move);
         Player.hp = Player.maxHp; Player.stamina = Player.maxStamina; Player.x = Math.max(200, Boss.x - 560); Player.facing = 1; Boss.facing = -1;
         Boss.state = "idle"; Boss.aiCooldown = 99; Boss.posture = 0;
         Game.ultTest = { n, t: 1.2, move: sg.move };

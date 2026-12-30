@@ -669,7 +669,7 @@
       /* ---------- 繪製（v0.8.85 起：有生圖用生圖，沒有退回方塊） ---------- */
       const PART_IMG = {};
       function partImg(k) {
-        const A = partsDef() && partsDef().art; if (!A) return null;
+        const A = (partsDef() && partsDef().art) || (Stages[4] && Stages[4].parts && Stages[4].parts.art); if (!A) return null;
         let im = PART_IMG[k];
         if (!im) { im = new Image(); im.src = `assets/${A.dir}/${k}.webp`; PART_IMG[k] = im; }
         return im.complete && im.naturalWidth ? im : null;

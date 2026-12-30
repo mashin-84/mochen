@@ -4,7 +4,7 @@
         /* [新編號, 舊編號, 卷, 名稱, HP] */
         [1, 1, 1, null, 2200], [2, 2, 1, null, 2600], [3, 3, 1, "莫寒川＋玄鐵真君", 3200],
         [4, 5, 2, null, 3600], [5, 6, 2, "九幽魔將", 4600], [6, 8, 2, "魅月仙子＋化血老祖", 5000],
-        [7, 11, 3, "金甲天將＋玄武神相", 5400], [8, 14, 3, null, 7000], [9, 14, 3, "心魔・墨塵", 5200]
+        [7, 11, 3, "金甲天將＋玄武神相", 5400], [8, 14, 3, null, 7000], [9, 14, 3, "心魔・墨塵", 6600]
       ];
       const NUM_ZH = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
       const VOL_TAG = { 1: "卷一【問心出山】", 2: "卷二【九幽劫難】", 3: "卷三【登天斬道】" };
@@ -326,15 +326,20 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
       Stages[9].mirror = true;
       Stages[9].artId = 9;
       Stages[9].moves = {
-        slash_combo: { name: "青雲斬・三連", isCombo: true, comboTotalHits: 3, comboInterval: 0.20, comboDamagePerHit: 95, windup: 0.42, active: 0.62, recover: 0.50, range: 185, lunge: 300, damage: 285, parryPostureDmg: 20 },
+        slash_combo: { name: "青雲斬・三連", isCombo: true, comboTotalHits: 3, comboInterval: 0.20, comboDamagePerHit: 95, fxHit: { sheet: "boss9fx", row: 0, ox: 115, oy: -135, w: 380, dur: 0.24 }, windup: 0.42, active: 0.62, recover: 0.50, range: 185, lunge: 300, damage: 285, parryPostureDmg: 20 },
         counter_stance: { name: "反制架式", isCounter: true, windup: 0.18, active: 1.5, recover: 0.45, range: 0, lunge: -160, damage: 0 },
-        counter_slash: { name: "彈刀反擊", windup: 0.22, active: 0.14, recover: 0.55, range: 200, lunge: 420, damage: 150, parryPostureDmg: 22 },
-        dash_strike: { name: "瞬步突襲", windup: 0.40, active: 0.16, recover: 0.50, range: 230, lunge: 1000, damage: 170, parryPostureDmg: 20 },
-        heavy: { name: "蓄力重斬", armor: true, windup: 0.75, active: 0.18, recover: 0.70, range: 210, lunge: 300, damage: 260, parryPostureDmg: 26 },
+        counter_slash: { name: "彈刀反擊", fxAct: { sheet: "boss9fx", row: 0, ox: 120, oy: -135, w: 410, dur: 0.26 }, windup: 0.22, active: 0.14, recover: 0.55, range: 200, lunge: 420, damage: 150, parryPostureDmg: 22 },
+        dash_strike: { name: "瞬步突襲", fxAct: { sheet: "boss9fx", row: 0, ox: 125, oy: -135, w: 400, dur: 0.26 }, windup: 0.40, active: 0.16, recover: 0.50, range: 230, lunge: 1000, damage: 170, parryPostureDmg: 20 },
+        heavy: { name: "蓄力重斬", armor: true, fxAct: { sheet: "boss9fx", row: 0, ox: 125, oy: -140, w: 460, dur: 0.30 }, windup: 0.75, active: 0.18, recover: 0.70, range: 210, lunge: 300, damage: 260, parryPostureDmg: 26 },
         heal: { name: "回生酒", isHeal: true, windup: 0.20, active: 1.2, recover: 0.40, range: 0, lunge: 0, damage: 0 },
         sword_wave: { name: "劍氣", isRanged: true, bulletCount: 1, bulletSpeed: 900, bulletTrajectory: "linear", bulletColor: "#f87171", windup: 0.38, active: 0.20, recover: 0.50, range: 700, lunge: 0, damage: 120, parryPostureDmg: 18 },
-        predict: { name: "預判落點", isTeleport: true, teleportBehind: true, teleportDelay: 0.18, windup: 0.42, active: 0.15, recover: 0.50, range: 180, lunge: 200, damage: 160, parryPostureDmg: 20 },
-        grab_peril: { name: "【危】一劍青雲 (極限側閃)", ultimate: true, isPerilous: true, perilType: "grab", windup: 0.80, active: 0.18, recover: 0.70, range: 170, lunge: 0, damage: 330 }
+        predict: { name: "預判落點", isTeleport: true, teleportBehind: true, teleportDelay: 0.18, fxAct: { sheet: "boss9fx", row: 0, ox: 110, oy: -135, w: 390, dur: 0.25 }, windup: 0.42, active: 0.15, recover: 0.50, range: 180, lunge: 200, damage: 160, parryPostureDmg: 20 },
+        grab_peril: { name: "【危】一劍青雲 (極限側閃)", ultimate: true, isPerilous: true, perilType: "grab", fxAct: { sheet: "boss9fx", row: 3, ox: 0, oy: -120, w: 420, dur: 0.38 }, windup: 0.80, active: 0.18, recover: 0.70, range: 170, lunge: 0, damage: 330 },
+        wave_triple: { name: "鏡刃三連 (可折射)", isRanged: true, bulletCount: 3, bulletGap: 0.32, bulletSpeed: 880, bulletTrajectory: "linear", bulletColor: "#f87171", windup: 0.44, active: 0.85, recover: 0.48, range: 720, lunge: 0, damage: 110, parryPostureDmg: 18 },
+        thrust_peril: { name: "【危】問心貫刺 (前閃看破)", pose: "thrust", isPerilous: true, perilType: "thrust", fxAct: { sheet: "boss9fx", row: 0, ox: 145, oy: -125, w: 460, dur: 0.28 }, windup: 0.62, active: 0.18, recover: 0.60, range: 310, lunge: 1020, damage: 340 },
+        sweep_peril: { name: "【危】鏡湖斷月掃 (起跳踩頭)", pose: "sweep", isPerilous: true, perilType: "sweep", fxAct: { sheet: "boss9fx", row: 0, ox: 110, oy: -55, w: 540, dur: 0.34 }, windup: 0.64, active: 0.22, recover: 0.58, range: 265, lunge: 300, damage: 310 },
+        mirror_feint: { name: "遲刃・回心斬 (慢半拍)", isFeint: true, feintPauseAt: 0.44, feintPauseDur: 0.32, fxAct: { sheet: "boss9fx", row: 0, ox: 120, oy: -135, w: 440, dur: 0.28 }, windup: 0.62, active: 0.16, recover: 0.48, range: 220, lunge: 360, damage: 220, parryPostureDmg: 28 },
+        mirror_rush: { name: "無影連斬・五式", isCombo: true, comboTotalHits: 5, comboInterval: 0.19, comboLastDelay: 0.32, comboDamagePerHit: 75, fxHit: { sheet: "boss9fx", row: 0, ox: 115, oy: -135, w: 390, dur: 0.22 }, windup: 0.44, active: 1.15, recover: 0.55, range: 200, lunge: 360, damage: 375, parryPostureDmg: 15 }
       };
       Object.values(Stages[9].moves).forEach(m => { if (m.range) m.range = Math.round(m.range * CHAR_K); });
       Stages[9].dialogue = {
@@ -625,10 +630,78 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
         if (S8.dialogue && S8.dialogue.post && S8.dialogue.post[0]) S8.dialogue.post[0].expr = "alt";
         S8.sfxClass = "light"; addCue(S8);
 
-        /* 第 9 關 心魔（鏡像 AI，單一形態）：二階段半血必放 */
+        /* 第 9 關 心魔（鏡像 AI，三階段 Boss Rush）：一階本體對刀＋三念歸一；二階幻化第 1～4 關大招；三階萬魔歸心幻化第 5～8 關大招 */
         const S9 = Stages[9];
+        S9.arenaName = "心象鏡界・墨海無垠"; S9.realmBadge = "第九難・心魔・命運閉環";
+        S9.bg = "arena9_25d_sky";
+        S9.art25d = { sky: "arena9_25d_sky", mid: "arena9_25d_mid", floor: "arena9_25d_floor", fg: "arena9_fg" };
+        S9.introName = "assets/boss9/name.webp";
+        S9.introNameB = "assets/boss9/name_b.webp";
+        S9.dashTrail = true;
+        S9.fxSheets = ["boss9fx", "land", "cue", "dir1"];
+        S9.arcArt = "boss9fx";
+        S9.flySwordArt = { sheet: "boss9fx", row: 2, frames: [0, 1, 2, 3], fps: 14, w: 280, tipX: 230, tipY: 128, hitRow: 1, hitW: 260 };
+        S9.bulletArts = { petal: { sheet: "meiyuefx", row: 2, frames: [0, 1, 2, 3], fps: 14, w: 260, tipX: 224, tipY: 128, hitRow: 1, hitW: 260 } };
+        S9.hpSplit = [0.30, 0.35]; S9.hp3 = Math.round(S9.maxHp * 0.35); S9.form3Name = "心魔・萬魔歸心"; S9.maxPosture = 185;
+        if (S9.dialogue && S9.dialogue.post && S9.dialogue.post[0]) S9.dialogue.post[0].expr = "alt";
+        S9.sfxClass = "light";
         S9.moves.u_sannian = U("三念歸一", "g_s9", 7.5);
-        S9.hpTriggers = [{ move: "u_sannian", at: 0.5, phase: 2 }]; S9.sigMove = "u_sannian"; addCue(S9);
+        S9.moves.u_m1_fire = Object.assign(U("幻形・血煞焚岳戟", "b1fire", 8.4), {
+          morph: { id: 1, tier: 2, label: "鎮山神衛統領", sprite: "boss1", spriteScale: 0.64, size: 1,
+            extras: ["61_u_raise", "62_u_pause", "63_u_stab", "65_u_cross", "66_u_roar", "67_u_rest", "68_u_pull"],
+            fx: ["boss1ult", "boss1ult2", "b1lowgif", "b1tallgif"] }
+        });
+        S9.moves.u_m2_sword = Object.assign(U("幻形・羅天萬劍", "b2sword", 9.0), {
+          morph: { id: 2, tier: 2, label: "陣法長老・柳玄機", sprite: "boss2", spriteScale: 0.64, size: 1,
+            extras: ["61_u_rise", "62_u_summon", "63_u_rain", "64_u_gather", "65_u_launch", "66_u_struck", "67_u_rest", "68_u_recover"],
+            fx: ["boss2ult", "boss2ult2", "boss2bind", "b2cagegif"] }
+        });
+        S9.moves.u_m3_qianjun = Object.assign(U("幻形・千鈞鎖脈", "g_s3b", 6.5), {
+          morph: { id: 3, tier: 2, label: "玄鐵真君", sprite: "boss3b", spriteScale: 0.64, size: 1,
+            extras: ["qj1_dash", "qj2_stop", "qj3_raise", "qj4_peak", "qj5_cleave", "qj6_after", "hs1_wind", "hs3_hit", "uc8_command"],
+            fx: ["boss3bfx", "boss3charge", "boss3fly", "gathergif", "ink2"] }
+        });
+        S9.moves.u_m4_liujian = Object.assign(U("幻形・六劍朝宗", "g_s4", 6.5), {
+          morph: { id: 4, tier: 2, label: "上古劍魂", sprite: "boss4s", spriteScale: 0.64, size: 1,
+            extras: ["u1_summon", "u2_point", "u3_back", "u4_gather", "u5_swingw", "u6_swing", "17_kneel", "u7_follow", "u8_reraise"],
+            fx: ["boss4intro", "boss4fx3", "boss4ui", "boss4uis", "boss4ult", "boss4ult2", "b4mergegif", "b4auragif", "b4burstgif", "b4shattergif"],
+            parts: ["sw1", "fs11", "fs12", "fs21", "fs22", "fs31", "fs32", "fs41", "fs42"] }
+        });
+        S9.moves.u_m5_mohuo = Object.assign(U("幻形・魔焰獸玉", "g_s5b", 6.5), {
+          morph: { id: 5, tier: 3, label: "九幽巨狼", sprite: "boss5b", spriteScale: 1.05, size: 1, hurtHalf: 230,
+            extras: ["43_bw_rec", "63_br_rec", "64_br_deep", "65_br_g1", "66_br_g2", "67_br_coil2", "68_br_lunge", "69_br_fire2", "u5_turn", "u5_spent", "u5_lowgather", "u5_firedown", "u5_fireup", "u5_recoil", "u5_raise1", "u5_raise2", "u5_raise3", "u5_raise4", "u5_raise5", "u5_raise6"],
+            fx: ["boss5beam", "boss5white", "boss5rubble", "b5beamgif", "b5beamsolid", "b5raygif", "b5gathergif", "b5washgif", "b5rockgif", "wolf", "wolf2"] }
+        });
+        S9.moves.u_m6_xueshen = Object.assign(U("幻形・血神大法", "g_s6m", 6.2), {
+          morph: { id: 6, tier: 3, label: "化血老祖", sprite: "boss6", spriteScale: 0.72, size: 1,
+            extras: ["u6_channel", "u6_break"],
+            bg: ["arena6_25d_avatar"],
+            fx: ["boss6fx", "meiyuefx"] }
+        });
+        S9.moves.u_m7_thunder = Object.assign(U("幻形・天罡雷陣", "g_s7a", 7.0), {
+          morph: { id: 7, tier: 3, label: "金甲天將", sprite: "boss7a", spriteScale: 0.68, size: 1,
+            extras: ["24_thunder_call", "25_thunder_strike", "26_shield_charge", "27_charge_stop", "28_rest"],
+            fx: ["boss7afx"] }
+        });
+        S9.moves.u_m8_guixu = Object.assign(U("幻形・萬象歸墟", "g_s8c", 8.5), {
+          morph: { id: 8, tier: 3, label: "天道・司徒衡", sprite: "boss8c", spriteScale: 0.70, size: 1,
+            extras: [],
+            fx: ["boss8fx"] }
+        });
+        S9.hpTriggers = [{ move: "u_sannian", at: 0.55, phase: 1, maxPhase: 1 }];
+        S9.sigMove = "u_sannian";
+        S9.sigMoves = [
+          { move: "u_sannian", phase: 1 },
+          { move: "u_m1_fire", phase: 2 },
+          { move: "u_m2_sword", phase: 2 },
+          { move: "u_m3_qianjun", phase: 2 },
+          { move: "u_m4_liujian", phase: 2 },
+          { move: "u_m5_mohuo", phase: 2, form: 3 },
+          { move: "u_m6_xueshen", phase: 2, form: 3 },
+          { move: "u_m7_thunder", phase: 2, form: 3 },
+          { move: "u_m8_guixu", phase: 2, form: 3 }
+        ];
+        addCue(S9);
       }
 
       /* v0.8.185 心印、通關回響封存後，第 5～8 關結算的「解鎖」文字改成中性（劇情之後會整體重寫） */
@@ -639,6 +712,7 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
       Stages[6].unlockText = "【戰果】血池乾涸，魅月遁走，萬毒魔宗就此瓦解。";
       Stages[7].unlockText = "【戰果】破開天門鎮守，金甲與玄武皆退，天梯盡頭已在眼前。";
       Stages[8].unlockText = "【戰果】司徒衡伏誅，天道劫眼卻已睜開……";
+      Stages[9].unlockText = "【通關・命運閉環】心魔化作星光沒入青雲劍身，墨塵終得問心無愧。";
       /* ===== v0.8.187 難度曲線（使用者實測：1～4 關偏簡單、第 5 關合適）=====
          ① 出招間隔分關（預設 0.45／0.25）；② 第 2～4 關補「接招」；③ 第 3、4 關普通招收招 ×0.8（危招、大招、霸體、陣法不動）；④ 第 4 關危招起手 → 0.65 */
       (function () {

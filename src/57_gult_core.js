@@ -137,7 +137,7 @@
         if (p >= 1) U.mv = null;
       }
       function gFrOr(k, fb) { /* v0.8.273 新生圖關鍵格還沒載入就用替代格 */
-        const st = Stages[Boss.stageId], sp = (st.stances && st.stances[Boss.stance] && st.stances[Boss.stance].sprite) || st.sprite, SP = getBossSprite(sp), im = SP && SP.imgs[k];
+        const st = Stages[Boss.stageId], sp = (Boss._morph && Boss._morph.sprite) || (st.stances && st.stances[Boss.stance] && st.stances[Boss.stance].sprite) || st.sprite, SP = getBossSprite(sp), im = SP && SP.imgs[k];
         Boss._ultFrame = im && im.naturalWidth ? k : fb;
       }
       function s5sh() { return fxReady("boss5soul") ? ["boss5soul", true] : fxReady("boss5shadow") ? ["boss5shadow", false] : null; } /* v0.8.283 小狼大招特效：魂焰發光版優先，否則水墨版 */
@@ -228,7 +228,7 @@
       /* ---------- 關卡機制 ---------- */
       function mechInit(stage) {
         Boss._gd = stage.guard ? { n: stage.guard.hits, down: 0, pc: 0 } : null;
-        Boss._form = 1; Boss._mHp = null; Boss._shellT = 0; Boss._bodyStance = null; Boss._shellOpen = false; Game.plats = []; Player._floor = null; xwInit(); Boss._plOn = false; Boss._rideT = 0; Boss._shake = 0;
+        Boss._form = 1; Boss._morph = null; Boss._mHp = null; Boss._shellT = 0; Boss._bodyStance = null; Boss._shellOpen = false; Game.plats = []; Player._floor = null; xwInit(); Boss._plOn = false; Boss._rideT = 0; Boss._shake = 0;
       }
       function mechRefund(k) { /* 把這一幀 Boss 掉的血退還 k（0～1）；回傳是否有掉血 */
         let hit = false;
@@ -268,21 +268,31 @@
         if (gd) gd.pc = Progress.parryCount;
         Boss._mHp = Boss.hp;
       }
-      /* 三階段（第 8 關）：二階段血見底後的處決被「天道」彈開 → 進三階段（血條換成 hp3 補滿、換姿態 C） */
+      /* 三階段（第 8／9 關）：二階段血量低於處決斬殺線時，處決被彈開 → 進三階段（血條換成 hp3 補滿） */
       function mechPhase3Intercept() {
         const stage = Stages[Boss.stageId];
-        if (!stage || !stage.hp3 || Boss._form >= 3 || Config.bossPhase !== 2 || Boss.hp > 1) return false;
-        Boss._form = 3; Boss.maxHp = stage.hp3; Boss.hp = Boss.maxHp; Boss.lastHp = Boss.hp; Boss._mHp = Boss.hp; Boss._fillT = performance.now(); Boss._hpOut = false;
+        if (!stage || !stage.hp3 || Boss._form >= 3 || Config.bossPhase !== 2 || Boss.hp > Math.round(Boss.maxHp * 0.3) + 1) return false;
+        Boss._form = 3; Boss._morph = null; Boss._scaleMul = 1; Boss.maxHp = stage.hp3; Boss.hp = Boss.maxHp; Boss.lastHp = Boss.hp; Boss._mHp = Boss.hp; Boss._fillT = performance.now(); Boss._hpOut = false;
         Boss.posture = 0; Boss.state = "recover"; Boss.stateTimer = 1.8; Boss.stateDur = 1.8; Boss.isPerilous = false; Boss._sigNext = 0;
         if (stage.stances && stage.stances.C) { Boss.stance = "C"; Boss.stanceCount = 0; applyBossBody(stage); }
         Player.invulnTimer = Math.max(Player.invulnTimer, 1.2); blastPlayer(Player.x >= Boss.x ? 1 : -1);
         Game.flashWhiteOverlay = 1.0; triggerHitstopMs(120); triggerShake(0, 0.8, 44, 0.7); hapticBuzz([60, 40, 120]); Sound.play("execution", 1.0, 0.6);
         Music.play("tianjie");
-        if (stage.introNameC) bossNameCard(stage, { slide: true, img: stage.introNameC, sub: "三階段・天道附體", tin: 0.22, hold: 1.5, tout: 0.3 });
-        else showBanner(stage.form3Name || "三階段", "天　道　附　體", 1800, "#fde68a");
-        if (typeof Stage1GL !== "undefined" && Stage1GL.onS8Phase3Burst) Stage1GL.onS8Phase3Burst(Boss.x, Config.groundY);
-        spawnFloatingText(Boss.x, Boss.y - 190, "〔處決被天道彈開！〕", "#fde047", 1.4);
-        const rb = document.getElementById("boss-realm-badge"); if (rb) rb.textContent = "三階段・天道附體";
+        if (Boss.stageId === 9) {
+          if (fxReady("boss9fx")) spawnFx("boss9fx", 3, Boss.x, groundFxY("boss9fx", 3, 580), { anchor: "b", w: 540, h: 580, dur: 0.95, alpha: 0.96 });
+          if (typeof Stage1GL !== "undefined" && Stage1GL.onS9Phase2Burst) Stage1GL.onS9Phase2Burst(Boss.x, Config.groundY);
+          if (typeof mirrorPreloadTier === "function") mirrorPreloadTier(3);
+          if (stage.introNameB) bossNameCard(stage, { slide: true, img: stage.introNameB, sub: "三階段・萬魔歸心", tin: 0.22, hold: 1.5, tout: 0.3 });
+          else showBanner(stage.form3Name || "三階段", "萬　魔　歸　心", 1800, "#f87171");
+          spawnFloatingText(Boss.x, Boss.y - 190, "〔鏡界崩裂・萬魔歸心！〕", "#f87171", 1.4);
+          const rb = document.getElementById("boss-realm-badge"); if (rb) rb.textContent = "三階段・萬魔歸心";
+        } else {
+          if (stage.introNameC) bossNameCard(stage, { slide: true, img: stage.introNameC, sub: "三階段・天道附體", tin: 0.22, hold: 1.5, tout: 0.3 });
+          else showBanner(stage.form3Name || "三階段", "天　道　附　體", 1800, "#fde68a");
+          if (typeof Stage1GL !== "undefined" && Stage1GL.onS8Phase3Burst) Stage1GL.onS8Phase3Burst(Boss.x, Config.groundY);
+          spawnFloatingText(Boss.x, Boss.y - 190, "〔處決被天道彈開！〕", "#fde047", 1.4);
+          const rb = document.getElementById("boss-realm-badge"); if (rb) rb.textContent = "三階段・天道附體";
+        }
         return true;
       }
       function drawMech() {
@@ -301,7 +311,7 @@
         if (!stage.hpTriggers || Boss.aiCooldown > 0 || (Boss.state !== "idle" && Boss.state !== "approach")) return false;
         Boss._hpt = Boss._hpt || {};
         for (const ht of stage.hpTriggers) {
-          if (!Boss._hpt[ht.move] && stage.moves[ht.move] && Config.bossPhase >= (ht.phase || 1) && Boss.hp / Boss.maxHp <= ht.at) { Boss._hpt[ht.move] = true; triggerBossMove(ht.move); return true; }
+          if (!Boss._hpt[ht.move] && stage.moves[ht.move] && Config.bossPhase >= (ht.phase || 1) && (!ht.maxPhase || Config.bossPhase <= ht.maxPhase) && (!ht.form || (ht.form >= 3 ? Boss._form >= 3 : Boss._form < 3)) && Boss.hp / Boss.maxHp <= ht.at) { Boss._hpt[ht.move] = true; triggerBossMove(ht.move); return true; }
         }
         return false;
       }

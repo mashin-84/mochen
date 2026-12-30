@@ -21,6 +21,11 @@
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.clearRect(0, 0, w, h);
           Stage1GL.draw2DOverlays(ctx, w, h);
+          /* 強制提交清除幀，避免瀏覽器合成器在 clearRect 後無繪製指令時跳過刷新、殘留上一幀 2D 預警圈 */
+          ctx.globalCompositeOperation = "source-over";
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = "rgba(0, 0, 0, 0.005)";
+          ctx.fillRect(0, 0, 1, 1);
           ctx.restore();
           return;
         }

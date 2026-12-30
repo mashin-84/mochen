@@ -102,7 +102,7 @@
       /* v0.8.244 大招的「出手格」：換到這些格時跟一般招式一樣留 3 道剪影殘影 */
       const ULT_SMEAR = new Set(["63_u_stab", "65_u_cross", "65_u_launch", "us1_strike1", "us2_strike2", "us3_strike3", "us4_strike4", "us6_back", "us7_dive", "us8_land", "77_ua_x", "hs3_hit", "qj1_dash", "qj5_cleave", "25_thunder_strike", "26_shield_charge", "21_combo2", "22_shield_bash"]);
                 function drawBossEntity() {
-        if (Boss._introHide) return; /* v0.8.112 從天而降登場前，Boss 不先站在右邊 */
+        if (Boss._introHide) { Boss._glDraw = null; return; } /* v0.8.112 從天而降登場前，Boss 不先站在右邊 */
         if (Boss._pp && Game.mode === "battle") { if (!(typeof Stage1GL !== "undefined" && Stage1GL.isActive())) drawPartsFront(); if (Boss._pp.phase !== 2 || !Stages[Boss.stageId].sprite) return; } /* v0.8.83 部位 Boss；v0.8.90 二階段有人形 sprite 照一般 Boss 畫 */
         if (typeof xwOn === "function" && xwOn()) { Boss._glDraw = null; return; }
         ctx.save();
@@ -132,9 +132,10 @@
         const isAction = Boss.state === "windup" || Boss.state === "active";
         const actionP = isAction ? (1 - Boss.stateTimer / (Boss.stateDur || 1)) : 0;
         const stnD = stanceOf(stage);
-        const SP = getBossSprite(stnD ? stnD.sprite : stage.sprite);
+        const morph = Boss._morph;
+        const SP = morph ? getBossSprite(morph.sprite, morph.extras) : getBossSprite(stnD ? stnD.sprite : stage.sprite);
         const useBossSprite = !!(SP && SP.ready === 16);
-        if (!useBossSprite) bossEllipse();
+        if (!useBossSprite && !(stage.mirror && MC_READY === 16)) bossEllipse();
         
         // C5: 前搖動作後傾 (狼王改為下壓蹲伏，其餘保持旋轉後傾)
         ctx.save();
@@ -237,45 +238,109 @@
           ctx.shadowBlur = Config.bossPhase === 2 ? 18 : 12;
         }
 
-        if (stage.mirror && MC_READY === 16) {
+        if (stage.mirror && !(morph && useBossSprite) && MC_READY === 16) {
+          const s1GL = typeof Stage1GL !== "undefined" && Stage1GL.isActive();
+          const hasMc = (n) => { const im = MC_IMGS[n]; return !!(im && im.complete && im.naturalWidth); };
+          const pickMc = (n, fb) => hasMc(n) ? n : fb;
           let f = "01_idle1", img = null;
           const mt = Boss.moveType, st = Boss.state;
           const heavyLike = (mt === "heavy" || mt === "grab_peril");
-          if (st === "hurt" || st === "staggered" || st === "frozen") f = "16_hurt";
-          else if (st === "windup" || st === "active" || (st === "recover" && Boss.moveType)) {
-            if (mt === "counter_stance") f = "13_parry";
+          if (Boss._cineImg && hasMc(Boss._cineImg)) {
+            f = Boss._cineImg;
+          } else if (Boss._ult && Boss._ultFrame && hasMc(Boss._ultFrame)) {
+            f = Boss._ultFrame;
+          } else if (st === "hurt" || st === "staggered" || st === "frozen") {
+            f = st === "staggered" ? pickMc("37_hurt_b", "16_hurt") : pickMc("36_hurt_a", "16_hurt");
+          } else if (st === "windup" || st === "active" || (st === "recover" && Boss.moveType)) {
+            if (mt === "counter_stance") f = st === "windup" ? pickMc("29_parry_a", "13_parry") : pickMc("30_parry_b", "13_parry");
             else if (mt === "heal") f = "15_drink";
-            else if (mt === "dash_strike") f = st === "windup" ? "01_idle1" : st === "active" ? "14_dash" : "11_thrust";
-            else if (heavyLike) f = st === "windup" ? "12_charge" : st === "active" ? "11_thrust" : "10_slash2";
-            else if (mt === "predict") f = st === "windup" ? "14_dash" : "09_slash1";
-            else if (mt === "slash_combo") f = (st === "active" && Boss.comboHitsLeft % 2 === 0) ? "10_slash2" : "09_slash1";
-            else f = st === "windup" ? "09_slash1" : "10_slash2";
+            else if (mt === "dash_strike") f = st === "windup" ? pickMc("33_dash_a", "01_idle1") : st === "active" ? pickMc("34_dash_b", "14_dash") : pickMc("27_t_b", "11_thrust");
+            else if (mt === "thrust_peril") f = st === "windup" ? pickMc("26_t_a", "12_charge") : st === "active" ? pickMc("27_t_b", "11_thrust") : pickMc("28_t_c", "10_slash2");
+            else if (mt === "sweep_peril") f = st === "windup" ? pickMc("20_s1a", "09_slash1") : st === "active" ? pickMc("24_s2b", "10_slash2") : pickMc("25_s2c", "10_slash2");
+            else if (mt === "mirror_feint") f = st === "windup" ? pickMc("38_hv_a", "12_charge") : st === "active" ? pickMc("24_s2b", "10_slash2") : pickMc("25_s2c", "10_slash2");
+            else if (mt === "wave_triple") f = st === "windup" ? pickMc("20_s1a", "09_slash1") : st === "active" ? pickMc("21_s1b", "09_slash1") : pickMc("22_s1c", "09_slash1");
+            else if (heavyLike) f = st === "windup" ? pickMc("38_hv_a", "12_charge") : st === "active" ? pickMc("39_hv_b", "11_thrust") : pickMc("40_hv_c", "10_slash2");
+            else if (mt === "predict") f = st === "windup" ? pickMc("34_dash_b", "14_dash") : st === "active" ? pickMc("21_s1b", "09_slash1") : pickMc("22_s1c", "09_slash1");
+            else if (mt === "counter_slash") f = st === "windup" ? pickMc("20_s1a", "09_slash1") : st === "active" ? pickMc("21_s1b", "09_slash1") : pickMc("22_s1c", "09_slash1");
+            else if (mt === "slash_combo" || mt === "mirror_rush") {
+              const alt = (Boss.comboHitsLeft % 2) === 0;
+              f = st === "windup" ? (alt ? pickMc("23_s2a", "10_slash2") : pickMc("20_s1a", "09_slash1"))
+                : st === "active" ? (alt ? pickMc("24_s2b", "10_slash2") : pickMc("21_s1b", "09_slash1"))
+                : (alt ? pickMc("25_s2c", "10_slash2") : pickMc("22_s1c", "09_slash1"));
+            } else {
+              f = st === "windup" ? pickMc("20_s1a", "09_slash1") : st === "active" ? pickMc("24_s2b", "10_slash2") : pickMc("25_s2c", "10_slash2");
+            }
           } else if (st === "approach" || (st === "idle" && Math.abs(Boss.vx) > 40)) {
             let ddx = Boss.mx === undefined ? 0 : Math.abs(Boss.x - Boss.mx); if (ddx > 60) ddx = 0;
             Boss.mph = ((Boss.mph || 0) + ddx / 238) % 1;
             if (MCR_READY === 10) img = MCR_IMGS[Math.floor(Boss.mph * 10) % 10];
             else f = ["03_run1", "04_run2", "05_run3", "06_run4"][Math.floor(performance.now() / 110) % 4];
-          } else f = Math.floor(performance.now() / 600) % 2 === 0 ? "01_idle1" : "02_idle2";
+          } else if (typeof MCI_READY !== "undefined" && MCI_READY === 24 && typeof MCI_IMGS !== "undefined") {
+            img = MCI_IMGS[Math.floor(performance.now() / 85) % 24];
+          } else {
+            f = Math.floor(performance.now() / 600) % 2 === 0 ? "01_idle1" : "02_idle2";
+          }
           Boss.mx = Boss.x;
-          if (!img) img = MC_IMGS[f];
-          let a = 1;
+          if (!img) img = MC_IMGS[f] || MC_IMGS["01_idle1"];
+          let a = 1, s9Dissolve = 0;
           if (Game.bossDeath && performance.now() >= Game.bossDeath.start) {
             const bd = Game.bossDeath;
-            img = MC_IMGS["16_hurt"];
-            if (bd.out) a = Math.max(0, 1 - (performance.now() - bd.t0) / 1500);
+            const dKey = pickMc("18_plant", "01_idle1");
+            img = MC_IMGS[dKey] || MC_IMGS["01_idle1"];
+            f = dKey;
+            s9Dissolve = Math.max(0, Math.min(1, (performance.now() - bd.start) / 1700));
+            if (bd.out) {
+              a = Math.max(0, 1 - (performance.now() - bd.t0) / 1500);
+              s9Dissolve = Math.max(s9Dissolve, 1 - a);
+            }
           }
-          ctx.save();
-          ctx.globalAlpha = a;
-          if (Boss.flashFrames > 0) ctx.filter = "brightness(2.5)";
-          else ctx.filter = "brightness(0.5) contrast(1.15) drop-shadow(0 0 12px rgba(220,38,38,0.95))";
-          ctx.translate(Boss.x, Boss.y + GROUND_SINK);
-          const hrM = Boss.hitReactT > 0 ? Boss.hitReactT / (Boss.hitReactDur || 0.14) : 0;
-          if (hrM > 0) ctx.rotate(-Boss.facing * 0.045 * hrM * hrM);
           const SM = MC_SCALE * (MC_FRAME_SCALE[f] || 1) * (stage.size || 1);
-          ctx.scale(Boss.facing > 0 ? SM : -SM, SM);
-          ctx.drawImage(img, -450, -529);
-          ctx.filter = "none";
-          ctx.restore();
+          const iw = img.naturalWidth || 900, ih = img.naturalHeight || 560;
+          if (stage.dashTrail && !Game.bossDeath && (mt === "dash_strike" || mt === "predict" || mt === "counter_slash" || mt === "grab_peril" || mt === "thrust_peril" || mt === "mirror_rush") && st === "active") {
+            const nowAi = performance.now();
+            if (!Boss._s9AiMs || nowAi - Boss._s9AiMs >= 45) {
+              Boss._s9AiMs = nowAi;
+              Game.afterimages.push({ x: Boss.x, y: Boss.y, f: Boss.facing, s: SM, spr: img, by: 31, alpha: 0.52, color: "#ef4444" });
+              if (Game.afterimages.length > 24) Game.afterimages.shift();
+            }
+          }
+          const hrM = Boss.hitReactT > 0 ? Boss.hitReactT / (Boss.hitReactDur || 0.14) : 0;
+          const hrLeanM = hrM > 0 ? -Boss.facing * 0.045 * hrM * hrM : 0;
+          Boss._glDraw = {
+            img,
+            prevImg: null,
+            prevAlpha: 0,
+            x: Boss.x,
+            y: Boss.y + GROUND_SINK,
+            facing: Boss.facing,
+            rot: 0,
+            dfm: null,
+            hrLean: hrLeanM,
+            sx: SM,
+            sy: SM,
+            alpha: a * globalA,
+            flash: Boss.flashFrames > 0,
+            frozen: Boss.state === "frozen",
+            deathRot: 0,
+            isMirror: true,
+            anchorX: -iw / 2,
+            anchorY: 31 - ih,
+            s9Dissolve,
+            s9RiseP: Boss._s9RiseP != null ? Boss._s9RiseP : 1
+          };
+          if (!s1GL) {
+            ctx.save();
+            ctx.globalAlpha = a * globalA;
+            if (Boss.flashFrames > 0) ctx.filter = "brightness(2.5)";
+            else if (s9Dissolve > 0.02) ctx.filter = `brightness(${0.5 + 0.8 * s9Dissolve}) drop-shadow(0 0 14px rgba(250,235,175,${s9Dissolve}))`;
+            else ctx.filter = "brightness(0.5) contrast(1.15) drop-shadow(0 0 12px rgba(220,38,38,0.95))";
+            ctx.translate(Boss.x, Boss.y + GROUND_SINK);
+            if (hrM > 0) ctx.rotate(hrLeanM);
+            ctx.scale(Boss.facing > 0 ? SM : -SM, SM);
+            ctx.drawImage(img, -iw / 2, 31 - ih);
+            ctx.filter = "none";
+            ctx.restore();
+          }
         } else if (useBossSprite) {
           let dx = SP.lastX === null ? 0 : Math.abs(Boss.x - SP.lastX);
           if (dx > 60) dx = 0;
@@ -432,7 +497,9 @@
             frozen: Boss.state === "frozen",
             deathRot,
             s6Melt: deathMelt,
-            s6NoShadow: deathNoShadow
+            s6NoShadow: deathNoShadow,
+            isMorph: !!morph,
+            morphAge: morph ? (performance.now() - morph.t0) / 1000 : 0
           };
           if (!s1GL) {
           ctx.save();
