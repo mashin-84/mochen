@@ -201,17 +201,38 @@
         /* 第 7 關 金甲天將「天罡雷陣」：三道天雷依序追打主角（紅圈）→ 舉盾衝鋒橫穿全場兩趟（頂天金牆：完美招架＝撞停破盾；普通格擋會被推著扣劍勢；瞬步可穿）→ 喘息 */
       GULT.g_s7a = (U) => {
           const ev = [];
-          ev.push([1.4, () => hintOnce("gu7a", "天罡雷陣｜天雷紅圈：走開　盾衝黃圈：完美招架破盾")]);
-          [0.9, 1.6, 2.3].forEach((at) => ev.push([at, () => guStrike({ x: Player.x, track: true, lock: 0.35, w: 170, delay: 0.8, kind: "red", dmg: 130, shape: "pillar", label: "【天雷】" })]));
+          ev.push([0.05, () => { gFrOr("24_thunder_call", "14_cast"); }]);
+          ev.push([1.4, () => hintOnce("gu7a", "天罡雷陣｜雷圈走開　金盾衝鋒：完美招架破盾")]);
+          [0.9, 1.6, 2.3].forEach((at) => ev.push([at, () => {
+            gFrOr("25_thunder_strike", "09_slash");
+            guStrike({ x: Player.x, track: true, lock: 0.35, w: 170, delay: 0.8, kind: "red", dmg: 130, shape: "pillar", label: "【天雷】", art: ["boss7afx", 2],
+              onFire: (h) => {
+                if (fxReady("boss7afx")) spawnFx("boss7afx", 2, h.x, groundFxY("boss7afx", 2, 620), { anchor: "b", w: 300, h: 620, dur: 0.42 });
+                if (typeof Stage1GL !== "undefined") {
+                  if (Stage1GL.onS7ThunderStrike) Stage1GL.onS7ThunderStrike(h.x, Config.groundY);
+                  else if (Stage1GL.onBossImpact) Stage1GL.onBossImpact(h.x, Config.groundY - 40, false);
+                }
+              } });
+          }]));
           const charge = (at) => ev.push([at, () => {
             if (U.stopped) return;
             const dir = gSide(); Boss.facing = dir; U.chg = { dir, t: 0 };
-            guWave({ x: Boss.x, dir, speed: 1000, depth: 130, kind: "parry", dmg: 180, post: 30, label: "【金盾衝鋒】", ride: true,
-              onParry: () => { U.stopped = true; U.chg = null; if (Boss._gd) { Boss._gd.n = 0; Boss._gd.down = Stages[Boss.stageId].guard.down; } U.g.rest = [U.t, 3.0]; U.g.restText = "〔撞停！金光盾碎〕"; GU.hz.length = 0; triggerHitstopMs(110); addTrauma(0.5); } });
+            gFrOr("26_shield_charge", "11_thrust");
+            guWave({ x: Boss.x, dir, speed: 1000, depth: 130, kind: "parry", dmg: 180, post: 30, label: "【金盾衝鋒】", ride: true, art: ["boss7afx", 3],
+              onParry: () => {
+                U.stopped = true; U.chg = null;
+                if (Boss._gd) { Boss._gd.n = 0; Boss._gd.down = Stages[Boss.stageId].guard.down; }
+                Boss._shieldBrkT = 0.55; gFrOr("27_charge_stop", "16_stagger");
+                if (fxReady("boss7afx")) spawnFx("boss7afx", 1, Boss.x + Boss.facing * 24, Boss.y - 135, { w: 420, dur: 0.48, col: 3, nf: 1 });
+                if (typeof Stage1GL !== "undefined" && Stage1GL.onS7ShieldBreak) Stage1GL.onS7ShieldBreak(Boss.x, Boss.y - 120);
+                U.g.rest = [U.t, 3.0]; U.g.restText = "〔撞停！金光盾碎〕";
+                GU.hz.length = 0; triggerHitstopMs(110); addTrauma(0.5);
+              } });
           }]);
           charge(3.9); charge(5.6);
           const g = { ev, dim: [[0, 0.8], [3.2, 3.9]], rest: [7.0, 2.0], restText: "〔天將收勢喘息〕" };
           g.tick = (dt) => { /* 天將跟著金牆衝 */
+            if (g.rested && !U.stopped) gFrOr("28_rest", "16_stagger");
             const w = GU.hz.find(h => h.ride && h.t < 1.4);
             if (w && !U.stopped) Boss.x = gClampX(w.x - w.dir * 60);
           };
@@ -221,10 +242,22 @@
            → 四隻腳連環踩踏追打主角（紅圈，間隔 0.7）→ 四足齊落不動 3 秒：全部可砍（大破綻） */
       GULT.g_s7b = (U) => {
           const ev = [], W = Config.worldWidth, cell = 230, n = Math.floor((W - 300) / cell);
-          ev.push([1.4, () => hintOnce("gu7b", "玄冥噴泉｜站到沒紅圈的格子　四腳踩完＝一次砍四隻腳")]);
+          ev.push([0.05, () => {
+            if (xwOn()) Game.xw.roarT = 1.0;
+            if (fxReady("dir7")) spawnFx("dir7", 3, Boss.x, Boss.y - 40, { w: 460, dur: 0.9 });
+          }]);
+          ev.push([1.4, () => hintOnce("gu7b", "玄冥噴泉｜站無紅圈空格　四足齊落全力砍腳")]);
           const sweep = (t0, rev) => ev.push([t0, () => {
             const pi = Math.max(1, Math.min(n - 2, Math.round((Player.x - 150) / cell) + (Math.random() < 0.5 ? -2 : 2)));
-            for (let i = 0; i < n; i++) { if (i === pi) continue; const k = rev ? n - 1 - i : i; guStrike({ x: 150 + cell * (i + 0.5), w: cell - 14, delay: 1.0 + k * 0.07, kind: "red", dmg: 150, shape: "pillar", label: "【玄冥水柱】", quiet: k % 3 !== 0 }); }
+            for (let i = 0; i < n; i++) {
+              if (i === pi) continue;
+              const k = rev ? n - 1 - i : i;
+              guStrike({ x: 150 + cell * (i + 0.5), w: cell - 14, delay: 1.0 + k * 0.07, kind: "red", dmg: 150, shape: "pillar", label: "【玄冥水柱】", art: ["boss7bfx", 2], quiet: k % 3 !== 0,
+                onFire: (h) => {
+                  if (fxReady("boss7bfx")) spawnFx("boss7bfx", 2, h.x, groundFxY("boss7bfx", 2, 640), { anchor: "b", w: 280, h: 640, dur: 0.55 });
+                  if (typeof Stage1GL !== "undefined" && Stage1GL.onS7FrostBurst) Stage1GL.onS7FrostBurst(h.x, Config.groundY, 0.95);
+                } });
+            }
           }]);
           sweep(0.9, false); sweep(3.1, true);
           [5.4, 6.1, 6.8, 7.5].forEach((at, i) => ev.push([at, () => { if (!xwOn() || Game.xw.stun > 0) return; xwStompStrike(i, { dmg: 150, delay: 0.8, lock: 0.3, lo: 150, hi: W - 150, onFire: (h) => xwPlant(i, h.x, 11.9 - at) }); }]));

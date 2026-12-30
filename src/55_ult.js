@@ -316,7 +316,10 @@
           if (!s.done && t >= s.tf) {
             s.done = true;
             if (fxReady("boss2ult")) spawnFx("boss2ult", 2, s.x, groundFxY("boss2ult", 2, 300), { anchor: "b", w: 300, h: 300, dur: 0.5 });
-            if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) Stage1GL.onMirrorShatter(s.x, Config.groundY - 30, false);
+            if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) {
+              Stage1GL.onMirrorShatter(s.x, Config.groundY - 30, false);
+              if (Stage1GL.onSwordRainImpact) Stage1GL.onSwordRainImpact(s.x, Config.groundY, 2);
+            }
             if (t - (U._rainSnd || -9) > 0.2) { U._rainSnd = t; Sound.play("b2u_rain", 0.9, 0.95 + Math.random() * 0.1); } triggerShake(0, 0.15, 6, 0.1); /* v0.8.207 每批落劍播一次（同批同時落地）*/
             if (Math.abs(Player.x - s.x) < c.rain.r && Player.state !== "execution") {
               if (Player.invulnTimer > 0) perfectDodgeFx("【完美閃避】", 4); else if (!ultHardBlock(c.rain.dmg, Player.x >= s.x ? 1 : -1, "【硬接落劍】")) takeDamage(bossDmg(c.rain.dmg), Player.x >= s.x ? 1 : -1, "【萬劍落】");

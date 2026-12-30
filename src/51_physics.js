@@ -475,6 +475,15 @@
               triggerHitstop(4);
               spawnSparks(sw.x, sw.y, "hit", -sw.dir);
               spawnFloatingText(Boss.x, Boss.y - 100, "-" + RD[0], "#fde047", 1.2);
+              if (sw.xw) {
+                if (Game.xw) Game.xw.hurtT = 0.38;
+                if (fxReady("boss7bfx")) spawnFx("boss7bfx", 1, sw.x, sw.y, { w: 320, dur: 0.4 });
+                if (typeof Stage1GL !== "undefined") {
+                  if (Stage1GL.onMirrorShatter) Stage1GL.onMirrorShatter(sw.x, sw.y, false);
+                  if (Stage1GL.onS7FrostBurst) Stage1GL.onS7FrostBurst(sw.x, sw.y, 0.95);
+                  if (Stage1GL.spawnSlashHit) Stage1GL.spawnSlashHit(sw.x, sw.y, { colA: [0.28, 0.88, 1.0, 1.0], colB: [0.96, 0.99, 1.0, 1.3], size: 2.0, angle: -0.35 });
+                }
+              }
               swordImpactFx(sw);
               Game.flyingSwords.splice(i, 1);
               continue;

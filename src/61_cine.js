@@ -22,7 +22,8 @@
       }
       /* 名字卡（書法圖，疊加發光）；圖沒載入就退回 DOM 橫幅 */
       function bossNameCard(st, opts) {
-        const o = st.introName ? getCineImg("name", st.introName) : null;
+        const path = (opts && opts.img) || st.introName;
+        const o = path ? getCineImg("name", path) : null;
         if (o && o.ok) Game.nameCard = { t0: performance.now(), dur: (opts && opts.dur) || 2000, img: o.img, sub: (opts && opts.sub) || st.realmBadge, slam: !!(opts && opts.slam), slide: !!(opts && opts.slide), tin: ((opts && opts.tin) || 0.22) * 1000, hold: ((opts && opts.hold) || 0.85) * 1000, tout: ((opts && opts.tout) || 0.3) * 1000, d0: Game.dir ? Game.dir.t : 0 };
         else showBanner(st.name, st.realmBadge, 1500, "#fde68a");
       }

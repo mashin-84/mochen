@@ -81,7 +81,7 @@
         }
         silClear();
         clearDimLayerCache();
-        if (typeof Stage1GL !== "undefined" && (stageId < 1 || stageId > 6) && !keepHub) Stage1GL.releaseStageTextures();
+        if (typeof Stage1GL !== "undefined" && (stageId < 1 || stageId > 7) && !keepHub) Stage1GL.releaseStageTextures();
         BOSS_XF.prev = BOSS_XF.img = null;
         SWORD_GHOSTS.length = 0;
       }
@@ -92,7 +92,7 @@
         const isHub = !!(opts && opts.hub);
         evictUnusedStageArt(stageId, isHub);
         Game._loadedStage = stageId;
-        if (typeof Stage1GL !== "undefined") Stage1GL.reset(stageId === 1 || stageId === 2 || stageId === 3 || stageId === 4 || stageId === 5 || stageId === 6 || isHub);
+        if (typeof Stage1GL !== "undefined") Stage1GL.reset(stageId === 1 || stageId === 2 || stageId === 3 || stageId === 4 || stageId === 5 || stageId === 6 || stageId === 7 || isHub);
         if (opts && opts.hub) { if (HUB_BGM) Music.play(HUB_BGM); else Music.fadeOut(); }
         else if (STAGE_BGM[stageId]) Music.play(STAGE_BGM[stageId]);
         else Music.fadeOut();
@@ -104,6 +104,8 @@
         if (stage.sprite) getBossSprite(stage.sprite, stage.spriteExtras);
         if (stage.partner && stage.partner.sprite && typeof getPartnerSprite === "function") getPartnerSprite(stage.partner.sprite);
         if (stage.introName) getCineImg("name", stage.introName);
+        if (stage.introNameB) getCineImg("name", stage.introNameB);
+        if (stage.colossus && typeof getXwSprites === "function") getXwSprites();
         fxSheet("mc_charge"); /* v0.8.215 主角蓄力特效 */
         applyStageSfxClass(stage); /* v0.8.122 武器類別音效自動配對 */
         if (stage.stances) Object.values(stage.stances).forEach(st => getBossSprite(st.sprite, st.extras));
@@ -113,7 +115,7 @@
         if (stage.bgSky) getBgArt(stage.bgSky);
         prefetchStageArt(stageId); /* v0.8.156 這關資料裡提到的圖全部先載（招式關鍵格、特效、部位圖），不等打到才載 */
         IMGQ.mark();
-        Boss.maxHp = stage.maxHp; Boss._hpt = {}; Boss._moveCd = {}; /* 血量門檻與招式冷卻重置 */
+        Boss.maxHp = stage.maxHp; Boss._hpt = {}; Boss._moveCd = {}; Boss._shieldBrkT = 0; /* 血量門檻與招式冷卻重置 */
         Boss.maxHp2 = 0; Boss._fillT = 0; Boss._hpOut = false; Boss._split = !!(stage.hpSplit && !stage.parts);
         if (stage.hpSplit && !stage.parts) { Boss.maxHp = Math.round(stage.maxHp * stage.hpSplit[0]); Boss.maxHp2 = Math.round(stage.maxHp * stage.hpSplit[1]); } /* v0.8.151 一階段血條；二階段進場時補滿成 maxHp2 */
         Boss.hp = Boss.maxHp;
@@ -134,7 +136,7 @@
         Boss.aerialShotTimer = 0;
         Boss.groundedTimer = 0;
         Boss.stance = (stage.stanceByPhase && stage.stanceByPhase[1]) || "A"; Boss.stanceCount = 0; Boss._scaleMul = 1; applyBossBody(stage); Player.blast = null;
-        { const iD = stage.dir && stage.dir.intro; Boss._introHide = !!(opts && opts.hub && stage.dirMode && iD && (iD.kind === "drop" || iD.kind === "mirror" || iD.kind === "dash" || iD.kind === "wolf"));
+        { const iD = stage.dir && stage.dir.intro; Boss._introHide = !!(opts && opts.hub && stage.dirMode && iD && (iD.kind === "drop" || iD.kind === "mirror" || iD.kind === "dash" || iD.kind === "wolf" || iD.kind === "heaven_gate"));
         if (stage.parts && opts && opts.hub && stage.dirMode && iD && iD.kind === "graveyard" && Boss._pp) Boss._pp._hide = true; /* v0.8.133 部位 Boss：營地載入時藏起巨劍與巨手 */ /* 只在「營地載入→走進戰場」時藏；直接進戰鬥／敗北重打都不藏（沒有 beginBattleIntro 解除就會看不到 Boss） */ } /* 有「從天而降」登場的關卡：進場前先藏起來 */
         Boss.rage = 0; Boss.lastHp = stage.maxHp; Boss.landedHit = false; Reader.reset();
         Config.bossPhase = 1;

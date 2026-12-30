@@ -497,6 +497,7 @@
             Sound.play("hit", 0.55, 1.3);
             emitDust(k.x, G, 1, 3, 1.0); emitDust(k.x, G, -1, 3, 1.0);
             P.shards.push({ x: k.x, t: 0.5 });
+            if (typeof Stage1GL !== "undefined" && Stage1GL.onSwordRainImpact) Stage1GL.onSwordRainImpact(k.x, G, 4);
             if (fxReady("boss4fx2")) { spawnFx("boss4fx2", 2, k.x, G - 90, { w: 240, dur: 0.25, col: 2 }); afterSim(0.25, () => spawnFx("boss4fx2", 2, k.x, G - 90, { w: 240, dur: 0.4, col: 3 })); }
             if (Math.abs(Player.x - k.x) <= k.r + 22 && Player.y > G - 230) partHitPlayer(k.x, k.m, "萬劍落下！");
           }

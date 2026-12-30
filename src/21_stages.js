@@ -508,7 +508,15 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
 
         /* 第 7 關 金甲天將（一階段：金光盾，完美招架 3 次破盾）→ 玄武神相（二階段：巨型，硬殼，只有破綻時頭伸出來吃全額傷害） */
         const S7 = Stages[7];
-        S7.name = "金甲天將＋玄武神相"; S7.arenaName = "天門玄武陣"; S7.gbox = true; S7.maxPosture = 160;
+        S7.name = "金甲天將＋玄武神相"; S7.arenaName = "天門玄武陣"; S7.realmBadge = "化神巔峰・天門鎮守"; S7.maxPosture = 160;
+        S7.bg = "arena7_25d_sky";
+        S7.art25d = { sky: "arena7_25d_sky", mid: "arena7_25d_mid", floor: "arena7_25d_floor", fg: "arena7_fg" };
+        S7.introName = "assets/boss7/name.webp";
+        S7.introNameB = "assets/boss7/name_b.webp";
+        S7.p2AtBurst = true;
+        S7.fxSheets = ["boss7afx", "boss7bfx", "boss7bfx2", "dir7", "land", "cue"];
+        S7.arcArt = "boss7afx";
+        S7.flySwordArt = { sheet: "boss7bfx", row: 0, frames: [0, 1, 2, 3], fps: 14, w: 230, tipX: 215, tipY: 128, hitRow: 1, hitW: 260 };
         S7.guard = { hits: 3, k: 0.15, down: 8 }; /* 盾在：氣血傷害剩 15%；完美招架 3 次＝破盾 8 秒 */
         /* v0.8.182 二階段＝玄武巨型部位戰（58_colossus.js）。傷害表 [氣血, 架勢, 裂痕進度]；架勢靠折射冰柱（reflectDmg）與完美招架噬咬 */
         S7.colossus = { cx: 1600, legX: [-630, -210, 210, 630], legReach: 400, legW: 150, legUp: 240, belly: 330, shellTop: 520, shellW: 1500, shellLow: 215, lowDrop: 150, tailX: -640,
@@ -520,12 +528,12 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
         S7.reflectDmg = [60, 11]; /* v0.8.186 架勢基準 ×2 之後 22 實際是 44（4 發就破防）；改 11 才是原設計的約 7 發 */ // /* 折射冰柱打頭：氣血 60、架勢 22（架勢上限 160 → 約 7 發；完美招架噬咬 +32） */
         S7.camZoomP = { 1: 1, 2: 0.72 };
         S7.moves = {
-          a_smash: { name: "天罰金鐧", armor: true, windup: 0.5, active: 0.15, recover: 0.5, range: 190, lunge: 360, damage: 180, parryPostureDmg: 26 },
-          a_feint: { name: "降魔金鐧・變速砸 (慢半拍)", isFeint: true, feintPauseAt: 0.42, feintPauseDur: 0.28, windup: 0.62, active: 0.18, recover: 0.5, range: 210, lunge: 320, damage: 200, parryPostureDmg: 28 },
-          a_combo: { name: "雙鐧連擊", isCombo: true, comboTotalHits: 2, comboInterval: 0.3, comboDamagePerHit: 105, windup: 0.46, active: 0.6, recover: 0.5, range: 195, lunge: 330, damage: 210, parryPostureDmg: 22 },
-          a_bash: { name: "金盾震擊 (霸體・震退)", armor: true, pushback: 760, windup: 0.55, active: 0.14, recover: 0.6, range: 210, lunge: 140, damage: 90, parryPostureDmg: 18 },
-          a_thrust: { name: "【危】天崩地裂刺 (前閃看破)", pose: "thrust", windup: 0.66, active: 0.2, recover: 0.7, range: 300, lunge: 940, damage: 320, isPerilous: true, perilType: "thrust" },
-          a_sweep: { name: "【危】雷霆萬鈞掃 (起跳踩頭)", pose: "sweep", windup: 0.66, active: 0.22, recover: 0.66, range: 255, lunge: 280, damage: 300, isPerilous: true, perilType: "sweep" },
+          a_smash: { name: "天罰金鐧", armor: true, frames: { windup: "07_windup", active: "09_slash", recover: "10_slash_rec" }, fxAct: { sheet: "boss7afx", row: 0, ox: 120, oy: -145, w: 460, dur: 0.28 }, windup: 0.5, active: 0.15, recover: 0.5, range: 190, lunge: 360, damage: 180, parryPostureDmg: 26 },
+          a_feint: { name: "降魔金鐧・變速砸 (慢半拍)", isFeint: true, feintPauseAt: 0.42, feintPauseDur: 0.28, frames: { windup: "07_windup", active: "09_slash", recover: "10_slash_rec" }, fxAct: { sheet: "boss7afx", row: 0, ox: 130, oy: -145, w: 500, dur: 0.30 }, windup: 0.62, active: 0.18, recover: 0.5, range: 210, lunge: 320, damage: 200, parryPostureDmg: 28 },
+          a_combo: { name: "雙鐧連擊", isCombo: true, comboTotalHits: 2, comboInterval: 0.3, comboDamagePerHit: 105, frames: { windup: "07_windup", active: ["09_slash", "21_combo2"], recover: "10_slash_rec" }, fxHit: { sheet: "boss7afx", row: 0, ox: 115, oy: -140, w: 440, dur: 0.24 }, windup: 0.46, active: 0.6, recover: 0.5, range: 195, lunge: 330, damage: 210, parryPostureDmg: 22 },
+          a_bash: { name: "金盾震擊 (霸體・震退)", armor: true, pushback: 760, frames: { windup: "07_windup", active: "22_shield_bash", recover: "10_slash_rec" }, fxAct: { sheet: "boss7afx", row: 3, ox: 90, oy: -120, w: 380, dur: 0.32 }, windup: 0.55, active: 0.14, recover: 0.6, range: 210, lunge: 140, damage: 90, parryPostureDmg: 18 },
+          a_thrust: { name: "【危】天崩地裂刺 (前閃看破)", pose: "thrust", frames: { windup: "08_windup_thrust", active: "11_thrust", recover: "12_thrust_rec" }, fxAct: { sheet: "boss7afx", row: 0, ox: 145, oy: -135, w: 520, dur: 0.30 }, windup: 0.66, active: 0.2, recover: 0.7, range: 300, lunge: 940, damage: 320, isPerilous: true, perilType: "thrust" },
+          a_sweep: { name: "【危】雷霆萬鈞掃 (起跳踩頭)", pose: "sweep", frames: { windup: "07_windup", active: "13_sweep", recover: "10_slash_rec" }, fxAct: { sheet: "boss7afx", row: 0, ox: 110, oy: -65, w: 560, dur: 0.34 }, windup: 0.66, active: 0.22, recover: 0.66, range: 255, lunge: 280, damage: 300, isPerilous: true, perilType: "sweep" },
           u_thunder: U("天罡雷陣", "g_s7a", 7.0),
           b_bite: { name: "玄蛇噬咬", windup: 0.62, active: 0.18, recover: 0.75, range: 340, lunge: 220, damage: 220, parryPostureDmg: 30 },
           b_stomp: { name: "玄武踏地・二連 (高處可避)", lowOnly: true, isCombo: true, comboTotalHits: 2, comboInterval: 0.42, comboDamagePerHit: 130, windup: 0.6, active: 0.9, recover: 0.8, range: 330, lunge: 260, damage: 260, parryPostureDmg: 24 },
@@ -539,7 +547,9 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
         };
         scale(S7.moves);
         S7.stances = {
-          A: { alias: { thrust_peril: "a_thrust", sweep_peril: "a_sweep" },
+          A: { sprite: "boss7a", spriteScale: 0.68, stride: 225, walkSeq: ["03_walk1", "04_walk2", "05_walk3", "06_walk4"],
+            extras: ["20_feint_hold", "21_combo2", "22_shield_bash", "23_shield_broken", "24_thunder_call", "25_thunder_strike", "26_shield_charge", "27_charge_stop", "28_rest", "29_rise", "30_taunt"],
+            alias: { thrust_peril: "a_thrust", sweep_peril: "a_sweep" },
             pool: [["a_smash", 24], ["a_feint", 16], ["a_combo", 22], ["a_bash", 12, "push"], ["a_thrust", 13], ["a_sweep", 12], ["u_thunder", 4]], far: [], farP2: [] },
           B: { alias: { thrust_peril: "b_wait", sweep_peril: "b_wait" }, bodyW: 190, bodyH: 130, hurtHalf: 40, speed: 1, pool: [["b_wait", 1]], far: [], farP2: [] } /* 玄武由 58_colossus.js 接管；Boss 物件＝頭 */
         };
@@ -547,6 +557,16 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
         S7.hpTriggers = [{ move: "u_thunder", at: 0.5, phase: 1, stance: "A" }, { move: "u_fountain", at: 0.5, phase: 2, stance: "B" }];
         S7.sigMoves = [{ move: "u_thunder", phase: 1, stance: "A" }, { move: "u_fountain", phase: 2, stance: "B" }];
         S7.sfxClass = "heavy"; addCue(S7);
+        S7.dialogue = {
+          pre: [
+            { speaker: "金甲天將", text: "南天門前，凡骨止步！吾鎮守天門數千載，欲登天梯，先過吾手中金鐧與金光盾！", role: "boss" },
+            { speaker: "墨塵", text: "我無意冒犯天庭，只為斬開前路問明真相——請天將賜教。", role: "mochen" }
+          ],
+          post: [
+            { speaker: "金甲天將", text: "好俊的劍心……竟連玄武神相都被你逼退。南天門已開，往上的路……就看你自己了。", role: "boss" },
+            { speaker: "墨塵", text: "多謝天將放行。天梯盡頭，我定會親眼見證一切。", role: "mochen" }
+          ]
+        };
 
         /* 第 8 關 司徒衡 三階段：人（劍修）→ 魔染（爪與魔影）→ 天道附體（劫雷）。血條 30%／35%／35%；
            二階段血見底後的處決被天道彈開 → 三階段（mechPhase3Intercept） */

@@ -82,6 +82,22 @@
           else { const d = (Player.x - h.x) * h.dir; if (d < 0) continue; tl = d / h.speed; }
           if (!best || tl < best.tl) best = { tl, row: h.kind === "parry" ? 0 : 1 };
         }
+        if (typeof Game !== "undefined" && Game.flyingSwords && Game.flyingSwords.length) {
+          const px = Player.x, py = Player.y - 80;
+          for (const sw of Game.flyingSwords) {
+            if (!sw.xw || sw.reflected) continue;
+            const spd = Math.hypot(sw.vx, sw.vy);
+            if (spd < 1) continue;
+            const dx = px - sw.x, dy = py - sw.y;
+            const proj = (dx * sw.vx + dy * sw.vy) / spd;
+            if (proj < 0) continue;
+            const perp = Math.abs(dx * sw.vy - dy * sw.vx) / spd;
+            if (perp < 95) {
+              const tl = proj / spd;
+              if (!best || tl < best.tl) best = { tl, row: 0 };
+            }
+          }
+        }
         return best;
       }
       function gultCleanup(cancel) { /* ultEnd 呼叫 */
@@ -223,7 +239,8 @@
         if (Game.mode !== "battle") return;
         const stage = Stages[Boss.stageId]; if (!stage) return;
         xwTick(dt); /* v0.8.182 玄武巨型部位戰 */
-        if (stage.gbox && Boss._bodyStance !== Boss.stance) { Boss._bodyStance = Boss.stance; applyBossBody(stage); } /* 換姿態時同步身體大小（玄武） */
+        if ((stage.gbox || stage.colossus) && Boss._bodyStance !== Boss.stance) { Boss._bodyStance = Boss.stance; applyBossBody(stage); } /* 換姿態時同步身體大小（玄武） */
+        Boss._shieldBrkT = Math.max(0, (Boss._shieldBrkT || 0) - dt);
         const live = Boss.hp > 0 && !Game.bossDeath && !Game.dir && Game.introT <= 0;
         /* 第 7 關一階段 金光盾：盾在時氣血傷害只剩 guard.k；完美招架一次裂一道，裂滿＝破盾 guard.down 秒（全額傷害＋架勢 +25） */
         const gd = Boss._gd;
@@ -233,7 +250,15 @@
           else {
             if (Progress.parryCount > gd.pc && gd.pc >= 0) {
               gd.n -= Progress.parryCount - gd.pc;
-              if (gd.n <= 0) { gd.n = 0; gd.down = C.down; damageBossPosture(25, null); spawnFloatingText(Boss.x, Boss.y - 180, "〔金光盾・碎！〕全力進攻", "#fde047", 1.4); Sound.play("mikiri", 0.9, 1.0); addTrauma(0.3); if (fxReady("spark")) spawnFx("spark", 3, Boss.x, Boss.y - 110, { w: 380, dur: 0.5 }); }
+              if (gd.n <= 0) {
+                gd.n = 0; gd.down = C.down; Boss._shieldBrkT = 0.45;
+                damageBossPosture(25, null);
+                spawnFloatingText(Boss.x, Boss.y - 180, "〔金光盾・碎！〕全力進攻", "#fde047", 1.4);
+                Sound.play("mikiri", 0.9, 1.0); addTrauma(0.3);
+                if (fxReady("boss7afx")) spawnFx("boss7afx", 1, Boss.x + Boss.facing * 24, Boss.y - 135, { w: 380, dur: 0.45, col: 3, nf: 1 });
+                else if (fxReady("spark")) spawnFx("spark", 3, Boss.x, Boss.y - 110, { w: 380, dur: 0.5 });
+                if (typeof Stage1GL !== "undefined" && Stage1GL.onS7ShieldBreak) Stage1GL.onS7ShieldBreak(Boss.x, Boss.y - 120);
+              }
               else spawnFloatingText(Boss.x, Boss.y - 180, `金光盾裂 ${C.hits - gd.n}/${C.hits}`, "#fde68a", 1.1);
             }
             if (gd.n > 0 && mechRefund(1 - C.k)) { gd.blk = 0.18; if ((gd.msg = (gd.msg || 0) - 1) <= 0) { gd.msg = 3; spawnFloatingText(Boss.x, Boss.y - 150, "金光盾擋下（完美招架才能破盾）", "#fde68a", 0.95); } hintOnce("m_guard", "天將有【金光盾】，直接砍幾乎無效：完美招架他 3 次，盾就會碎"); }
@@ -258,6 +283,7 @@
         return true;
       }
       function drawMech() {
+        if (typeof Stage1GL !== "undefined" && Stage1GL.isActive() && Boss.stageId === 7) return;
         const stage = Stages[Boss.stageId]; if (!stage || Boss.hp <= 0 || Boss._introHide) return;
         const gd = Boss._gd;
         if (gd && stage.guard && Config.bossPhase === 1 && gd.n > 0) { /* 金光盾：面前一道弧，裂幾道少幾段 */
@@ -289,6 +315,7 @@
       }
       function drawPlats() {
         if (Game.mode !== "battle" || !Game.plats.length) return;
+        if (typeof Stage1GL !== "undefined" && Stage1GL.isActive() && Boss.stageId === 7) return;
         for (const p of Game.plats) {
           if (p.off) continue;
           ctx.save();

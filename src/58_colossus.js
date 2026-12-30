@@ -5,22 +5,58 @@
          架勢：招架彈回冰柱、完美招架噬咬為主（砍腳砍尾最多加到 60%）→ 架勢滿＝頭落地 → 處決。
          招式：踩踏（離主角最近、還沒裂的腳；紅圈＝走開或瞬步）、尾巴橫掃全場（貼地紅帶＝跳）、冰柱三連（可招架折射）、噬咬（黃圈＝招架）。
          ⚠ 全部程式畫的佔位，待換生圖（背景大身體、四腳、尾、頭）。 */
+      const XW_PARTS = [
+        "body", "body_cracked",
+        "leg_f_up", "leg_f_plant", "leg_f_plant_cr", "leg_f_up_cr",
+        "leg_b_up", "leg_b_plant", "leg_b_plant_cr", "leg_b_up_cr",
+        "head_hover", "head_spit", "head_bite", "head_dazed", "head_hurt", "head_roar",
+        "neck_thick", "neck_thin",
+        "tail_idle", "tail_raised", "tail_sweep", "tail_limp"
+      ];
+      let XwSprites = null;
+      function getXwSprites() {
+        if (XwSprites) return XwSprites;
+        const sp = { imgs: {}, ready: 0, total: XW_PARTS.length };
+        XW_PARTS.forEach(k => {
+          const im = new Image();
+          im.onload = () => { if (!im._ok) { im._ok = true; sp.ready++; } };
+          im.src = "assets/boss7b/" + k + ".webp";
+          sp.imgs[k] = im;
+        });
+        XwSprites = sp;
+        return sp;
+      }
       function xwDef() { const s = Stages[Boss.stageId]; return s && s.colossus; }
       function xwOn() { const X = Game.xw; return !!(X && X.on && Game.mode === "battle"); }
       function xwInit() { Game.xw = null; }
-      function xwStart() {
+      function xwStart(opts) {
+        opts = opts || {};
+        if (Game.xw && Game.xw.on && !opts.force) return;
         const C = xwDef(), G = Config.groundY;
-        Game.xw = { on: true, cx: C.cx, legs: C.legX.map(ox => ({ home: C.cx + ox, x: C.cx + ox, st: "up", t: 0, crack: 0, hitT: 0 })), act: null, cd: 1.6, stun: 0, last: "", n: 0, low: 0, headT: 0, bite: 0, ultDone: false };
+        getXwSprites();
+        Game.xw = {
+          on: true, cx: C.cx,
+          legs: C.legX.map(ox => ({ home: C.cx + ox, x: C.cx + ox, st: "up", t: 0, crack: 0, hitT: 0 })),
+          act: null, cd: 1.6, stun: 0, last: "", n: 0, low: 0, headT: 0, bite: 0, ultDone: false,
+          roarT: 0, hurtT: 0, sweepT: 0, tailT: 0, riseP: opts.rise ? 0 : 1
+        };
         Boss.w = C.headW; Boss.h = C.headH; Boss.x = Math.min(Config.worldWidth - 200, Player.x + 300); Boss.y = G - C.hover;
-        showBanner("玄武神相", "天　門　鎮　守", 1600, "#93c5fd");
+        if (!opts.fromDir) showBanner("玄武神相", "天　門　鎮　守", 1600, "#93c5fd");
         hintOnce("xw_intro", "玄武太大了，平常打不到：等牠的腳踩下來停住時砍腳；四隻腳都砍裂，牠就會倒下");
       }
       function xwLegsHit() { const X = Game.xw; return X.legs.filter(l => l.st === "plant"); }
       function xwTailX() { return Game.xw.cx + xwDef().tailX; }
       function xwPlant(i, x, dur) { /* 第 i 隻腳踩在 x，停 dur 秒 */
-        const X = Game.xw, l = X.legs[i]; l.x = x; l.st = "plant"; l.t = dur; l.slam = 0.18;
-        emitDust(x, Config.groundY, 1, 6, 1.6); emitDust(x, Config.groundY, -1, 6, 1.6);
-        if (fxReady("land")) spawnFx("land", 1, x, Config.groundY + 10, { anchor: "b", w: 420, dur: 0.5 });
+        const X = Game.xw, l = X.legs[i], G = Config.groundY;
+        l.x = x; l.st = "plant"; l.t = dur; l.slam = 0.18;
+        emitDust(x, G, 1, 6, 1.6); emitDust(x, G, -1, 6, 1.6);
+        if (fxReady("boss7bfx2")) spawnFx("boss7bfx2", 0, x, groundFxY("boss7bfx2", 0, 520, G), { anchor: "b", w: 520, h: 520, dur: 0.55 });
+        else if (fxReady("land")) spawnFx("land", 1, x, G + 10, { anchor: "b", w: 420, dur: 0.5 });
+        if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) {
+          Stage1GL.onBossImpact(x, G - 30, false);
+          if (Stage1GL.spawnFissure) Stage1GL.spawnFissure(x, G, 2.8, { col: [0.30, 0.85, 0.90] });
+          if (Stage1GL.onS7FrostBurst) Stage1GL.onS7FrostBurst(x, G, 1.15);
+        }
       }
       function xwStompStrike(i, o) { /* 預警圈跟著主角，鎖定後腳踩下 */
         const C = xwDef(), X = Game.xw, l = X.legs[i]; l.st = "aim";
@@ -33,6 +69,8 @@
         X.legs.forEach(l => { l.st = "down"; l.t = 0; l.x = l.home; });
         Game.plats = [{ x: X.cx, w: C.shellW, y: G - C.shellLow }];
         Game.flashWhiteOverlay = 0.6; triggerHitstopMs(110); triggerShake(0, 0.9, 44, 0.7); hapticBuzz([60, 40, 120]); Sound.play("execution", 0.9, 0.6);
+        if (fxReady("boss7bfx2")) spawnFx("boss7bfx2", 0, X.cx, groundFxY("boss7bfx2", 0, 1200, G), { anchor: "b", w: 1200, h: 680, dur: 0.75 });
+        if (typeof Stage1GL !== "undefined" && Stage1GL.onS7XuanwuStun) Stage1GL.onS7XuanwuStun(X.cx, G - C.shellLow);
         spawnFloatingText(Player.x, Player.y - 150, "〔四足盡裂・玄武倒地！〕跳上龜殼砍尾巴", "#fde047", 1.4);
         hintOnce("xw_stun", "玄武倒下了！跳上龜殼（二段跳），跑到左邊的尾巴旁，用蓄力斬砍最痛");
       }
@@ -52,7 +90,7 @@
       }
       function xwTryHit(air) {
         if (!xwOn() || Boss.hp <= 0) return false;
-        const X = Game.xw, C = xwDef();
+        const X = Game.xw, C = xwDef(), G = Config.groundY;
         const reach = (air ? (Player.isDive ? 100 : 135) : (Player.isChargedAttack ? 175 : Player.comboStep === 3 ? 165 : 140)) * CHAR_K;
         let hit = null, hd = 1e9;
         for (const t of xwTargets()) { const dx = t.x - Player.x, d = Math.abs(dx); if ((dx * Player.facing >= -40 || d < t.half) && d <= reach + t.half && d < hd) { hd = d; hit = t; } }
@@ -61,18 +99,23 @@
         const D = hit.tail ? C.tailHit : C.legHit, d = D[kind];
         Boss.hp = Math.max(1, Boss.hp - d[0]); Boss.flashFrames = 2;
         damageBossPosture(d[1], null, null, false, true);
-        const y = hit.tail ? Config.groundY - C.shellLow - 60 : Config.groundY - 90;
+        const y = hit.tail ? G - C.shellLow - 60 : G - 90;
         spawnSparks(hit.x, y, "hit", Player.facing); if (fxReady("spark")) spawnFx("spark", 0, hit.x, y, { w: hit.tail ? 380 : 280, dur: 0.3 });
+        if (typeof Stage1GL !== "undefined" && Stage1GL.onBossHit) Stage1GL.onBossHit(hit.x, y, (kind === "charged" || hit.tail) ? "heavy" : "hit", Player.facing);
         spawnFloatingText(hit.x, y - 50, "-" + d[0], hit.tail ? "#fde047" : "#fecaca", hit.tail ? 1.3 : 1.0);
         Sound.play("hit", 0.95, hit.tail ? 0.8 : 1.0); triggerHitstopMs(kind === "charged" ? 100 : hit.tail ? 70 : 45); addTrauma(kind === "charged" ? 0.4 : 0.15);
-        if (hit.tail) { X.tailT = 0.15; }
-        else {
+        if (hit.tail) {
+          X.tailT = 0.15;
+          if (kind === "charged" && fxReady("boss7bfx2")) spawnFx("boss7bfx2", 3, hit.x, y, { w: 360, dur: 0.42 });
+        } else {
           const l = hit.leg; l.hitT = 0.14;
           if (l.crack < C.crackHits) {
             l.crack = Math.min(C.crackHits, l.crack + d[2]);
             if (l.crack >= C.crackHits) {
               const n = X.legs.filter(q => q.crack >= C.crackHits).length;
-              spawnFloatingText(l.x, Config.groundY - 190, `〔足裂 ${n}/4〕`, "#fdba74", 1.25); Sound.play("mikiri", 0.7, 1.1);
+              spawnFloatingText(l.x, G - 190, `〔足裂 ${n}/4〕`, "#fdba74", 1.25); Sound.play("mikiri", 0.7, 1.1);
+              if (fxReady("boss7bfx2")) spawnFx("boss7bfx2", 3, l.x, G - 130, { w: 420, dur: 0.5 });
+              if (typeof Stage1GL !== "undefined" && Stage1GL.onMirrorShatter) Stage1GL.onMirrorShatter(l.x, G - 130, false);
               if (n >= 4) xwStun();
             }
           }
@@ -94,6 +137,10 @@
         const dead = Boss.hp <= 0 || !!Game.bossDeath;
         X.low += ((X.stun > 0 || dead ? 1 : 0) - X.low) * Math.min(1, dt * 5); /* 身體趴低的比例 */
         X.tailT = Math.max(0, (X.tailT || 0) - dt);
+        X.roarT = Math.max(0, (X.roarT || 0) - dt);
+        X.hurtT = Math.max(0, (X.hurtT || 0) - dt);
+        X.sweepT = Math.max(0, (X.sweepT || 0) - dt);
+        X.riseP = Math.min(1, (X.riseP == null ? 1 : X.riseP) + dt * 1.4);
         for (const l of X.legs) {
           l.hitT = Math.max(0, l.hitT - dt); l.slam = Math.max(0, (l.slam || 0) - dt);
           if (l.st === "aim") { const h = GU.hz.find(q => q.xwLeg === X.legs.indexOf(l) && !q.done); if (h) { h.x = Math.max(h.lo, Math.min(h.hi, h.x)); l.x += (h.x - l.x) * Math.min(1, dt * 10); } else if (l.st === "aim") l.st = "up"; }
@@ -123,7 +170,12 @@
         for (let i = Game.flyingSwords.length - 1; i >= 0; i--) {
           const sw = Game.flyingSwords[i]; if (!sw.xw) continue;
           if (sw.reflected) { const dx = Boss.x - sw.x, dy = (Boss.y - Boss.h * 0.5) - sw.y, d = Math.hypot(dx, dy) || 1; sw.vx = dx / d * 1000; sw.vy = dy / d * 1000; sw.life = Math.max(sw.life, 0.5); }
-          else if (sw.y >= G - 4) { spawnSparks(sw.x, G - 6, "block", 1); Game.flyingSwords.splice(i, 1); }
+          else if (sw.y >= G - 4) {
+            spawnSparks(sw.x, G - 6, "block", 1);
+            if (fxReady("boss7bfx")) spawnFx("boss7bfx", 1, sw.x, G - 18, { w: 220, dur: 0.35 });
+            if (typeof Stage1GL !== "undefined" && Stage1GL.onS7FrostBurst) Stage1GL.onS7FrostBurst(sw.x, G, 0.65);
+            Game.flyingSwords.splice(i, 1);
+          }
         }
       }
       /* AI（updateBossAI 開頭呼叫）：回傳 true＝這一幀由玄武接管 */
@@ -136,7 +188,16 @@
         if (X.act) {
           const a = X.act; a.t += dt;
           if (a.k === "stomp") { const l = X.legs[a.i]; if (a.t > C.stompWind + 0.1 && l.st !== "plant" && l.st !== "aim") X.act = null; }
-          else if (a.k === "ice") { while (a.n < C.ice.count && a.t >= C.ice.wind + a.n * C.ice.gap) { a.n++; const sx = Boss.x, sy = Boss.y - 30, dx = Player.x - sx, dy = (Player.y - 80) - sy, d = Math.hypot(dx, dy) || 1; Game.flyingSwords.push({ x: sx, y: sy, vx: dx / d * C.ice.speed, vy: dy / d * C.ice.speed, dir: dx >= 0 ? 1 : -1, damage: C.ice.dmg, reflected: false, life: 4, color: "#bae6fd", trajectory: "linear", kind: null, xw: true }); Sound.play("flysword", 0.8, 0.8 + a.n * 0.06); X.headT = 0.15; } if (a.t >= C.ice.wind + C.ice.count * C.ice.gap + 0.5) X.act = null; }
+          else if (a.k === "ice") {
+            while (a.n < C.ice.count && a.t >= C.ice.wind + a.n * C.ice.gap) {
+              a.n++;
+              const sx = Boss.x, sy = Boss.y - 30, dx = Player.x - sx, dy = (Player.y - 80) - sy, d = Math.hypot(dx, dy) || 1;
+              Game.flyingSwords.push({ x: sx, y: sy, vx: dx / d * C.ice.speed, vy: dy / d * C.ice.speed, dir: dx >= 0 ? 1 : -1, damage: C.ice.dmg, reflected: false, life: 4, color: "#bae6fd", trajectory: "linear", kind: null, xw: true });
+              if (fxReady("boss7bfx")) spawnFx("boss7bfx", 3, sx, sy, { w: 220, dur: 0.35 });
+              Sound.play("flysword", 0.8, 0.8 + a.n * 0.06); X.headT = 0.15;
+            }
+            if (a.t >= C.ice.wind + C.ice.count * C.ice.gap + 0.5) X.act = null;
+          }
           else if (a.t >= a.dur) X.act = null;
           if (!X.act) X.cd = C.cd;
           return true;
@@ -155,13 +216,26 @@
         let tot = 0; W.forEach(w => tot += w[1]); let r = Math.random() * tot, k = W[0][0]; for (const w of W) { r -= w[1]; if (r <= 0) { k = w[0]; break; } }
         X.last = k; X.n++;
         if (k === "stomp") { xwStompStrike(cand[0].i); X.act = { k, i: cand[0].i, t: 0 }; Sound.play("peril", 0.6, 0.7); }
-        else if (k === "tail") { guStrike({ x: X.cx, w: 7000, delay: C.tail.wind, kind: "jump", dmg: C.tail.dmg, shape: "low", label: "【蛇尾橫掃】", xw: true, onFire: () => { X.sweepT = 0.35; } }); X.act = { k, t: 0, dur: C.tail.wind + 0.6 }; X.tailWarn = C.tail.wind; Sound.play("peril", 0.9, 0.9); hintOnce("xw_tail", "尾巴高高舉起＝全場橫掃，看到貼地紅帶就【跳】"); }
+        else if (k === "tail") {
+          guStrike({ x: X.cx, w: 7000, delay: C.tail.wind, kind: "jump", dmg: C.tail.dmg, shape: "low", label: "【蛇尾橫掃】", xw: true, onFire: () => {
+            X.sweepT = 0.35;
+            if (fxReady("boss7bfx2")) spawnFx("boss7bfx2", 1, Player.x, groundFxY("boss7bfx2", 1, 320, G), { anchor: "b", w: 960, h: 320, dur: 0.42, facing: -1 });
+          } });
+          X.act = { k, t: 0, dur: C.tail.wind + 0.6 }; X.tailWarn = C.tail.wind; Sound.play("peril", 0.9, 0.9); hintOnce("xw_tail", "尾巴高高舉起＝全場橫掃，看到貼地紅帶就【跳】");
+        }
         else if (k === "ice") { X.lastIce = X.n; X.act = { k, t: 0, n: 0 }; X.headT = C.ice.wind; Sound.play("assist", 0.6, 0.7); hintOnce("xw_ice", "玄武吐冰柱：招架可以彈回去打牠的頭，累積架勢；架勢滿了頭會垂下來，就能處決"); }
-        else { guStrike({ x: Player.x, track: true, lock: 0.25, w: 210, delay: C.bite.wind, kind: "parry", dmg: C.bite.dmg, post: C.bite.post, shape: "ring", label: "【玄蛇噬咬】", xw: true, onFire: (h) => { X.bite = 0.45; X.biteX = h.x; } }); X.bite = 0; X.act = { k, t: 0, dur: C.bite.wind + 0.7 }; X.headT = C.bite.wind; Sound.play("peril", 0.7, 1.2); }
+        else {
+          guStrike({ x: Player.x, track: true, lock: 0.25, w: 210, delay: C.bite.wind, kind: "parry", dmg: C.bite.dmg, post: C.bite.post, shape: "ring", label: "【玄蛇噬咬】", xw: true, onFire: (h) => {
+            X.bite = 0.45; X.biteX = h.x;
+            if (fxReady("boss7bfx2")) spawnFx("boss7bfx2", 2, h.x, G - 110, { w: 360, dur: 0.35 });
+          } });
+          X.bite = 0; X.act = { k, t: 0, dur: C.bite.wind + 0.7 }; X.headT = C.bite.wind; Sound.play("peril", 0.7, 1.2);
+        }
         return true;
       }
-      /* ---- 繪製（佔位） ---- */
+      /* ---- 繪製（2D 退回；WebGL1 由 66_stage1_25d.js 繪製） ---- */
       function drawXwBack() {
+        if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) return;
         if (!xwOn()) return;
         const X = Game.xw, C = xwDef(), G = Config.groundY, now = performance.now();
         const low = X.low * C.lowDrop, belly = G - C.belly + low, top = G - C.shellTop + low * 1.6, hw = C.shellW * 0.5 + 120;
@@ -198,10 +272,11 @@
           if (l.crack > 0) { ctx.strokeStyle = "#fdba74"; ctx.lineWidth = 3; const n = Math.ceil(l.crack); for (let i = 0; i < n; i++) { const y0 = fy - 30 - i * 44; ctx.beginPath(); ctx.moveTo(l.x - 30, y0); ctx.lineTo(l.x - 4, y0 - 20); ctx.lineTo(l.x + 12, y0 - 6); ctx.lineTo(l.x + 32, y0 - 30); ctx.stroke(); } }
           if (l.st === "plant" && X.stun <= 0) { ctx.fillStyle = "rgba(15,23,42,0.8)"; ctx.fillRect(l.x - 50, G - 250, 100, 7); ctx.fillStyle = "#fde047"; ctx.fillRect(l.x - 50, G - 250, 100 * Math.max(0, l.t / C.plant), 7); ctx.font = "800 18px 'Noto Serif TC', serif"; ctx.textAlign = "center"; ctx.fillStyle = "#fde047"; ctx.fillText(cracked ? "已裂" : "砍！", l.x, G - 262); }
         });
-        if (X.sweepT > 0) { X.sweepT -= 0.016; ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = `rgba(248, 113, 113, ${Math.min(0.8, X.sweepT * 3)})`; ctx.fillRect(Game.camera.x - 1500, G - 70, 4400, 70); }
+        if (X.sweepT > 0) { ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = `rgba(248, 113, 113, ${Math.min(0.8, X.sweepT * 3)})`; ctx.fillRect(Game.camera.x - 1500, G - 70, 4400, 70); }
         ctx.restore();
       }
       function drawXwFront() { /* 頭與頸（畫在主角之上；頭落地時由一般 Boss 方塊代表，這裡只畫頸） */
+        if (typeof Stage1GL !== "undefined" && Stage1GL.isActive()) return;
         if (!xwOn() || Boss.hp <= 0) return;
         const X = Game.xw, C = xwDef(), G = Config.groundY, now = performance.now();
         const low = X.low * C.lowDrop, nx = X.cx + C.shellW * 0.5 + 60, ny = G - C.belly - 60 + low, hx = Boss.x, hy = Boss.y - Boss.h * 0.5;

@@ -44,7 +44,7 @@
             return val;
           }
           /* v0.8.189 各 sprite 的影片抽幀格數：walk＝走路格數（預設 12）、idle＝站立循環格數（無則沿用 01／02 兩格）、normOne＝走路格已直接對齊 01_idle1 尺寸，不再用高度比校正 */
-          const SPRITE_ANIM = { boss1: { idle: 34 }, boss2: { idle: 24 }, boss3: { idle: 38, walk: 12, normOne: true }, boss3b: { idle: 34 }, boss5: { walk: 12, normOne: true }, boss5b: { walk: 24, idle: 34, normOne: true }, boss4s: { idle: 34 }, boss6: { walk: 0, normOne: true } }; /* v0.8.261 第 4 關三階段古靈站立呼吸（影片 4 秒、第 4 格起週期 68 幀、每 2 幀取 1） */ /* v0.8.194 站立循環改「只往前播」：影片中找首尾最接近的一段（第1關 68 幀、小狼 56 幀＋接縫交叉淡化、大狼 67 幀），每 2 幀取 1，12 格/秒 */
+          const SPRITE_ANIM = { boss1: { idle: 34 }, boss2: { idle: 24 }, boss3: { idle: 38, walk: 12, normOne: true }, boss3b: { idle: 34 }, boss5: { walk: 12, normOne: true }, boss5b: { walk: 24, idle: 34, normOne: true }, boss4s: { idle: 34 }, boss6: { walk: 0, normOne: true }, boss7a: { walk: 0, normOne: true } }; /* v0.8.261 第 4 關三階段古靈站立呼吸（影片 4 秒、第 4 格起週期 68 幀、每 2 幀取 1） */ /* v0.8.194 站立循環改「只往前播」：影片中找首尾最接近的一段（第1關 68 幀、小狼 56 幀＋接縫交叉淡化、大狼 67 幀），每 2 幀取 1，12 格/秒 */
           function getWalkNorm(SP) {
             if (SP.walkNorm) return SP.walkNorm;
             let k = 1;
@@ -100,10 +100,11 @@
       /* v0.8.200 敵人刀光版（空洞騎士式，與主角同為預設）：出招期間換格交叉淡化 70ms；進入出手（windup→active）留 3 道淡紅剪影殘影、出手中換格留 2 道 */
       const BOSS_XF = { img: null, prev: null, t: 0, st: null };
       /* v0.8.244 大招的「出手格」：換到這些格時跟一般招式一樣留 3 道剪影殘影 */
-      const ULT_SMEAR = new Set(["63_u_stab", "65_u_cross", "65_u_launch", "us1_strike1", "us2_strike2", "us3_strike3", "us4_strike4", "us6_back", "us7_dive", "us8_land", "77_ua_x", "hs3_hit", "qj1_dash", "qj5_cleave"]);
+      const ULT_SMEAR = new Set(["63_u_stab", "65_u_cross", "65_u_launch", "us1_strike1", "us2_strike2", "us3_strike3", "us4_strike4", "us6_back", "us7_dive", "us8_land", "77_ua_x", "hs3_hit", "qj1_dash", "qj5_cleave", "25_thunder_strike", "26_shield_charge", "21_combo2", "22_shield_bash"]);
                 function drawBossEntity() {
         if (Boss._introHide) return; /* v0.8.112 從天而降登場前，Boss 不先站在右邊 */
         if (Boss._pp && Game.mode === "battle") { if (!(typeof Stage1GL !== "undefined" && Stage1GL.isActive())) drawPartsFront(); if (Boss._pp.phase !== 2 || !Stages[Boss.stageId].sprite) return; } /* v0.8.83 部位 Boss；v0.8.90 二階段有人形 sprite 照一般 Boss 畫 */
+        if (typeof xwOn === "function" && xwOn()) { Boss._glDraw = null; return; }
         ctx.save();
         const bx = Boss.x - Boss.w * 0.5;
         const by = Boss.y - Boss.h;
@@ -338,6 +339,8 @@
           }
           if (moveData && moveData.isLeap && Boss.state === "active" && !(moveData.frames && moveData.frames.active)) imgKey = (1 - Boss.stateTimer / (Boss.stateDur || 1)) < 0.5 ? "07_windup" : "09_slash";
           if (Boss._ult && Boss._ultFrame && SP.imgs[Boss._ultFrame]) { imgKey = Boss._ultFrame; bossImg = null; isWalkFrame = false; } /* v0.8.160 招牌大招關鍵格；v0.8.226 修：有站立／走路影片的 Boss，大招中原本被影片格蓋掉（bossImg 已先設成站立影片） */
+          if (Boss.stageId === 7 && Boss.feintPauseTimer > 0 && SP.imgs["20_feint_hold"]) { imgKey = "20_feint_hold"; bossImg = null; isWalkFrame = false; }
+          if (Boss.stageId === 7 && Config.bossPhase === 1 && Boss._shieldBrkT > 0 && SP.imgs["23_shield_broken"]) { imgKey = "23_shield_broken"; bossImg = null; isWalkFrame = false; }
           if (stnD && stnD.remap && stnD.remap[imgKey]) imgKey = stnD.remap[imgKey]; /* 動作表某格畫壞時改用別格 */
           const hrP = Boss.hitReactT > 0 ? Boss.hitReactT / (Boss.hitReactDur || 0.14) : 0;
           if (hrP > 0.4 && Boss.hitReactKind !== "block" && (Boss.state === "idle" || Boss.state === "approach" || Boss.state === "recover")) {
