@@ -3872,6 +3872,87 @@
             gl.uniform1f(uWorld.uRimStr, 0.0);
             gl.uniform1f(uWorld.uFogAmt, 0.0);
           }
+          // 2b) Stage 7 Phase 2 Colossal Xuanwu Titan Background Layer (strictly behind tMid7 balustrade)
+          if (isS7 && s7Mix > 0.001 && typeof xwOn === "function" && xwOn() && typeof getXwSprites === "function") {
+            const X = Game.xw, C = xwDef(), G7 = Config.groundY, xsp = getXwSprites().imgs;
+            const crN = X.legs.filter(l => l.crack >= C.crackHits).length;
+            const bIm = (X.stun > 0 || crN >= 3) ? (xsp.body_cracked || xsp.body) : xsp.body;
+            const zTitan = lerp(-1.4, -4.65, b25);
+            const riseOff = (1 - easeOut(clamp(X.riseP == null ? 1 : X.riseP, 0, 1))) * 11.0;
+            const sinkOff = X.low * 3.2;
+            const breathY = Math.sin(fx.time * 0.78) * 0.20 * (1 - X.low * 0.6);
+            const hitK = (X.bodyHitT || 0) > 0 ? (X.bodyHitT / 0.22) : 0;
+            const tremX = hitK > 0 ? Math.sin(fx.time * 68) * 0.14 * hitK : 0;
+            const titanCx = to3DX(X.cx) + tremX;
+            const titanW = 39.0;
+            const xwBgAmb = [0.78 * ambMul, 0.90 * ambMul, 0.94 * ambMul];
+
+            // Idle coiled serpent tail emerging behind left balustrade clouds (when not sweeping/fallen)
+            if (X.stun <= 0 && !(X.act && X.act.k === "tail") && X.sweepT <= 0) {
+              const tImBg = xsp.tail_idle;
+              if (tImBg && tImBg.complete && tImBg.naturalWidth) {
+                const swayY = Math.sin(fx.time * 0.95 + 0.8) * 24;
+                const tw7 = 760, th7 = 540;
+                const mTBg = a2d.trans(a2d.id(), X.cx - 640 + Math.sin(fx.time * 0.6) * 20, G7 - 310 + swayY + riseOff * PPU + sinkOff * PPU * 0.55);
+                gl.uniform1f(uWorld.uFogAmt, 0.22 * b25);
+                drawSprite2DIn3D(tImBg, 0, 0, tImBg.naturalWidth, tImBg.naturalHeight, mTBg, -tw7 * (605 / 620), -th7 * (215 / 440), tw7, th7, lerp(-1.3, -4.10, b25), {
+                  ambient: [0.64 * ambMul, 0.78 * ambMul, 0.80 * ambMul], lightOn: useLights, rimStr: 0.28, alpha: s7Mix
+                });
+                gl.uniform1f(uWorld.uFogAmt, 0.0);
+              }
+            }
+
+            // Mountain-sized colossal Xuanwu carapace behind balustrade (only half/part fits in viewport)
+            if (bIm && bIm.complete && bIm.naturalWidth) {
+              const tBody = getTex(bIm, false);
+              if (tBody) {
+                const titanH = titanW * (bIm.naturalHeight / Math.max(1, bIm.naturalWidth));
+                const yBot = -3.6 - riseOff - sinkOff + breathY;
+                const yTop = yBot + titanH;
+                gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+                gl.bindTexture(gl.TEXTURE_2D, tBody.tex);
+                gl.uniform1f(uWorld.uAddFx, 0.0);
+                gl.uniform1f(uWorld.uHueShift, 0.0);
+                gl.uniform1f(uWorld.uCharShade, 0.0);
+                gl.uniform1f(uWorld.uIsReflect, 0.0);
+                gl.uniform1f(uWorld.uIsFloor, 0.0);
+                gl.uniform1f(uWorld.uIsShadow, 0.0);
+                gl.uniform1f(uWorld.uMirrorX, 0.0);
+                gl.uniform1f(uWorld.uUvScaleX, 1.0);
+                gl.uniform1f(uWorld.uUvScaleY, 1.0);
+                gl.uniform1f(uWorld.uUvOffX, 0.0);
+                gl.uniform1f(uWorld.uClipY, -10.0);
+                gl.uniform1f(uWorld.uAlpha, s7Mix);
+                gl.uniform1f(uWorld.uLightOn, useLights ? 1.0 : 0.0);
+                gl.uniform1f(uWorld.uRimStr, 0.42);
+                gl.uniform3f(uWorld.uAmbient, xwBgAmb[0], xwBgAmb[1], xwBgAmb[2]);
+                gl.uniform4f(uWorld.uTint, 0, 0, 0, 0);
+                gl.uniform1f(uWorld.uFogAmt, lerp(0.13, 0.20, X.low) * b25);
+                gl.uniform1f(uWorld.uFlash, hitK > 0 ? 0.16 * hitK : 0.0);
+                drawQuad(titanCx - titanW * 0.5, yBot, zTitan, titanCx + titanW * 0.5, yBot, zTitan, titanCx - titanW * 0.5, yTop, zTitan, titanCx + titanW * 0.5, yTop, zTitan, 0, 0, 1, 1);
+                gl.uniform1f(uWorld.uFlash, 0.0);
+                gl.uniform1f(uWorld.uRimStr, 0.0);
+                gl.uniform1f(uWorld.uFogAmt, 0.0);
+              }
+            }
+
+            // Drifting cloud-sea mist strip curling across titan lower flanks behind balustrade
+            gl.useProgram(pMist);
+            gl.uniformMatrix4fv(uMist.uVP, false, vp);
+            gl.uniform1f(uMist.uTime, fx.time * 1.15);
+            gl.uniform1f(uMist.uSeed, 7.4);
+            gl.uniform1f(uMist.uAlpha, 0.30 * s7Mix);
+            gl.uniform3f(uMist.uColor, s7MistR * ambMul, s7MistG * ambMul, s7MistB * ambMul);
+            setWorldLights(uMist, lastLightPos, lastLightCol);
+            setMistInteractive();
+            useAttribs([aMist.aPos, aMist.aUv]);
+            gl.bindBuffer(gl.ARRAY_BUFFER, quadVbo);
+            gl.vertexAttribPointer(aMist.aPos, 3, gl.FLOAT, false, 20, 0);
+            gl.vertexAttribPointer(aMist.aUv, 2, gl.FLOAT, false, 20, 12);
+            const zMistXw = lerp(-1.25, -4.05, b25);
+            drawQuad(-36, -0.3, zMistXw, 36, -0.3, zMistXw, -36, 3.4, zMistXw, 36, 3.4, zMistXw, 0, 0, 1, 1);
+            bindWorldBase(vp);
+          }
           if (tMid7 && s7Mix > 0.001) {
             gl.bindTexture(gl.TEXTURE_2D, tMid7.tex);
             gl.uniform1f(uWorld.uAlpha, s7Mix);
@@ -4260,12 +4341,13 @@
           }
           if (isS7 && typeof xwOn === "function" && xwOn()) {
             const X = Game.xw, C = xwDef(), G7 = Config.groundY;
-            if (X.stun > 0) drawShadow(X.cx, 0, 7.6, 1.45, 0.56);
+            if (X.stun > 0) drawShadow(xwTailX() + 15, 0, 4.5, 1.15, 0.50);
             X.legs.forEach((l) => {
-              const lift = (l.st === "plant" || l.st === "down") ? 0 : (l.st === "lift" ? C.legUp * (1 - l.t / 0.5) : C.legUp);
-              drawShadow(l.x, lift, 1.25, 0.65, 0.48);
+              if (l.st !== "aim" && l.st !== "plant" && l.st !== "lift") return;
+              const lift = l.st === "plant" ? 0 : (l.st === "lift" ? lerp(0, 520, clamp(1 - l.t / 0.5, 0, 1)) : 480);
+              drawShadow(l.x, lift, 1.95, 0.92, 0.48);
             });
-            if (Boss.hp > 0) drawShadow(Boss.x, G7 - Boss.y, 1.45, 0.72, 0.36);
+            if (Boss.hp > 0) drawShadow(Boss.x, G7 - Boss.y, 1.95, 0.88, 0.38);
           }
           if (pd) drawShadow(Player.x, PG() - Player.y, 0.94, 0.68, useLights ? 0.42 : 0.62);
           if (isS4 && Boss._pp && Game.mode === "battle" && !Boss._pp._hide) {
@@ -4429,54 +4511,85 @@
             ];
           const reflAmb = [fighterAmb[0] * lerp(0.72, 0.86, dayMix), fighterAmb[1] * lerp(0.78, 0.94, dayMix), fighterAmb[2] * lerp(0.88, 0.92, dayMix)];
 
-          // Stage 7 Phase 2 Xuanwu Colossus Back Pass (tail, body/body_cracked aligned to shellLow, 4 articulated legs)
+          // Stage 7 Phase 2 Xuanwu Foreground Crossing Pass (NO foreground body! Only sky-dropping legs & giant fallen/sweeping tail)
           if (isS7 && typeof xwOn === "function" && xwOn() && typeof getXwSprites === "function") {
             const X = Game.xw, C = xwDef(), G7 = Config.groundY, xsp = getXwSprites().imgs;
             const nowXw = performance.now();
-            const riseY = (1 - (X.riseP == null ? 1 : X.riseP)) * 420;
-            const bw7 = 1660, bh7 = lerp(430, 300, X.low);
-            const bodyTopY7 = lerp(G7 - 615, G7 - C.shellLow - bh7 * (28 / 560), X.low) + riseY;
-            const bellyY7 = bodyTopY7 + bh7 * 0.78;
-            const xwAmb = [fighterAmb[0] * 0.94, fighterAmb[1] * 0.98, fighterAmb[2] * 1.00];
-            // Tail (left socket)
-            const tKey = X.stun > 0 ? "tail_limp" : (X.sweepT > 0 ? "tail_sweep" : ((X.act && X.act.k === "tail") ? "tail_raised" : "tail_idle"));
-            const tIm = xsp[tKey] || xsp.tail_idle;
-            if (tIm && tIm.complete && tIm.naturalWidth) {
-              const tw7 = 560, th7 = 400;
-              const mT = a2d.trans(a2d.id(), X.cx - bw7 * 0.41, bodyTopY7 + bh7 * 0.68);
-              drawSprite2DIn3D(tIm, 0, 0, tIm.naturalWidth, tIm.naturalHeight, mT, -tw7 * (605 / 620), -th7 * (215 / 440), tw7, th7, -0.34, {
-                ambient: xwAmb, lightOn: useLights, rimStr: 0.75, clipY: -0.02, flash: X.tailT > 0 ? 0.65 : 0
-              });
+            const xwAmb = [fighterAmb[0] * 0.82, fighterAmb[1] * 0.90, fighterAmb[2] * 0.88];
+            const xwMossTint = [0.10, 0.22, 0.18, 0.12];
+
+            // Fallen giant tail (Option A stun) OR tail sweep attack crossing over left balustrade
+            if (X.stun > 0) {
+              const txBase = xwTailX() - 295, tyBase = G7 - 122;
+              const bx0 = X.cx - 940, by0 = G7 - 275, bz0 = lerp(-1.0, -3.50, b25);
+              const bx1 = txBase + 95, by1 = tyBase + 6, bz1 = -0.19;
+              const cpx = (bx0 + bx1) * 0.5 + 15, cpy = G7 - 255;
+              const imNT = xsp.neck_thick;
+              if (imNT && imNT.complete && imNT.naturalWidth) {
+                const bSegs = 14;
+                for (let s = 0; s < bSegs; s++) {
+                  const t = (s + 0.5) / bSegs, om = 1 - t;
+                  const px = om * om * bx0 + 2 * om * t * cpx + t * t * bx1;
+                  const py = om * om * by0 + 2 * om * t * cpy + t * t * by1;
+                  const tx = 2 * om * (cpx - bx0) + 2 * t * (bx1 - cpx);
+                  const ty = 2 * om * (cpy - by0) + 2 * t * (by1 - cpy);
+                  const ang = Math.atan2(ty, tx);
+                  const segZ = lerp(bz0, bz1, Math.pow(t, 0.82));
+                  const nw = 215, nh = lerp(228, 204, t);
+                  const mB = a2d.scale(a2d.rot(a2d.trans(a2d.id(), px, py), ang), 1, Math.cos(ang) < 0 ? -1 : 1);
+                  gl.uniform1f(uWorld.uFogAmt, lerp(0.18, 0.0, t) * b25);
+                  drawSprite2DIn3D(imNT, 0, 0, imNT.naturalWidth, imNT.naturalHeight, mB, -nw * 0.5, -nh * 0.5, nw, nh, segZ, {
+                    ambient: xwAmb, lightOn: useLights, rimStr: 0.25, clipY: -1.2, flash: X.tailT > 0 ? 0.55 : 0, tint: xwMossTint
+                  });
+                }
+                gl.uniform1f(uWorld.uFogAmt, 0.0);
+              }
+              const tImL = xsp.tail_limp || xsp.tail_idle;
+              if (tImL && tImL.complete && tImL.naturalWidth) {
+                const tw7 = 780, th7 = 554;
+                const pulse = 0.5 + 0.5 * Math.sin(nowXw / 130);
+                const mTL = a2d.scale(a2d.rot(a2d.trans(a2d.id(), txBase, tyBase), -0.10), -1, 1);
+                drawSprite2DIn3D(tImL, 0, 0, tImL.naturalWidth, tImL.naturalHeight, mTL, -tw7 * (605 / 620), -th7 * (215 / 440), tw7, th7, -0.18, {
+                  ambient: xwAmb, lightOn: useLights, rimStr: 0.62, clipY: -1.2,
+                  flash: X.tailT > 0 ? 0.72 : 0,
+                  tint: [1.0, 0.90, 0.45, 0.12 + 0.07 * pulse]
+                });
+              }
+            } else if ((X.act && X.act.k === "tail") || X.sweepT > 0) {
+              const tKey = X.sweepT > 0 ? "tail_sweep" : "tail_raised";
+              const tIm = xsp[tKey] || xsp.tail_idle;
+              if (tIm && tIm.complete && tIm.naturalWidth) {
+                const tw7 = 940, th7 = 665;
+                const warnP = (X.act && X.act.k === "tail" && X.sweepT <= 0) ? clamp(X.act.t / Math.max(0.1, C.tail.wind), 0, 1) : 0;
+                const mT = a2d.scale(a2d.trans(a2d.id(), X.cx - 860, X.sweepT > 0 ? (G7 - 150) : (G7 - 260 - warnP * 90)), -1, 1);
+                drawSprite2DIn3D(tIm, 0, 0, tIm.naturalWidth, tIm.naturalHeight, mT, -tw7 * (605 / 620), -th7 * (215 / 440), tw7, th7, -0.20, {
+                  ambient: xwAmb, lightOn: useLights, rimStr: 0.70, clipY: -1.2,
+                  flash: X.tailT > 0 ? 0.65 : 0,
+                  tint: warnP > 0 ? [1.0, 0.42, 0.42, 0.18 * warnP] : xwMossTint
+                });
+              }
             }
-            // 4 articulated pillar legs (drawn BEFORE body in painter's order so flat tops tuck cleanly under shell skirt)
-            const legTopY7 = bellyY7 - 72;
+
+            // Upscaled pillar legs ONLY when slamming/planted/retracting (tops extend cleanly off top of viewport)
             X.legs.forEach((l, i) => {
+              if (l.st !== "aim" && l.st !== "plant" && l.st !== "lift") return;
               const isFront = i >= 2;
               const cracked = l.crack >= C.crackHits;
-              const planted = l.st === "plant" || l.st === "down";
-              let fy = G7 - C.legUp + Math.sin(nowXw / 500 + l.home) * 8;
-              if (l.st === "aim") fy = G7 - C.legUp - 40;
-              else if (l.st === "plant" || l.st === "down") fy = G7 + 6;
-              else if (l.st === "lift") fy = G7 - C.legUp * (1 - l.t / 0.5);
-              fy += riseY;
+              const planted = l.st === "plant";
+              let fy = G7 - 480 + Math.sin(nowXw / 80) * 14;
+              if (l.st === "plant") fy = G7 + 14;
+              else if (l.st === "lift") fy = lerp(G7 + 14, G7 - 720, clamp(1 - l.t / 0.5, 0, 1));
               const lKey = (isFront ? "leg_f_" : "leg_b_") + (planted ? "plant" : "up") + (cracked ? "_cr" : "");
               const lIm = xsp[lKey] || xsp.leg_f_plant;
               if (lIm && lIm.complete && lIm.naturalWidth) {
-                const lw7 = 220, lh7 = Math.max(120, fy - legTopY7 + 12);
+                const lw7 = 460, lh7 = 795;
+                const legTopY7 = fy - lh7;
                 const lTint = (l.st === "plant" && !cracked && X.stun <= 0) ? [1.0, 0.88, 0.42, 0.14] : null;
-                drawSprite2DIn3D(lIm, 0, 0, lIm.naturalWidth, lIm.naturalHeight, a2d.id(), l.x - lw7 * 0.5, legTopY7, lw7, lh7, isFront ? -0.30 : -0.32, {
-                  ambient: xwAmb, lightOn: useLights, rimStr: 0.45, clipY: -0.02, flash: l.hitT > 0 ? 0.65 : 0, tint: lTint
+                drawSprite2DIn3D(lIm, 0, 0, lIm.naturalWidth, lIm.naturalHeight, a2d.id(), l.x - lw7 * 0.5, legTopY7, lw7, lh7, isFront ? -0.26 : -0.30, {
+                  ambient: xwAmb, lightOn: useLights, rimStr: 0.45, clipY: -0.02, flash: l.hitT > 0 ? 0.65 : 0, tint: lTint || xwMossTint
                 });
               }
             });
-            // Body (cracked when stunned or >=3 legs cracked; covers leg tops cleanly)
-            const crN = X.legs.filter(l => l.crack >= C.crackHits).length;
-            const bIm = (X.stun > 0 || crN >= 3) ? (xsp.body_cracked || xsp.body) : xsp.body;
-            if (bIm && bIm.complete && bIm.naturalWidth) {
-              drawSprite2DIn3D(bIm, 0, 0, bIm.naturalWidth, bIm.naturalHeight, a2d.id(), X.cx - bw7 * 0.5, bodyTopY7, bw7, bh7, -0.28, {
-                ambient: xwAmb, lightOn: useLights, rimStr: 0.85, clipY: -0.02
-              });
-            }
           }
           if (useLights && b25 > 0.08) {
             if (inHub && aShimei && aShimei.ok) {
@@ -5580,14 +5693,25 @@
           }
           if (isS7 && typeof xwOn === "function" && xwOn() && Boss.hp > 0 && typeof getXwSprites === "function") {
             const X = Game.xw, C = xwDef(), G7 = Config.groundY, xsp = getXwSprites().imgs;
-            const riseY = (1 - (X.riseP == null ? 1 : X.riseP)) * 420;
-            const bw7 = 1660, bh7 = lerp(430, 300, X.low);
-            const bodyTopY7 = lerp(G7 - 615, G7 - C.shellLow - bh7 * (28 / 560), X.low) + riseY;
-            const nx0 = X.cx + bw7 * 0.40, ny0 = bodyTopY7 + bh7 * 0.58;
+            const riseY = (1 - easeOut(clamp(X.riseP == null ? 1 : X.riseP, 0, 1))) * 480;
+            const hSc = Boss.state === "staggered" ? 1.24 : 1.42;
+            const hw7 = 360 * hSc, hh7 = 280 * hSc;
+            const xwHeadAmb = [fighterAmb[0] * 0.78, fighterAmb[1] * 0.89, fighterAmb[2] * 0.87];
+            const xwHeadTint = [0.12, 0.24, 0.20, 0.13];
+            const nx0 = X.cx + 760, ny0 = G7 - 540 + X.low * 240 + riseY, nz0 = lerp(-1.1, -3.35, b25);
             const hx = Boss.x, hy = Boss.y - Boss.h * 0.5 + riseY;
-            const hBackX = hx - (Boss.facing >= 0 ? 1 : -1) * 58;
-            const hBackY = hy + (Boss.state === "staggered" ? 8 : 0);
-            const ctrlX = (nx0 + hBackX) * 0.5 + 35, ctrlY = Math.min(ny0, hBackY) - 135;
+            const hKey = (Boss.state === "staggered" || X.stun > 0) ? "head_dazed"
+              : (X.hurtT > 0 || Boss.flashFrames > 0) ? "head_hurt"
+              : X.roarT > 0 ? "head_roar"
+              : (X.bite > 0 || (X.act && X.act.k === "bite")) ? "head_bite"
+              : (X.act && X.act.k === "ice") ? "head_spit"
+              : "head_hover";
+            const hBackYMap = { head_hover: -28, head_spit: -38, head_dazed: 3, head_bite: -3, head_roar: -22, head_hurt: -28 };
+            const hDir = Boss.facing >= 0 ? 1 : -1;
+            const hBackX = hx - hDir * (98 * hSc);
+            const hBackY = hy + (hBackYMap[hKey] || -24) * hSc;
+            const ctrlX = Boss.state === "staggered" ? (hBackX + 260) : ((nx0 + hBackX) * 0.5 + 85);
+            const ctrlY = Boss.state === "staggered" ? lerp(ny0, hBackY, 0.72) : (Math.min(ny0, hBackY) - 165);
             let arcLen = 0, prevX = nx0, prevY = ny0;
             for (let k = 1; k <= 10; k++) {
               const tk = k / 10, ok = 1 - tk;
@@ -5596,39 +5720,35 @@
               arcLen += Math.hypot(qx - prevX, qy - prevY);
               prevX = qx; prevY = qy;
             }
-            const segN = clamp(Math.ceil(arcLen / 46), 8, 22);
+            const segN = clamp(Math.ceil(arcLen / 30), 12, 28);
             const segStep = arcLen / segN;
-            const imNThick = xsp.neck_thick, imNThin = xsp.neck_thin;
-            if (imNThick && imNThick.complete && imNThick.naturalWidth && imNThin && imNThin.complete && imNThin.naturalWidth) {
+            const imNThick = xsp.neck_thick;
+            if (imNThick && imNThick.complete && imNThick.naturalWidth) {
+              const nhStart = 245 * hSc, nhEnd = 164 * hSc;
               for (let s = 0; s < segN; s++) {
-                const t = (s + 0.5) / segN, om = 1 - t;
+                const t = segN > 1 ? (s / (segN - 1)) : 1;
+                const om = 1 - t;
                 const px = om * om * nx0 + 2 * om * t * ctrlX + t * t * hBackX;
                 const py = om * om * ny0 + 2 * om * t * ctrlY + t * t * hBackY;
                 const tx = 2 * om * (ctrlX - nx0) + 2 * t * (hBackX - ctrlX);
                 const ty = 2 * om * (ctrlY - ny0) + 2 * t * (hBackY - ctrlY);
                 const ang = Math.atan2(ty, tx);
-                const useThick = t < 0.55;
-                const nIm = useThick ? imNThick : imNThin;
-                const nw = Math.max(155, segStep * 2.25);
-                const nh = lerp(142, 92, t);
-                const mN = a2d.rot(a2d.trans(a2d.id(), px, py), ang);
-                drawSprite2DIn3D(nIm, 0, 0, nIm.naturalWidth, nIm.naturalHeight, mN, -nw * 0.5, -nh * 0.5, nw, nh, 0.048 + s * 0.0004, {
-                  ambient: fighterAmb, lightOn: useLights, rimStr: 0.14, alpha: 0.99, clipY: -0.02
+                const nh = lerp(nhStart, nhEnd, t);
+                const nw = Math.max(nh * 1.28, segStep * 2.85);
+                const segZ = lerp(nz0, 0.055, Math.pow(t, 0.78));
+                const mN = a2d.scale(a2d.rot(a2d.trans(a2d.id(), px, py), ang), 1, Math.cos(ang) < 0 ? -1 : 1);
+                gl.uniform1f(uWorld.uFogAmt, lerp(0.16, 0.0, t) * b25);
+                drawSprite2DIn3D(imNThick, 0, 0, imNThick.naturalWidth, imNThick.naturalHeight, mN, -nw * 0.5, -nh * 0.5, nw, nh, segZ, {
+                  ambient: xwHeadAmb, lightOn: useLights, rimStr: 0.12, alpha: 0.99, clipY: -1.0, tint: xwHeadTint
                 });
               }
+              gl.uniform1f(uWorld.uFogAmt, 0.0);
             }
-            const hKey = (Boss.state === "staggered" || X.stun > 0) ? "head_dazed"
-              : (X.hurtT > 0 || Boss.flashFrames > 0) ? "head_hurt"
-              : X.roarT > 0 ? "head_roar"
-              : (X.bite > 0 || (X.act && X.act.k === "bite")) ? "head_bite"
-              : (X.act && X.act.k === "ice") ? "head_spit"
-              : "head_hover";
             const hIm = xsp[hKey] || xsp.head_hover;
             if (hIm && hIm.complete && hIm.naturalWidth) {
-              const hSc = 0.88, hw7 = 360 * hSc, hh7 = 280 * hSc;
               const mH = a2d.scale(a2d.trans(a2d.id(), hx, hy), Boss.facing >= 0 ? 1 : -1, 1);
               drawSprite2DIn3D(hIm, 0, 0, hIm.naturalWidth, hIm.naturalHeight, mH, -hw7 * 0.5, -hh7 * 0.5, hw7, hh7, 0.058, {
-                ambient: fighterAmb, lightOn: useLights, rimStr: 0.28, flash: Boss.flashFrames > 0 ? 0.5 : 0
+                ambient: xwHeadAmb, lightOn: useLights, rimStr: 0.22, flash: Boss.flashFrames > 0 ? 0.5 : 0, tint: xwHeadTint
               });
             }
           }
@@ -6793,36 +6913,48 @@
             } else if (typeof xwOn === "function" && xwOn()) {
               const X = Game.xw, C = xwDef(), G7 = Config.groundY;
               if (X.stun > 0) {
-                const py7 = G7 - C.shellLow;
-                const pL = project(X.cx - C.shellW * 0.5, py7, 0.05);
-                const pR = project(X.cx + C.shellW * 0.5, py7, 0.05);
-                const pC = project(X.cx, py7 - 44, 0.06);
-                const wx = xwTailX(), pT = project(wx, py7 - 68, 0.07);
+                const pC = project(X.cx, G7 - 365, 0.06);
+                const wx = xwTailX(), pT = project(wx, G7 - 125, 0.07);
                 const pu = 0.65 + 0.35 * Math.sin(now7 / 110);
                 c.save();
-                c.strokeStyle = `rgba(253, 230, 138, ${0.72 + 0.28 * pu})`;
-                c.lineWidth = 4.5 * pC.scale;
-                c.setLineDash([18 * pC.scale, 9 * pC.scale]);
-                c.beginPath(); c.moveTo(pL.x, pL.y); c.lineTo(pR.x, pR.y); c.stroke();
-                c.setLineDash([]);
                 c.fillStyle = `rgba(253, 224, 71, ${0.18 * pu})`;
                 c.strokeStyle = "#fde047"; c.lineWidth = 4 * pT.scale;
-                c.beginPath(); c.arc(pT.x, pT.y, 50 * pT.scale, 0, Math.PI * 2); c.fill(); c.stroke();
+                c.beginPath(); c.arc(pT.x, pT.y, 58 * pT.scale, 0, Math.PI * 2); c.fill(); c.stroke();
+                const labelTxt = "巨尾弱點｜蓄力斬！";
                 c.textAlign = "center";
                 c.font = `900 ${Math.round(20 * pT.scale)}px 'Noto Serif TC', serif`;
+                const lxT = pT.x, lyT = pT.y - 74 * pT.scale;
+                const twPill = c.measureText(labelTxt).width + 26 * pT.scale, thPill = 30 * pT.scale, rp = 15 * pT.scale;
+                const px0 = lxT - twPill * 0.5, py0 = lyT - thPill * 0.5;
+                c.fillStyle = "rgba(10, 18, 28, 0.78)";
+                c.strokeStyle = "rgba(253, 224, 71, 0.65)";
+                c.lineWidth = 1.5;
+                c.beginPath();
+                c.moveTo(px0 + rp, py0);
+                c.lineTo(px0 + twPill - rp, py0);
+                c.quadraticCurveTo(px0 + twPill, py0, px0 + twPill, py0 + rp);
+                c.lineTo(px0 + twPill, py0 + thPill - rp);
+                c.quadraticCurveTo(px0 + twPill, py0 + thPill, px0 + twPill - rp, py0 + thPill);
+                c.lineTo(px0 + rp, py0 + thPill);
+                c.quadraticCurveTo(px0, py0 + thPill, px0, py0 + thPill - rp);
+                c.lineTo(px0, py0 + rp);
+                c.quadraticCurveTo(px0, py0, px0 + rp, py0);
+                c.closePath();
+                c.fill();
+                c.stroke();
                 c.fillStyle = "#fef08a"; c.shadowColor = "rgba(0,0,0,0.92)"; c.shadowBlur = 8;
-                c.fillText("尾｜蓄力斬！", pT.x, pT.y - 58 * pT.scale);
-                c.font = `900 ${Math.round(26 * pT.scale)}px 'Noto Serif TC', serif`;
-                c.fillText("尾", pT.x, pT.y + 9 * pT.scale);
-                c.font = `800 ${Math.round(22 * pC.scale)}px 'Noto Serif TC', serif`;
+                c.fillText(labelTxt, lxT, lyT + 7 * pT.scale);
+                c.font = `900 ${Math.round(28 * pT.scale)}px 'Noto Serif TC', serif`;
+                c.fillText("尾", pT.x, pT.y + 10 * pT.scale);
+                c.font = `800 ${Math.round(24 * pC.scale)}px 'Noto Serif TC', serif`;
                 c.fillStyle = "#fde68a";
-                c.fillText(`玄武倒地 ${Math.ceil(X.stun)}s`, pC.x, pC.y);
+                c.fillText(`玄武崩沉 ${Math.ceil(X.stun)}s`, pC.x, pC.y);
                 c.restore();
               } else {
                 X.legs.forEach((l) => {
                   if (l.st !== "plant") return;
                   const cracked = l.crack >= C.crackHits;
-                  const pl = project(l.x, G7 - 255, 0.06);
+                  const pl = project(l.x, G7 - 290, 0.06);
                   const scL = pl.scale, bw = 104 * scL, bh = 8 * scL;
                   c.save();
                   c.fillStyle = "rgba(12, 18, 28, 0.84)";

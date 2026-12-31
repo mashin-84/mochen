@@ -813,7 +813,7 @@
             screenFlash("rgba(220,250,255,0.65)", 0.45, 0.42);
             addTrauma(0.85); triggerHitstopMs(95); hapticBuzz([60, 40, 120]);
             bossNameCard(D.st, { slide: true, img: D.st.introNameB, sub: c.sub, tin: P.tin, hold: P.hold, tout: P.tout });
-            D.camNow = { zoom: 0.72, y: -10, rate: 4.5 };
+            D.camNow = { zoom: 0.76, y: -25, rate: 4.5 };
           }
         } else {
           if (Game.xw) Game.xw.riseP = Math.min(1, (t - c.burstAt) / 1.05);

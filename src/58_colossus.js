@@ -38,11 +38,11 @@
           on: true, cx: C.cx,
           legs: C.legX.map(ox => ({ home: C.cx + ox, x: C.cx + ox, st: "up", t: 0, crack: 0, hitT: 0 })),
           act: null, cd: 1.6, stun: 0, last: "", n: 0, low: 0, headT: 0, bite: 0, ultDone: false,
-          roarT: 0, hurtT: 0, sweepT: 0, tailT: 0, riseP: opts.rise ? 0 : 1
+          roarT: 0, hurtT: 0, sweepT: 0, tailT: 0, bodyHitT: 0, riseP: opts.rise ? 0 : 1
         };
         Boss.w = C.headW; Boss.h = C.headH; Boss.x = Math.min(Config.worldWidth - 200, Player.x + 300); Boss.y = G - C.hover;
         if (!opts.fromDir) showBanner("玄武神相", "天　門　鎮　守", 1600, "#93c5fd");
-        hintOnce("xw_intro", "玄武太大了，平常打不到：等牠的腳踩下來停住時砍腳；四隻腳都砍裂，牠就會倒下");
+        hintOnce("xw_intro", "玄武巨軀盤踞天門之外：等巨爪踏落廣場時砍腳；四足盡裂後衝過去狂斬摔落的巨尾！");
       }
       function xwLegsHit() { const X = Game.xw; return X.legs.filter(l => l.st === "plant"); }
       function xwTailX() { return Game.xw.cx + xwDef().tailX; }
@@ -67,12 +67,12 @@
         const X = Game.xw, C = xwDef(), G = Config.groundY;
         X.stun = C.stun; X.act = null; GU.hz = GU.hz.filter(h => h.xwLeg == null && !h.xw);
         X.legs.forEach(l => { l.st = "down"; l.t = 0; l.x = l.home; });
-        Game.plats = [{ x: X.cx, w: C.shellW, y: G - C.shellLow }];
+        Game.plats = [];
         Game.flashWhiteOverlay = 0.6; triggerHitstopMs(110); triggerShake(0, 0.9, 44, 0.7); hapticBuzz([60, 40, 120]); Sound.play("execution", 0.9, 0.6);
-        if (fxReady("boss7bfx2")) spawnFx("boss7bfx2", 0, X.cx, groundFxY("boss7bfx2", 0, 1200, G), { anchor: "b", w: 1200, h: 680, dur: 0.75 });
-        if (typeof Stage1GL !== "undefined" && Stage1GL.onS7XuanwuStun) Stage1GL.onS7XuanwuStun(X.cx, G - C.shellLow);
-        spawnFloatingText(Player.x, Player.y - 150, "〔四足盡裂・玄武倒地！〕跳上龜殼砍尾巴", "#fde047", 1.4);
-        hintOnce("xw_stun", "玄武倒下了！跳上龜殼（二段跳），跑到左邊的尾巴旁，用蓄力斬砍最痛");
+        if (fxReady("boss7bfx2")) spawnFx("boss7bfx2", 0, xwTailX(), groundFxY("boss7bfx2", 0, 520, G), { anchor: "b", w: 960, h: 520, dur: 0.75 });
+        if (typeof Stage1GL !== "undefined" && Stage1GL.onS7XuanwuStun) Stage1GL.onS7XuanwuStun(xwTailX(), G - 40);
+        spawnFloatingText(Player.x, Player.y - 150, "〔四足盡裂・玄武崩沉！〕衝去斬斷垂落巨尾", "#fde047", 1.4);
+        hintOnce("xw_stun", "玄武巨軀崩沉！巨大的玄蛇尾摔落廣場地面，立刻衝過去用蓄力斬全力輸出！");
       }
       function xwStunEnd() {
         const X = Game.xw; X.stun = 0; Game.plats = []; X.cd = 1.4;
@@ -80,12 +80,12 @@
         triggerShake(0, 0.6, 26, 0.4); Sound.play("peril", 0.8, 0.6);
         spawnFloatingText(Boss.x, Boss.y - 80, "〔玄武起身〕", "#93c5fd", 1.2);
       }
-      /* 主角出刀：砍得到的部位＝停住的腳（地面）、暈眩時的尾巴（要站在龜殼上） */
+      /* 主角出刀：砍得到的部位＝停住的腳（地面）、暈眩時的摔落巨尾（地面） */
       function xwTargets() {
         const X = Game.xw, G = Config.groundY, L = [];
         if (Boss.state === "staggered") return L;
-        if (Player.y >= G - 150) xwLegsHit().forEach(l => L.push({ x: l.x, leg: l, half: 60 }));
-        if (X.stun > 0 && Player.y < G - 120) L.push({ x: xwTailX(), tail: true, half: 70 });
+        if (Player.y >= G - 150) xwLegsHit().forEach(l => L.push({ x: l.x, leg: l, half: 95 }));
+        if (X.stun > 0) L.push({ x: xwTailX(), tail: true, half: 145 });
         return L;
       }
       function xwTryHit(air) {
@@ -97,9 +97,9 @@
         if (!hit) return false;
         const kind = Player.isChargedAttack ? "charged" : air ? "air" : Player.comboStep === 3 ? "third" : "normal";
         const D = hit.tail ? C.tailHit : C.legHit, d = D[kind];
-        Boss.hp = Math.max(1, Boss.hp - d[0]); Boss.flashFrames = 2;
+        Boss.hp = Math.max(1, Boss.hp - d[0]); Boss.flashFrames = 2; X.bodyHitT = 0.22;
         damageBossPosture(d[1], null, null, false, true);
-        const y = hit.tail ? G - C.shellLow - 60 : G - 90;
+        const y = hit.tail ? G - 95 : G - 90;
         spawnSparks(hit.x, y, "hit", Player.facing); if (fxReady("spark")) spawnFx("spark", 0, hit.x, y, { w: hit.tail ? 380 : 280, dur: 0.3 });
         if (typeof Stage1GL !== "undefined" && Stage1GL.onBossHit) Stage1GL.onBossHit(hit.x, y, (kind === "charged" || hit.tail) ? "heavy" : "hit", Player.facing);
         spawnFloatingText(hit.x, y - 50, "-" + d[0], hit.tail ? "#fde047" : "#fecaca", hit.tail ? 1.3 : 1.0);
@@ -135,8 +135,9 @@
         if (!Game.xw) { if (Game.dir || Boss.hp <= 0) return; xwStart(); }
         const X = Game.xw, C = xwDef(), G = Config.groundY;
         const dead = Boss.hp <= 0 || !!Game.bossDeath;
-        X.low += ((X.stun > 0 || dead ? 1 : 0) - X.low) * Math.min(1, dt * 5); /* 身體趴低的比例 */
+        X.low += ((X.stun > 0 || dead ? 1 : 0) - X.low) * Math.min(1, dt * 3.2); /* 巨軀崩沉比例 */
         X.tailT = Math.max(0, (X.tailT || 0) - dt);
+        X.bodyHitT = Math.max(0, (X.bodyHitT || 0) - dt);
         X.roarT = Math.max(0, (X.roarT || 0) - dt);
         X.hurtT = Math.max(0, (X.hurtT || 0) - dt);
         X.sweepT = Math.max(0, (X.sweepT || 0) - dt);
@@ -160,7 +161,8 @@
         } else {
           if (X.wasDown) { X.wasDown = false; X.cd = 1.2; }
           Boss._introHide = true; Boss._ultAir = true; Boss.vx = 0;
-          const tx = Math.max(X.cx - 900, Math.min(X.cx + 1200, Player.x + 300)), ty = G - C.hover + Math.sin(performance.now() / 600) * 10;
+          const tx = X.stun > 0 ? (X.cx + 560) : Math.max(X.cx - 900, Math.min(X.cx + 1200, Player.x + 360));
+          const ty = (X.stun > 0 ? (G - 255) : (G - C.hover)) + Math.sin(performance.now() / 600) * (X.stun > 0 ? 8 : 10);
           if (X.bite > 0) { X.bite -= dt; const p = Math.sin(Math.min(1, 1 - X.bite / 0.45) * Math.PI); Boss.x += (X.biteX - Boss.x) * Math.min(1, dt * 14); Boss.y = ty + (G - 150 - ty) * p; }
           else { Boss.x += (tx - Boss.x) * Math.min(1, dt * 2.2); Boss.y += (ty - Boss.y) * Math.min(1, dt * 6); }
           Boss.facing = Player.x >= Boss.x ? 1 : -1;
@@ -250,13 +252,12 @@
         ctx.beginPath(); ctx.moveTo(X.cx - hw, belly); ctx.quadraticCurveTo(X.cx - hw + 40, top - 60, X.cx, top - 90); ctx.quadraticCurveTo(X.cx + hw - 40, top - 60, X.cx + hw, belly); ctx.closePath(); ctx.fill(); ctx.stroke();
         ctx.strokeStyle = "rgba(94, 234, 212, 0.35)"; ctx.lineWidth = 3;
         for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(X.cx + i * 230, belly - 10); ctx.lineTo(X.cx + i * 190, top - 40); ctx.stroke(); }
-        /* 暈眩：龜殼頂面（平台）與尾巴弱點 */
+        /* 暈眩：摔落廣場的巨尾弱點（方案 A，無龜殼平台） */
         if (X.stun > 0) {
-          const py = G - C.shellLow; ctx.strokeStyle = "#fde68a"; ctx.lineWidth = 6; ctx.setLineDash([20, 10]); ctx.beginPath(); ctx.moveTo(X.cx - C.shellW * 0.5, py); ctx.lineTo(X.cx + C.shellW * 0.5, py); ctx.stroke(); ctx.setLineDash([]);
-          const wx = xwTailX(), pu = 0.6 + 0.4 * Math.sin(now / 110);
-          ctx.fillStyle = `rgba(253, 224, 71, ${0.25 * pu})`; ctx.strokeStyle = "#fde047"; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(wx, py - 70, 62, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.font = "900 34px 'Noto Serif TC', serif"; ctx.textAlign = "center"; ctx.fillStyle = "#fde047"; ctx.fillText("尾", wx, py - 58);
-          ctx.font = "800 22px 'Noto Serif TC', serif"; ctx.fillText("倒地 " + Math.ceil(X.stun), X.cx, py - 30);
+          const wx = xwTailX(), wy = G - 90, pu = 0.6 + 0.4 * Math.sin(now / 110);
+          ctx.fillStyle = `rgba(253, 224, 71, ${0.25 * pu})`; ctx.strokeStyle = "#fde047"; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(wx, wy, 70, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.font = "900 30px 'Noto Serif TC', serif"; ctx.textAlign = "center"; ctx.fillStyle = "#fde047"; ctx.fillText("尾", wx, wy + 10);
+          ctx.font = "800 22px 'Noto Serif TC', serif"; ctx.fillText("崩沉 " + Math.ceil(X.stun) + "s", X.cx, G - 340);
         }
         /* 四隻腳 */
         X.legs.forEach((l) => {

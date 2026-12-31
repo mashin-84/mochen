@@ -524,14 +524,14 @@ Stages[1].sprite = "boss1"; /* 有 sprite 的關卡使用 assets/<sprite>/ 圖�
         S7.flySwordArt = { sheet: "boss7bfx", row: 0, frames: [0, 1, 2, 3], fps: 14, w: 230, tipX: 215, tipY: 128, hitRow: 1, hitW: 260 };
         S7.guard = { hits: 3, k: 0.15, down: 8 }; /* 盾在：氣血傷害剩 15%；完美招架 3 次＝破盾 8 秒 */
         /* v0.8.182 二階段＝玄武巨型部位戰（58_colossus.js）。傷害表 [氣血, 架勢, 裂痕進度]；架勢靠折射冰柱（reflectDmg）與完美招架噬咬 */
-        S7.colossus = { cx: 1600, legX: [-630, -210, 210, 630], legReach: 400, legW: 150, legUp: 240, belly: 330, shellTop: 520, shellW: 1500, shellLow: 215, lowDrop: 150, tailX: -640,
-          hover: 300, headW: 190, headH: 130, headDown: 5.0, cd: 0.9,
-          stompW: 220, stompWind: 1.0, stompDmg: 220, plant: 2.4, crackHits: 3,
+        S7.colossus = { cx: 1600, legX: [-630, -210, 210, 630], legReach: 400, legW: 210, legUp: 240, belly: 330, shellTop: 520, shellW: 1500, shellLow: 215, lowDrop: 150, tailX: -360,
+          hover: 395, headW: 250, headH: 180, headDown: 5.0, cd: 0.9,
+          stompW: 260, stompWind: 1.0, stompDmg: 220, plant: 2.4, crackHits: 3,
           legHit: { normal: [22, 4, 1], third: [34, 6, 1.5], air: [22, 4, 1], charged: [90, 14, 3] },
           tailHit: { normal: [55, 5, 0], third: [85, 8, 0], air: [55, 5, 0], charged: [320, 22, 0] }, stun: 7.5,
           tail: { wind: 1.1, dmg: 240 }, ice: { wind: 0.7, count: 3, gap: 0.55, speed: 620, dmg: 110 }, bite: { wind: 0.95, dmg: 230, post: 32 } };
         S7.reflectDmg = [60, 11]; /* v0.8.186 架勢基準 ×2 之後 22 實際是 44（4 發就破防）；改 11 才是原設計的約 7 發 */ // /* 折射冰柱打頭：氣血 60、架勢 22（架勢上限 160 → 約 7 發；完美招架噬咬 +32） */
-        S7.camZoomP = { 1: 1, 2: 0.72 };
+        S7.camZoomP = { 1: 1, 2: 0.76 };
         S7.moves = {
           a_smash: { name: "天罰金鐧", armor: true, frames: { windup: "07_windup", active: "09_slash", recover: "10_slash_rec" }, fxAct: { sheet: "boss7afx", row: 0, ox: 120, oy: -145, w: 460, dur: 0.28 }, windup: 0.5, active: 0.15, recover: 0.5, range: 190, lunge: 360, damage: 180, parryPostureDmg: 26 },
           a_feint: { name: "降魔金鐧・變速砸 (慢半拍)", isFeint: true, feintPauseAt: 0.42, feintPauseDur: 0.28, frames: { windup: "07_windup", active: "09_slash", recover: "10_slash_rec" }, fxAct: { sheet: "boss7afx", row: 0, ox: 130, oy: -145, w: 500, dur: 0.30 }, windup: 0.62, active: 0.18, recover: 0.5, range: 210, lunge: 320, damage: 200, parryPostureDmg: 28 },
